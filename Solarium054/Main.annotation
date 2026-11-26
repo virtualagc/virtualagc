@@ -1,0 +1,45 @@
+<table style="text-align: left;" border="1" cellpadding="2" cellspacing="2">
+<tbody>
+<tr>
+<td style="white-space: nowrap; vertical-align: middle;">
+<img alt="" src="Apollo32.png" style="width: 32px; height: 32px;" align="left">
+</td>
+<td style="vertical-align: middle;">
+Solarium 54 was the original release of the Command Module AGC software for
+Apollo 4 (AS-501) and Apollo 6 (AS-502). In late 1966, while building the Sunburst software
+for Apollo 5, MIT found a scaling error that also affected Sunspot (the Apollo 1 / AS-204
+program) and Solarium 54. The error prevented the Average-G routine from operating properly
+above an altitude of about 3000 n.mi.  Bill Tindall's memo 66-FM1-168,
+<a href="https://ibiblio.org/apollo/Documents/tindallgrams02.pdf#page=81">"Small program
+change needed in the AS-501/502 AGC program"</a>, says the fix needed about 8 words
+in one rope module: 3 double-precision constants and 2 program steps. This one rope module,
+B21, was remanufactured with the fix, and Solarium 55 was flown on both Apollo 4 and 6.
+A later memo, 67-FM1-3,
+<a href="https://ibiblio.org/apollo/Documents/tindallgrams02.pdf#page=95">"Rope manufacture
+for AS-502"</a>, confirms that revision 54 was the original release, and that this
+scaling issue is what was fixed.<br>
+<br>
+This reconstruction is based on the Solarium 55 source transcription, with what we believe
+to be that 8-word change reverted. In Solarium 55, RMAGSQ is scaled at 2<sup>50</sup> m<sup>2</sup>.
+If it were instead scaled at 2<sup>47</sup> m<sup>2</sup>, as in Corona 261, it would overflow for
+radii above 2<sup>23.5</sup> m -- which works out to an altitude of about 2962 n.mi, closely
+matching Tindall's figure. Rescaling RMAGSQ also requires three double-precision constants
+to be rescaled: MUEARTH, J(RE)SQ, and MUE. However, MUE can't simply be rescaled because it
+is used in other places that assume its original scaling. Therefore, a new constant MUE(41) was added
+for this one use case. The instruction referencing MUE then must be changed to use the new constant.<br>
+<br>
+The eight words changed between Solarium 54 and 55, then, are:
+<ul>
+<li>1 program step to change RMAGSQ's scaling</li>
+<li>1 program step to change a MUE reference to MUE(41)</li>
+<li>4 words changed by rescaling MUEARTH and J(RE)SQ</li>
+<li>2 words added at the end of bank 25 to create MUE(41)</li>
+</ul>
+The page numbers shown in this reconstruction correspond to the Solarium 55 scan.<br>
+<br>
+It is important to note that unlike other source reconstructions, <b>this reconstruction
+has not been checked against bank checksums, module dumps, or program listings.</b> At
+the time of writing, none of this information has yet been recovered for Solarium 54.
+
+</td></tr></tbody></table>
+
