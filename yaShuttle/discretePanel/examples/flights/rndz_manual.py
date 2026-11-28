@@ -112,6 +112,51 @@ def vclip(x, m):
     return max(-m, min(m, x))
 
 
+
+RBAR_TAPER_AMAX = 0.02             # ft/s^2: the most braking the taper asks of the THC (three pulses per pass give ~0.03)
+RBAR_TAPER_END_FT = 1.0            # ft: the taper counts as arrived this close to 170 ft
+
+
+def rbar_taper(S, tA, amax=None, send=None):
+    """THE CLOSING TO THE 170 FT HOLD, TAPERED.  A straight line from S ft out to the hold at tA s, then a dead stop, was
+    flown at 1.0-1.7 ft/s and the THC's braking (three pulses per pass, ~0.03 ft/s^2) overshot the hold by 30-60 ft; the
+    Orbiter then backed out.  Here: a constant speed v down to s = v T, then s = v T exp(-(t - t1)/T) with T = v / amax, so
+    the braking never exceeds amax and the distance still to go is `send` when the taper ends.  The speed is the slowest
+    that arrives by tA; when none can (the closing began late: S ft in under ten minutes), the one that arrives soonest.
+    -> (f, arrival s): f(t) -> (distance still to go, its rate), and when the taper ends."""
+    amax = RBAR_TAPER_AMAX if amax is None else amax
+    send = RBAR_TAPER_END_FT if send is None else send
+    if S <= send * 4.0 or tA <= 0.0:
+        return None
+
+    def total(v):
+        T = v / amax
+        return (S - v * T) / v + T * math.log(v * T / send)
+
+    best = None
+    v = send / 20.0
+    vmax = math.sqrt(S * amax) * 0.999        # v T = v^2 / amax <= S
+    cands = []
+    while v < vmax:
+        v += 0.005
+        if v * v / amax < send * 1.5:
+            continue
+        cands.append((v, total(v)))
+    if not cands:
+        return None
+    ok = [c for c in cands if c[1] <= tA]
+    v1, arr = (ok[0] if ok else min(cands, key=lambda c: c[1]))
+    T = v1 / amax
+    t1 = (S - v1 * T) / v1                 # the end of the constant-speed stretch
+    s1 = v1 * T
+
+    def f(t):
+        if t <= t1:
+            return S - v1 * t, -v1
+        s = s1 * math.exp(-(t - t1) / T)
+        return s, -s / T
+    return f, arr, v1, T
+
 class ManualPhase(object):
     """Mixed into fly_rndz134.Rendezvous: needs play, script_done,
     wait_sim, ears, say, snapshot, a.rate, a.logs, TRACK_KEYS."""
@@ -1105,6 +1150,8 @@ class ManualPhase(object):
         self.say("VBAR: ODS ring %.1f ft from PMA-2's face; %s" % (d0, self.readings()))
         m0 = self.ti_min() if FP_PROFILE else 0.0      # Ti+ minutes at the start of the closing
 
+        taper = {}
+
         def dist(t):
             # THE CUE CARD'S CLOSING (CC 9-8, ring ranges): about -0.2 ft/s
             # from the V-bar arrival to 170 ft, -0.15 at 110.  Flown here as
@@ -1120,8 +1167,18 @@ class ManualPhase(object):
                 # ground-station coverage pause, JSC-63400 Fig 20.17), then the card's d' = -d/800 from
                 # 170 ft to arrive at 100 ft at Ti+r100
                 tA = max((FP_PROFILE["r170"] - m0) * 60.0, 60.0)
-                v1 = (d0 - 170.0) / tA
                 if t < tA:
+                    if "p" not in taper:
+                        taper["p"] = rbar_taper(d0 - 170.0, tA)
+                        if taper["p"] is not None:
+                            self.say("VBAR: the closing to 170 ft tapers: %.2f ft/s, braking from %.0f ft out over T %.0f s; "
+                                     "arrives %.0f s after the start (the Flight Plan's Ti+%.0f is %.0f s)"
+                                     % (taper["p"][2], taper["p"][2] * taper["p"][3], taper["p"][3], taper["p"][1],
+                                        FP_PROFILE["r170"], tA))
+                    if taper["p"] is not None:
+                        d, dd = taper["p"][0](t)
+                        return 170.0 + d, dd
+                    v1 = (d0 - 170.0) / tA
                     return d0 - v1 * t, -v1
                 u0 = (FP_PROFILE["r100"] - m0) * 60.0 - 800.0 * math.log(1.7)
                 if t < u0:
