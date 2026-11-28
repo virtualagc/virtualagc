@@ -410,10 +410,16 @@ class Undock(R.Rendezvous):
         centreline camera, [9A] 1).  f8 changed P at the quadrant's end (53 deg after the crossing) and the bay
         was 22 to 53 deg off for the whole revolution."""
         if FLY81:
-            # STS-81 (OM 180): the Flight Plan's pitch is 90 at the +R-bar start, then 180, 270, 0 and 90 again, each step ~6.5 min (51 deg of the circle)
-            # after a crossing -- the STS-134 mapping mirrored at the R-bars.  theta is the circle's angle from the +R-bar toward the +V-bar.
+            # STS-81: the Flight Plan steps the pitch 90, 180, 270, 0 ~6.5 min (51 deg of the circle) after the crossings from the +R-bar start.  In this
+            # simulator's UNIV PTG the P is a fixed attitude (the bay's direction in the LVLH plane is P - 90, measured from the radial down toward +V), and
+            # the Flight Plan's numbers, as first used, turned the Orbiter belly-up to Mir (-Z 173 deg off, the owner's run of 2026-11-28; fa6 confirmed it:
+            # the bay swings 0 -> 171 deg after P 180).  What keeps the bay on Mir (the mission's undock attitude P 270 holds it on Mir through the
+            # departure) is P = 270 + theta: 270 at the +R-bar start, then 0, 90, 180 -- the Flight Plan's sequence shifted by 180 deg.  theta is the
+            # circle's angle from the +R-bar toward the +V-bar.
             th = math.degrees(math.atan2(x, z))
-            return (180 + 90 * int(((th - 51.0) % 360.0) // 90.0)) % 360
+            # The quarter turn runs at the DAP's 0.130 deg/s, 11.5 min -- the whole quadrant -- so commanded at the crossing it keeps in step with Mir (fa7,
+            # commanded 51 deg later as the Flight Plan has it, held the bay a steady 60-73 deg off, never catching up).
+            return (90 * int((th % 360.0) // 90.0)) % 360
         ang = (math.degrees(math.atan2(-z, -x)) - FA_P_LEAD) % 360.0   # the ISS's direction from the Orbiter, +x toward +z(down), less the lead
         want = {180: 180.0, 90: 90.0, 0: 0.0, 270: 270.0}
         def dist(p):
@@ -748,8 +754,8 @@ class Undock(R.Rendezvous):
                  % (*s[:3], lo + mg, t_arr - tig, *dv1))
         self.thc_burn(tuple(dv1), "fa81-transfer", tig=tig)
         self.uplink()                                 # the state-vector uplink and the Flight Plan's P 90 are done here, not just before the first leg
-        self.set_p(90, "fa81-p90-0")                  # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar
-        p_now = 90
+        self.set_p(270, "fa81-p270-0")                # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar: Mir above, P 270
+        p_now = 270
         self.wait_gmt(0.5 * (tig + t_arr) - 45.0)
         self.wait_sim(5)
         s = self.lvlh_state()
