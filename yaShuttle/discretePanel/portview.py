@@ -413,7 +413,8 @@ EYE_FWD = _structural(520.0, 0.0, 470.0)
 # Coarse, from the published dimensions (structural inches, _structural): the solids that stand between the Sun and a target held above the payload
 # bay -- the fuselage and its sill (the bay is open above Z_o 480, so a solid box up to the sill hides the same rays), the forward fuselage, the aft
 # end, the wings (a double delta, roughly) and the tail.  Hard-edged, no penumbra; the target does not shadow itself or the Orbiter.  The shadow
-# takes the direct sunlight off a target surface (earthshine stays).  NSTS_PORTVIEW_SHADOW=0 turns it off.
+# takes the direct sunlight off a target surface (earthshine stays).  OFF BY DEFAULT (owner, 2026-11-28: it showed nothing useful):
+# NSTS_PORTVIEW_SHADOW=1 and NSTS_PORTVIEW_ODS_LIGHTS=1 turn the shadow and the lamps on.
 def _hull_planes(vs):
     """The faces of the convex solid whose vertices are vs (n, d: inside is n.p <= d), at most 8."""
     vs = [np.asarray(v, float) for v in vs]
@@ -468,6 +469,9 @@ ODS_LIGHTS_IN = [
     (700, 95, 465, -51, -95, 75, 2150.0, 40.0),        # the starboard-most truss light
     (576, 0, 470, 0, 0, 1, 2097.0, 50.0),              # the overhead docking light
 ]
+CCTV_ALC = os.environ.get("CCTV_ALC", "1") != "0"                 # the aft monitor's automatic light compensation, see PortView._cctv_alc
+CCTV_ALC_TARGET = float(os.environ.get("CCTV_ALC_TARGET", "0.12"))    # the mean linear luminance it works toward
+CCTV_ALC_MAX = float(os.environ.get("CCTV_ALC_MAX", "40"))            # its greatest gain (about 5 stops)
 SUN_LUX = 127000.0                                     # the Sun's illuminance at 1 AU, for the lamps' scale against the shader's sun term
 
 
@@ -1336,6 +1340,7 @@ out vec4 fragColor;
 uniform sampler2D uHdr, uEarth, uEarthTrans;
 uniform ivec2 uOffset;              // the view's corner in the window (inside its frame)
 uniform int uCctv;                  // 1: the aft monitor's camera picture (see CCTV)
+uniform float uCctvGain;            // the camera's automatic light compensation (CCTV_ALC): 1 = none
 uniform ivec2 uSize;                // the view, device px
 vec3 toSrgb(vec3 c) {
     c = max(c, 0.0);
@@ -1360,6 +1365,7 @@ vec3 cctv(ivec2 p) {
         c += wt[i + 2] * scene(p + ivec2(int(round(float(i) * s * 0.6)), 0));
     c /= 16.0;
     c = mix(c, 0.5 * (scene(p + ivec2(0, 1)) + scene(p - ivec2(0, 1))), 0.15);
+    c *= uCctvGain;
     vec3 o = toSrgb(c);
     // GAM BLK STR ON: the shadows lifted by a gamma-2 curve, fading out by
     // mid-grey (SCOM p163).
@@ -1874,7 +1880,7 @@ class Resources(object):
         self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow")
         self.presentProg = compile_program(FULLSCREEN_VS, PRESENT_FS)
         self.presentU = uniforms(self.presentProg, "uHdr", "uEarth", "uEarthTrans", "uOffset",
-                                 "uCctv", "uSize")
+                                 "uCctv", "uSize", "uCctvGain")
         self.set_star_epoch(2000.0)
         if self.preloadMonth:
             # during a hold there is no truth, and so no date, until the
@@ -3997,10 +4003,9 @@ class VehicleLayer(object):
             GL.glUniform1f(U["uSunVis"], vis)
             GL.glUniform1f(U["uEarthLit"], earth_lit)
             near = dist < 600.0 and pad_lamps_body(vid) is None         # a rendezvous target close to the Orbiter, not a pad
-            if near and os.environ.get("NSTS_PORTVIEW_SHADOW", "1") != "0":
+            if near and os.environ.get("NSTS_PORTVIEW_SHADOW", "0") == "1":
                 if not hasattr(res, "shadowPlanes"):
                     res.shadowPlanes = _orbiter_shadow_planes()
-                    res.odsLights = _ods_lights()
                 nsol, planes = res.shadowPlanes
                 O = Cv.T @ (fs.r - r)                      # the Orbiter's CG in the target's body frame
                 R = Cv.T @ fs.C                            # Orbiter body -> target body
@@ -4011,7 +4016,9 @@ class VehicleLayer(object):
                 GL.glUniform3fv(U["uShCg"], 1, np.asarray(fs.cg, f32))
             else:
                 GL.glUniform1i(U["uShN"], 0)
-            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0":
+            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "0") == "1":
+                if not hasattr(res, "odsLights"):
+                    res.odsLights = _ods_lights()
                 pos_b, aim_b, cd_, ex_ = res.odsLights
                 O = Cv.T @ (fs.r - r)
                 R = Cv.T @ fs.C
@@ -4383,6 +4390,8 @@ class ViewWidget(QOpenGLWidget):
                 GL.glDrawBuffers(1, [GL.GL_COLOR_ATTACHMENT0 + i])
                 GL.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL.GL_COLOR_BUFFER_BIT, GL.GL_NEAREST)
             GL.glDrawBuffers(2, [GL.GL_COLOR_ATTACHMENT0, GL.GL_COLOR_ATTACHMENT1])
+        if self.spec.get('cctv'):
+            self._cctv_alc(w, h)
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.defaultFramebufferObject())
         GL.glViewport(0, 0, round(self.width() * dpr), round(self.height() * dpr))
         GL.glClearColor(*FRAME_SRGB, 1.0)
@@ -4391,6 +4400,7 @@ class ViewWidget(QOpenGLWidget):
         GL.glUseProgram(res.presentProg)
         GL.glUniform2i(res.presentU["uOffset"], frame, frame)
         GL.glUniform1i(res.presentU["uCctv"], 1 if self.spec.get('cctv') else 0)
+        GL.glUniform1f(res.presentU["uCctvGain"], getattr(self, "cctvGain", 1.0) if self.spec.get('cctv') else 1.0)
         GL.glUniform2i(res.presentU["uSize"], w, h)
         for i, (name, t) in enumerate((("uHdr", self.hdrTex), ("uEarth", self.earthTex),
                                        ("uEarthTrans", self.earthTransTex))):
@@ -4421,6 +4431,30 @@ class ViewWidget(QOpenGLWidget):
                                      self.height() / 10),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, line)
             p.end()
+
+    def _cctv_alc(self, w, h):
+        """THE CAMERA'S AUTOMATIC LIGHT COMPENSATION (ALC; the 1993 centerline-camera test, NASA TM-104783: "the camera compensated effectively for
+        low illumination"): every few frames the picture's mean luminance over its middle is read back, and the gain that would bring it to
+        CCTV_ALC_TARGET is eased toward (in log, so a quick change is not a pump), never below 1 (a bright scene is left as it was) and at most
+        CCTV_ALC_MAX.  CCTV_ALC=0 turns it off."""
+        if not CCTV_ALC:
+            self.cctvGain = 1.0
+            return
+        self._alcN = getattr(self, "_alcN", 0) + 1
+        if self._alcN % 6 != 1:
+            return
+        x0, y0, ww, hh = w // 4, h // 4, w // 2, h // 2
+        lum = None
+        for fbo in (self.hdrFbo, self.earthFbo):
+            GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, fbo)
+            GL.glReadBuffer(GL.GL_COLOR_ATTACHMENT0)
+            a = np.asarray(GL.glReadPixels(x0, y0, ww, hh, GL.GL_RGB, GL.GL_FLOAT), np.float32).reshape(-1, 3)
+            l = a @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+            lum = l if lum is None else lum + l
+        m = float(np.mean(np.minimum(lum, 1.0)))             # a star or a glint is not the scene
+        want = min(max(CCTV_ALC_TARGET / max(m, 1e-5), 1.0), CCTV_ALC_MAX)
+        g = getattr(self, "cctvGain", 1.0)
+        self.cctvGain = math.exp(math.log(g) + 0.3 * (math.log(want) - math.log(g)))
 
     def _cctv_overlay(self):
         """The monitor's green crosshair and data, and the CC 9-17
