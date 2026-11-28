@@ -227,6 +227,8 @@ def apply_mission(a):
     t0 = datetime.datetime.fromisoformat(m["met_zero"]).replace(tzinfo=datetime.timezone.utc)
     g["MET_ZERO_UNIX"] = t0.timestamp()
     fly_sts134.T0 = gmt_of_unix(g["MET_ZERO_UNIX"])      # the vehicle's MET zero in its GMT (DEORB MNVR's TIG is keyed in MET: tig - T0)
+    _d, _r = divmod(fly_sts134.T0, 86400.0)           # RPOP's MET zero, in its own DDD/HH:MM:SS (it defaults to STS-134's)
+    os.environ["NSTS_RPOP_MET_ZERO"] = "%d/%02d:%02d:%06.3f" % (int(_d), int(_r // 3600), int((_r % 3600) // 60), _r % 60)
     g["RNP"] = tuple(m["rnp"])
     if "orbiter_kg" in m:
         g["ORBITER_KG"] = m["orbiter_kg"]

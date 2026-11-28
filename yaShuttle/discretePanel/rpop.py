@@ -1531,8 +1531,8 @@ def main(argv=None):
     ap.add_argument("--por", choices=("auto", "cg", "dp"), default="auto",
                     help="point of reference: Orb CG to Tgt CG, Orb DP to Tgt DP, or auto "
                          "(DP-DP inside 400 ft, as the APPROACH cue card has the crew select)")
-    ap.add_argument("--met-zero", default=MET_ZERO, metavar="DDD/HH:MM:SS",
-                    help="GMT of MET zero (default STS-134's, %s)" % MET_ZERO)
+    ap.add_argument("--met-zero", default=os.environ.get("NSTS_RPOP_MET_ZERO", MET_ZERO), metavar="DDD/HH:MM:SS",
+                    help="GMT of MET zero (default the flight driver's NSTS_RPOP_MET_ZERO, else STS-134's, %s)" % MET_ZERO)
     ap.add_argument("--seed", type=int, default=134, help="the instruments' noise seed")
     ap.add_argument("--predictor", choices=("hold", "coast"), default=os.environ.get("NSTS_RPOP_PREDICTOR", "hold"),
                     help="what the predictors assume: hold (default) the relative velocity, a "
