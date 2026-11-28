@@ -1812,14 +1812,18 @@ class FineEarth(object):
             print("portview: no 500 m Blue Marble (this GL has no BPTC texture compression)")
             return
         n = int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0"))
+        free_mib = -1.0
         if not n:
             n = 2
             if "GL_NVX_gpu_memory_info" in exts:
                 try:
                     free_mib = GL.glGetIntegerv(0x9049) / 1024.0                   # CURRENT_AVAILABLE_VIDMEM_NVX, KiB
-                    n = int(max(1, min(8, (free_mib - 1200.0) // 650.0)))
+                    n = int(max(1, min(8, (free_mib - 1200.0) // 650.0)))     # at least one tile; a failed allocation is non-fatal (_guard)
                 except Exception:
                     pass
+        if n < 1:
+            print("portview: no 500 m Blue Marble (%.0f MiB of video memory free)" % free_mib)
+            return
         self.max_tiles = n
         tid = GL.glGenTextures(1)
         GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
