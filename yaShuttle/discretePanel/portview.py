@@ -95,6 +95,7 @@ on a Mac) quits -- nothing else does, so a stray key can't close the views.
 """
 import argparse
 import importlib.util
+import ctypes
 import math
 import os
 import shutil
@@ -1769,6 +1770,187 @@ def bv_to_rgb(bv):
     return 0.5 * rgb + 0.5
 
 
+from OpenGL.raw.GL.VERSION.GL_1_3 import glCompressedTexSubImage2D as _raw_sub   # a raw pointer: PyOpenGL's wrapper rejects the mapped blocks
+
+
+class FineEarth(object):
+    """THE 500 m BLUE MARBLE, OPTIONAL.  NASA's Blue Marble NG at 500 m is eight 21600 x 21600 tiles a month, each 90 x 90 degrees; portview/
+    prepare_bm500.py (a maintainer step) makes BC7 files of them (cache/bm500/bm5/, 622 MB a tile with its mipmaps).  Here the tiles near the eye
+    are streamed onto the GPU a few megabytes a frame -- those within ~2200 km of the sub-point, nearest first, as many as the video memory
+    allows (NSTS_PORTVIEW_BM500_TILES; the NVIDIA memory query when there is one, else 2) -- and the Earth shader (bmFine) uses a tile once it is
+    complete, the ordinary map elsewhere and until then.  Without the files, without GL_ARB_texture_compression_bptc, or with
+    NSTS_PORTVIEW_BM500=off, nothing changes.  Where the resolution matters (the pixel a few hundred metres across, under the track) the tile
+    is used; toward the horizon, where a pixel is kilometres, its mipmaps are the coarse map's equal."""
+    UNIT0 = 16
+    BAND_BYTES = 24 * 2 ** 20
+    REACH = 2200e3 / 6371e3
+
+    def __init__(self):
+        self.on = None                      # decided at the first tick (it needs the GL context)
+        self.month = None
+        self.max_tiles = 2
+        self.tiles = {}                     # index -> dict(tid, f, w, h, levels, offs, level, row, done)
+        self.mask = 0
+        self.dummy = None
+        self.bad = set()
+
+    @staticmethod
+    def path(month, idx):
+        return os.path.join(CACHE, "bm500", "bm5", "bm500_%02d_%s.bm5" % (month, ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")[idx]))
+
+    def _decide(self):
+        self.on = False
+        if os.environ.get("NSTS_PORTVIEW_BM500", "auto") == "off" or TEXTURES['mode'] == 'reduced':
+            return
+        if not os.path.isdir(os.path.join(CACHE, "bm500", "bm5")):
+            return
+        try:
+            exts = {GL.glGetStringi(GL.GL_EXTENSIONS, i).decode() for i in range(GL.glGetIntegerv(GL.GL_NUM_EXTENSIONS))}
+        except Exception:
+            return
+        if "GL_ARB_texture_compression_bptc" not in exts or "GL_ARB_texture_storage" not in exts:
+            print("portview: no 500 m Blue Marble (this GL has no BPTC texture compression)")
+            return
+        n = int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0"))
+        if not n:
+            n = 2
+            if "GL_NVX_gpu_memory_info" in exts:
+                try:
+                    free_mib = GL.glGetIntegerv(0x9049) / 1024.0                   # CURRENT_AVAILABLE_VIDMEM_NVX, KiB
+                    n = int(max(1, min(8, (free_mib - 1200.0) // 650.0)))
+                except Exception:
+                    pass
+        self.max_tiles = n
+        tid = GL.glGenTextures(1)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
+        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA8, 1, 1, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, np.zeros(4, np.uint8))
+        self.dummy = tid
+        self.on = True
+        print("portview: the 500 m Blue Marble tiles will be streamed in (up to %d on the GPU)" % n)
+
+    def _drop(self, idx):
+        t = self.tiles.pop(idx, None)
+        if t is not None:
+            GL.glDeleteTextures([t["tid"]])
+            self.mask &= ~(1 << idx)
+
+    def tick(self, o_ef, month):
+        if self.on is None:
+            self._decide()
+        if not self.on or month is None:
+            return
+        use = month
+        if not any(os.path.exists(self.path(m, i)) for m in (month,) for i in range(8)):
+            return                          # no tiles of this month: the ordinary map
+        if use != self.month:
+            for idx in list(self.tiles):
+                self._drop(idx)
+            self.month = use
+        lon = math.degrees(math.atan2(o_ef[1], o_ef[0]))
+        lat = math.degrees(math.atan2(o_ef[2], math.hypot(o_ef[0], o_ef[1])))
+        if os.environ.get("NSTS_PORTVIEW_BM500_LOG") and time.time() - getattr(self, "_logT", 0.0) > 20.0:
+            self._logT = time.time()
+            print("portview: 500 m layer: eye at lon %.1f lat %.1f; resident %s" % (lon, lat, sorted(self.tiles)))
+        want = []
+        for idx in range(8):
+            col, row = idx % 4, idx // 4
+            lo, la = -180.0 + 90.0 * col, (0.0 if row == 0 else -90.0)
+            d = (lon - lo) % 360.0                       # the nearest longitude in the tile, wrapping
+            cl = lon if d <= 90.0 else (lo if (360.0 - d) < (d - 90.0) else lo + 90.0)
+            ca = max(la, min(la + 90.0, lat))
+            a1, a2 = math.radians(lat), math.radians(ca)
+            dl = math.radians(lon - cl)
+            ang = math.acos(max(-1.0, min(1.0, math.sin(a1) * math.sin(a2) + math.cos(a1) * math.cos(a2) * math.cos(dl))))
+            if ang <= self.REACH and os.path.exists(self.path(self.month, idx)):
+                want.append((ang, idx))
+        want = [i for _, i in sorted(want)][:self.max_tiles]
+        for idx in list(self.tiles):
+            if idx not in want and len(self.tiles) >= self.max_tiles:
+                self._drop(idx)
+        loading = [i for i, t in self.tiles.items() if not t["done"]]
+        if not loading:
+            for idx in want:
+                if idx not in self.tiles and len(self.tiles) < self.max_tiles and idx not in self.bad:
+                    if self._guard(idx, self._begin):
+                        loading = [idx]
+                    break
+        for idx in loading:
+            self._guard(idx, self._step)
+
+    def _guard(self, idx, fn):
+        """fn(idx), and if the GL refuses (a software renderer's 16384-pixel limit, say), the tile is given up for this run: the ordinary map there."""
+        try:
+            fn(idx)
+            return True
+        except Exception as e:
+            print("portview: the 500 m tile %d failed (%s); the ordinary map there" % (idx, str(e).splitlines()[0][:100]))
+            self.bad.add(idx)
+            self._drop(idx)
+            return False
+
+    def _begin(self, idx):
+        f = open(self.path(self.month, idx), "rb")
+        head = f.read(20)
+        assert head[:4] == b"BM5\0"
+        w, h, levels, fmt = struct.unpack("<4I", head[4:20])
+        offs, pos = [], 20
+        for lv in range(levels):
+            f.seek(pos)
+            n = struct.unpack("<I", f.read(4))[0]
+            offs.append((pos + 4, n))
+            pos += 4 + n
+        tid = GL.glGenTextures(1)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
+        GL.glTexStorage2D(GL.GL_TEXTURE_2D, levels, fmt, w, h)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
+        try:
+            GL.glTexParameterf(GL.GL_TEXTURE_2D, 0x84FE, min(8.0, GL.glGetFloatv(0x84FF)))
+        except GL.GLError:
+            pass
+        f.close()
+        self.tiles[idx] = dict(tid=tid, w=w, h=h, levels=levels, fmt=fmt, offs=offs, level=levels - 1, row=0, done=False,
+                               mm=np.memmap(self.path(self.month, idx), dtype=np.uint8, mode="r"))
+
+    def _step(self, idx):
+        t = self.tiles[idx]
+        budget = self.BAND_BYTES
+        GL.glBindTexture(GL.GL_TEXTURE_2D, t["tid"])
+        while budget > 0 and t["level"] >= 0:
+            lv = t["level"]
+            lw, lh = max(1, t["w"] >> lv), max(1, t["h"] >> lv)
+            off, n = t["offs"][lv]
+            brow = max(4, (budget // max(1, ((lw + 3) // 4) * 16)) * 4)      # rows (a multiple of 4) that fit the budget
+            y0 = t["row"]
+            y1 = min(lh, y0 + brow)
+            blocks_w = (lw + 3) // 4
+            b0, b1 = y0 // 4, (y1 + 3) // 4
+            data = np.ascontiguousarray(t["mm"][off + b0 * blocks_w * 16: off + b1 * blocks_w * 16])
+            _raw_sub(GL.GL_TEXTURE_2D, lv, 0, y0, lw, y1 - y0, t["fmt"], data.nbytes, data.ctypes.data_as(ctypes.c_void_p))
+            budget -= data.nbytes
+            if y1 >= lh:
+                t["level"] -= 1
+                t["row"] = 0
+            else:
+                t["row"] = y1
+        if t["level"] < 0:
+            t["done"] = True
+            t["mm"] = None
+            self.mask |= 1 << idx
+            print("portview: 500 m Blue Marble tile %d on the GPU" % idx)
+
+    def bind(self, U):
+        for k in range(8):
+            GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT0 + k)
+            t = self.tiles.get(k)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, t["tid"] if (t is not None and t["done"]) else (self.dummy or 0))
+            GL.glUniform1i(U["uBm%d" % k], self.UNIT0 + k)
+        GL.glUniform1i(U["uBmMask"], self.mask)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
+
+
 class Resources(object):
     """Programs, textures and buffers, made once in the first view's context."""
     _instance = None
@@ -1832,7 +2014,8 @@ class Resources(object):
                                "uPatchCount", "uPatch", "uPatch0", "uPatch1", "uPatch2",
                                "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
-                               "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn")
+                               "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
+                               "uBm0", "uBm1", "uBm2", "uBm3", "uBm4", "uBm5", "uBm6", "uBm7", "uBmMask")
         self.earthPlainProg = compile_program(FULLSCREEN_VS, EARTH_PLAIN_FS)
         self.earthPlainU = uniforms(self.earthPlainProg, "uCamToEF", "uOrigin", "uTan")
         self.transTex = make_lut_texture(transmittance_table())
@@ -1868,6 +2051,7 @@ class Resources(object):
         self.emptyHgt = (make_height_array(empty), make_height_array(empty))    # in place of a dropped site's
         self.earthDayTex = None
         self.earthMonth = None
+        self.fine = FineEarth()
         self.preloadMonth = None               # the flight's month, loaded in build()
         self.modelProg = compile_program(MODEL_VS, MODEL_FS, MODEL_GS)
         self.modelU = uniforms(self.modelProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uTex",
@@ -2366,6 +2550,8 @@ uniform vec3 uSun;              // the Sun's direction, Earth-fixed
 uniform vec2 uTan;
 uniform sampler2D uDay, uNight, uTrans, uWater;
 uniform float uSunE, uNightGain, uLit, uMoonGain, uNightAmb;
+uniform sampler2D uBm0, uBm1, uBm2, uBm3, uBm4, uBm5, uBm6, uBm7;   // the 500 m Blue Marble tiles resident (FineEarth): A1 B1 C1 D1 / A2 B2 C2 D2
+uniform int uBmMask;                // bit k: tile k is on the GPU
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
 uniform float uFloodCd, uFloodExp, uFloodGain;
@@ -2457,6 +2643,27 @@ vec3 earthSample(sampler2D t, vec2 uv, vec2 gx, vec2 gy) {
     vec3 m = textureGrad(t, uv, gx, gy).rgb;
     if (texelsPerPixel >= 1.0) return m;
     return mix(bicubic(t, uv), m, smoothstep(0.5, 1.0, texelsPerPixel));
+}
+
+// The 500 m Blue Marble where its tile is resident, the ordinary map elsewhere.  A tile is 90 x 90 degrees; row 1 is the north.
+vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
+    if (uBmMask == 0) return coarse;
+    float lonD = degrees(lon) + 180.0;
+    float latD = degrees(lat);
+    int col = int(clamp(floor(lonD / 90.0), 0.0, 3.0));
+    int row = latD >= 0.0 ? 0 : 1;
+    int idx = row * 4 + col;
+    if ((uBmMask & (1 << idx)) == 0) return coarse;
+    vec2 uv = vec2((lonD - 90.0 * float(col)) / 90.0, ((row == 0 ? 90.0 : 0.0) - latD) / 90.0);
+    vec2 g1 = gx * vec2(4.0, 2.0), g2 = gy * vec2(4.0, 2.0);        // the coarse map's whole 360 x 180 degrees to this tile's 90 x 90
+    if (idx == 0) return earthSample(uBm0, uv, g1, g2);
+    if (idx == 1) return earthSample(uBm1, uv, g1, g2);
+    if (idx == 2) return earthSample(uBm2, uv, g1, g2);
+    if (idx == 3) return earthSample(uBm3, uv, g1, g2);
+    if (idx == 4) return earthSample(uBm4, uv, g1, g2);
+    if (idx == 5) return earthSample(uBm5, uv, g1, g2);
+    if (idx == 6) return earthSample(uBm6, uv, g1, g2);
+    return earthSample(uBm7, uv, g1, g2);
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
@@ -2615,6 +2822,7 @@ void main() {
     gx.x -= round(gx.x);
     gy.x -= round(gy.x);
     vec3 albedo = earthSample(uDay, uv, gx, gy);
+    albedo = bmFine(albedo, lon, lat, gx, gy);
     vec3 lights = earthSample(uNight, uv, gx, gy);
     float water = textureGrad(uWater, uv, gx, gy).r;
     albedo = siteImagery(albedo, lon, lat, uCamEnu + uEfToEnu * rel, water);
@@ -3094,6 +3302,7 @@ class EarthLayer(object):
         o_ef = m @ eye
         o_s = o_ef * np.array([1.0, 1.0, EARTH_A / EARTH_B])
         res.site_tick(o_ef, fs)
+        res.fine.tick(o_ef, res.earthMonth)
         site = res.site
         # The ground's heights near the site, while the eye is within ~60 km
         # of the ground there (from higher, the relief is a few pixels).
@@ -3169,6 +3378,7 @@ class EarthLayer(object):
             GL.glUniform3fv(U["uPadAim"], 8, pl[1].astype(f32))
             GL.glUniform1fv(U["uPadCdv"], 8, (pl[2] * PAD_GROUND_GAIN).astype(f32))
             GL.glUniform1f(U["uPadExp"], PAD_LAMP_EXP)
+        res.fine.bind(U)
         for unit_, name, tex in ((0, "uDay", res.earthDayTex), (1, "uNight", res.earthNightTex),
                                  (2, "uTrans", res.transTex), (3, "uWater", res.waterTex)):
             GL.glActiveTexture(GL.GL_TEXTURE0 + unit_)
