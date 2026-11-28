@@ -469,7 +469,7 @@ ODS_LIGHTS_IN = [
     (700, 95, 465, -51, -95, 75, 2150.0, 40.0),        # the starboard-most truss light
     (576, 0, 470, 0, 0, 1, 2097.0, 50.0),              # the overhead docking light
 ]
-CCTV_ALC = os.environ.get("CCTV_ALC", "0") == "1"                 # the aft monitor's automatic light compensation (OFF by default: the owner saw it start washed out and settle, and no gain at night), see ViewWidget._cctv_alc
+CCTV_ALC = os.environ.get("CCTV_ALC", "1") != "0"                 # the aft monitor's automatic light compensation (ON by default again, owner 2026-11-28: its adjustments are subtle but present), see ViewWidget._cctv_alc
 CCTV_ALC_TARGET = float(os.environ.get("CCTV_ALC_TARGET", "0.12"))    # the mean linear luminance it works toward
 CCTV_ALC_MAX = float(os.environ.get("CCTV_ALC_MAX", "40"))            # its greatest gain (about 5 stops)
 SUN_LUX = 127000.0                                     # the Sun's illuminance at 1 AU, for the lamps' scale against the shader's sun term
@@ -4436,7 +4436,7 @@ class ViewWidget(QOpenGLWidget):
         """THE CAMERA'S AUTOMATIC LIGHT COMPENSATION (ALC; the 1993 centerline-camera test, NASA TM-104783: "the camera compensated effectively for
         low illumination"): every few frames the picture's mean luminance over its middle is read back, and the gain that would bring it to
         CCTV_ALC_TARGET is eased toward (in log, so a quick change is not a pump), never below 1 (a bright scene is left as it was) and at most
-        CCTV_ALC_MAX.  CCTV_ALC=1 turns it on (it is off by default)."""
+        CCTV_ALC_MAX.  CCTV_ALC=0 turns it off."""
         if not CCTV_ALC:
             self.cctvGain = 1.0
             return
@@ -4450,9 +4450,15 @@ class ViewWidget(QOpenGLWidget):
             GL.glReadBuffer(GL.GL_COLOR_ATTACHMENT0)
             a = np.asarray(GL.glReadPixels(x0, y0, ww, hh, GL.GL_RGB, GL.GL_FLOAT), np.float32).reshape(-1, 3)
             l = a @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+            if lum is None:
+                l0 = l
+            else:
+                l1 = l
             lum = l if lum is None else lum + l
         m = float(np.mean(np.minimum(lum, 1.0)))             # a star or a glint is not the scene
         want = min(max(CCTV_ALC_TARGET / max(m, 1e-5), 1.0), CCTV_ALC_MAX)
+        if os.environ.get("CCTV_ALC_LOG"):
+            print("ALC: mean %.5f (hdr %.5f earth %.5f) want %.2f gain %.2f" % (m, float(np.mean(np.minimum(l0, 1.0))), float(np.mean(np.minimum(l1, 1.0))), want, getattr(self, "cctvGain", 1.0)))
         if not hasattr(self, "cctvGain"):
             self.cctvGain = want                      # the first reading is taken whole, not eased up from 1 (or down from a startup surge)
         else:
