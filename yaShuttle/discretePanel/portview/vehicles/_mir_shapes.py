@@ -224,11 +224,19 @@ def probe_drogue(x, r_collar=0.8, active=True, fwd=1):
 
 
 def apas(x, fwd=1, r=0.80):
-    """An androgynous peripheral (APAS-89) docking unit at x facing fwd:
-    the structural ring with its three guide petals."""
+    """An androgynous peripheral (APAS-89) docking unit at x facing fwd: the structural ring.  Its three guide petals are apas_petals(), a
+    separate part so that they can be a colour of their own (the owner, 2026-11-28: on the CCTV, in the dark or against a bright
+    background, the petals are not to be told from the ring; the colour is a display aid, not a sourced one)."""
     s = fwd
     out = [kit.tube(r, r - 0.13, min(x, x + s * 0.25), max(x, x + s * 0.25), 48),
            kit.tube(r - 0.05, r - 0.22, min(x + s * 0.25, x + s * 0.4), max(x + s * 0.25, x + s * 0.4), 48)]
+    return kit.merge(*out)
+
+
+def apas_petals(x, fwd=1, r=0.80):
+    """The APAS-89 ring's three guide petals (see apas())."""
+    s = fwd
+    out = []
     for k in range(3):
         t = math.radians(120 * k + 30)
         d = np.array([0, math.cos(t), math.sin(t)])

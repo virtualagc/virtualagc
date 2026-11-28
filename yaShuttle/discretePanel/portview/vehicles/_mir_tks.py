@@ -115,10 +115,12 @@ def kristall(a):
     a.add('blanket', sh.lathe([(10.2, nr), (10.6, 1.12), (11.6, 1.12)], 48, uv=(8, 2.0)))
     a.add('metal', sh.ring(1.12, 11.55, 0.08, 0.03, 48))
     a.add('metal', sh.apas(11.6, 1, 0.80))
+    a.add('petal', sh.apas_petals(11.6, 1, 0.80))
     a.add('metal', kit.disc(1.12, 11.595, 48, r_in=0.70))
     a.add('metal', kit.along(kit.cylinder(0.85, 0.0, 0.35, 40), (0, 0, -1), (11.0, 0, -0.9)))
     a.add('dark', kit.along(kit.disc(0.80, 0.0, 40), (0, 0, -1), (11.0, 0, -1.255)))
     a.add('metal', kit.along(sh.apas(0.0, 1, 0.80), (0, 0, -1), (11.0, 0, -1.25)))
+    a.add('petal', kit.along(sh.apas_petals(0.0, 1, 0.80), (0, 0, -1), (11.0, 0, -1.25)))
     boxes(a, 'blanket flat', [(nr, 0, 8.0, (0.35, 1.0, 1.2)), (nr, 180, 8.6, (0.30, 0.9, 1.6)),
                               (nr, 120, 9.4, (0.30, 0.6, 0.8))])
     boxes(a, 'blanket flat', [(wr, 0, 2.6, (0.30, 0.8, 1.6)), (wr, 270, 4.6, (0.3, 1.0, 1.0))])
@@ -144,7 +146,9 @@ def docking_module(a):
     r = 1.10
     a.add('dm skin', sh.lathe([(0.45, 0.85), (0.75, r), (3.95, r), (4.25, 0.85)], 48, uv=(6, 1.5)))
     a.add('metal', sh.apas(0.40, -1, 0.80))
+    a.add('petal', sh.apas_petals(0.40, -1, 0.80))
     a.add('metal', sh.apas(4.30, 1, 0.80))
+    a.add('petal', sh.apas_petals(4.30, 1, 0.80))
     a.add('metal', kit.tube(0.88, 0.80, 0.30, 0.45, 48))
     a.add('metal', kit.tube(0.88, 0.80, 4.25, 4.40, 48))
     for x in (0.8, 2.35, 3.9):

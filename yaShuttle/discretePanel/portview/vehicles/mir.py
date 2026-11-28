@@ -60,6 +60,7 @@ def _materials(sh):
         'white': dict(rgb=(0.80, 0.80, 0.78)),
         'pao white': dict(rgb=(0.74, 0.74, 0.71), smooth=True, texture=blanket),
         'metal': dict(rgb=(0.55, 0.55, 0.53), smooth=True),
+        'petal': dict(rgb=(0.90, 0.30, 0.08)),        # the APAS guide petals: a display colour (not sourced), so they can be told from the ring
         'hatch': dict(rgb=(0.50, 0.50, 0.47), smooth=True),
         'dark': dict(rgb=(0.04, 0.04, 0.045)),
         'rail': dict(rgb=(0.70, 0.62, 0.38)),
