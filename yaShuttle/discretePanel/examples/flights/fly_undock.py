@@ -313,7 +313,14 @@ class Undock(R.Rendezvous):
         r, rd = self.rng()
         self.say("UNDOCK: separating at RDOT %s ft/s, range %s ft" % (rd, r))
         t0 = self.truth()["t"]
+        off = False
         while (self.rng()[0] or 0) < 150.0 and self.truth()["t"] - t0 < 1800:
+            if not off and (self.rng()[0] or 0) > 100.0:
+                # [STS-134 Rendezvous book, Undocking 5-24 and the timeline's step 5 "POWER OFF"]: When RNG > 100 ft: A7L POWER OFF pb - push, then the STATUS
+                # lights (eighteen) are off.  (Before that LATCHES OPEN and RING FINAL POSITION stay lit: they are UNDOCKING PREP's docked state, 8-7.)
+                off = True
+                D.a7l(self, "power_off", tag="und-apds-off")
+                self.say("UNDOCK: range > 100 ft, APDS POWER OFF; lights now: %s" % (", ".join(sorted(D.a7l_lights(self) or [])) or "none"))
             self.wait_sim(20)
         r, rd = self.rng()
         self.say("UNDOCK done: range %s ft, RDOT %s ft/s at GMT %.0f" % (r, rd, self.truth()["gmt"]))
