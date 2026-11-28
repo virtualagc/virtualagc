@@ -1080,9 +1080,8 @@ class ManualPhase(object):
             bad = None
             for attempt in range(tries):
                 name = "dap-dock-%s%d-%d" % (side.lower(), config, attempt)
-                self.play("+1     keys SPEC 2 0 PRO\n"
-                          "wait crt 1 title /020/ timeout 120\n"
-                          "+3     keys ITEM %d + %s EXEC\n" % (edit, " ".join(str(config))), name)
+                self.play(("" if self.on_spec20() else "+1     keys SPEC 2 0 PRO\nwait crt 1 title /020/ timeout 120\n")
+                          + "+3     keys ITEM %d + %s EXEC\n" % (edit, " ".join(str(config))), name)
                 self.script_done(name, 180)
                 self.wait_sim(6)
                 sel, vals = parse_spec20(self.spec20_page(name + "-page"))

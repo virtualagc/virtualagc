@@ -2159,12 +2159,22 @@ wait crt 1 title {year}/ timeout 600
         # this run's start; its "Config DAP A,B to A7,B7" is done here
         self.dap_config("[5A]")
 
+    def on_spec20(self):
+        """True when CRT 1 already shows SPEC 20 DAP CONFIG."""
+        try:
+            page = self.ears.screen("crt1")
+        except Exception:
+            return False
+        return "DAP CONFIG" in page
+
     def spec20_page(self, name):
         """SPEC 20 up and its page read (two looks a few seconds apart, so a
-        page still being drawn is not taken for the values)."""
-        self.play("+1     keys SPEC 2 0 PRO\n"
-                  "wait crt 1 title /020/ timeout 120\n", name)
-        self.script_done(name, 180)
+        page still being drawn is not taken for the values).  SPEC 20 is keyed only when DAP CONFIG is not already on CRT 1: a crew
+        that is looking at the page does not key it again before every look."""
+        if not self.on_spec20():
+            self.play("+1     keys SPEC 2 0 PRO\n"
+                      "wait crt 1 title /020/ timeout 120\n", name)
+            self.script_done(name, 180)
         last = None
         for _ in range(10):
             self.wait_sim(4)

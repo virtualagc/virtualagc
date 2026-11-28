@@ -76,7 +76,7 @@ def apply_mission_undock(path):
     drift) and the attitude UNIV PTG holds, replaced by another flight's.  "hook", "undock", "free" are
     'DDD/HH:MM:SS' GMTs; "att" is [tgt, bv, p, om] (the ISS's V-bar attitude: 2, 5, 180, 0; Mir's R-bar docking
     attitude: 2, 5, 270, 180); "sepx" the separation burn [GMT, dv ft/s along the Orbiter's +X]."""
-    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX
+    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX, FLY81
     u = json.load(open(path)).get("undock")
     if not u:
         return
@@ -90,10 +90,13 @@ def apply_mission_undock(path):
         UNDOCK_ATT = tuple(u["att"])
     if "sepx" in u:
         SEPX = (g(u["sepx"][0]), float(u["sepx"][1]))
+    if "flyaround" in u:
+        FLY81 = dict(u["flyaround"])
 
 
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
+FLY81 = None                                                  # the mission's "flyaround" block (STS-81's twice-orbital-rate fly-around): rho_min, rho_max (ft), revs, legs_per_rev, end_lead (s)
 
 
 def sp(n):
@@ -372,6 +375,10 @@ class Undock(R.Rendezvous):
         axes, q = self.body_axes_lvlh()
         bx = ins.to_m50(ins.qmat(q), [1.0, 0.0, 0.0])
         d = [dv * ins.dot(bx, e) for e in axes]
+        if FLY81:
+            # the Flight Plan's final burn: "+X RETRO" from the +R-bar (attitude LVLH R 180 P 180 Y 0, +X toward -V) -- the burn is flown
+            # retrograde along the V-bar from the attitude the fly-around leaves (the Flight Plan's final LVLH maneuver is not keyed here)
+            d = [-dv, 0.0, 0.0]
         self.say("SEPX: %.1f ft/s along +X, LVLH %+.2f %+.2f %+.2f, TIG GMT %.0f (now %.0f)"
                  % (dv, *d, tig, self.truth()["gmt"]))
         if self.truth()["gmt"] < tig - 90.0:
@@ -402,6 +409,11 @@ class Undock(R.Rendezvous):
         straddles the quadrant and the bay stays within ~15 deg of the ISS (the book's +-15 deg vertical on the
         centreline camera, [9A] 1).  f8 changed P at the quadrant's end (53 deg after the crossing) and the bay
         was 22 to 53 deg off for the whole revolution."""
+        if FLY81:
+            # STS-81 (OM 180): the Flight Plan's pitch is 90 at the +R-bar start, then 180, 270, 0 and 90 again, each step ~6.5 min (51 deg of the circle)
+            # after a crossing -- the STS-134 mapping mirrored at the R-bars.  theta is the circle's angle from the +R-bar toward the +V-bar.
+            th = math.degrees(math.atan2(x, z))
+            return (180 + 90 * int(((th - 51.0) % 360.0) // 90.0)) % 360
         ang = (math.degrees(math.atan2(-z, -x)) - FA_P_LEAD) % 360.0   # the ISS's direction from the Orbiter, +x toward +z(down), less the lead
         want = {180: 180.0, 90: 90.0, 0: 0.0, 270: 270.0}
         def dist(p):
@@ -603,6 +615,8 @@ class Undock(R.Rendezvous):
         Report's fly-around pulse), the radial-up pulse that starts the half-orbit 2:1 ellipse about the ISS
         (rerndz.flyaround_dv), the UNIV PTG pitch stepped to keep the bay toward the ISS, ending just before
         SEP1.  The ISS is not in the Ku radar's lock at the end here, nor in the TCS."""
+        if FLY81:
+            return self.flyaround81()
         t_fa = RR.T["FA"]
         if DAP62 and os.environ.get("UNDOCK_DAP62_AT_FA"):    # a run that starts HERE (the undock capture's A9/B9 are the tape's generic ones)
             self.dap_to_62(9, self.DAP_PROX, "A9B9-fa")
@@ -688,6 +702,113 @@ class Undock(R.Rendezvous):
         s = self.lvlh_state()
         self.say("FLYAROUND done: x %.0f z %.0f ft, xdot %+.2f zdot %+.2f, range %.0f ft"
                  % (s[0], s[2], s[3], s[5], math.sqrt(s[0] ** 2 + s[2] ** 2)))
+
+    def flyaround81(self):
+        """STS-81's FLY-AROUND (Flight Plan JSC-48000-81 attitude timeline, PET 00:13 to 01:45 after the undock; Mission Report: +X separation
+        020:04:02:00): a twice-orbital-rate circle about Mir in its orbital plane, from 475 ft on the +R-bar (Mir above the Orbiter), +V-bar,
+        -R-bar, -V-bar and back to the +R-bar, TWO revolutions of 46 minutes (the attitude rate 0.130 deg/s = 2 n), the final separation on
+        the +R-bar, the +X retro burn a minute after the last crossing.  The Orbiter tracks Mir with the UNIV PTG pitch stepped 90, 180,
+        270, 0 at the quadrants (p_for: 90 below, 180 behind, 270 above, 0 ahead -- the Flight Plan's P 90 at the +R-bar start).
+
+        The range is kept in the band 475 to 560 ft (the Flight Plan's initiation range and the flown ~560 ft of the Flight Day 9 record;
+        the owner's rule: stay within it, do not spend propellant matching 475): each of the 12 legs per revolution is a CW transfer to
+        the circle's angle at the leg's end, and the radius of that waypoint is the one in the band for which the burn is smallest and
+        the free path in between stays in the band.  Mir's attitude is not changed to the inertial orientation (it holds the LVLH
+        attitude of the targets file)."""
+        fa = FLY81
+        if DAP62 and os.environ.get("UNDOCK_DAP62_AT_FA"):
+            self.dap_to_62(9, self.DAP_PROX, "A9B9-fa")
+        self.reselect_fwd_up_jets()
+        self.deselect_fwd_jets()
+        tgt = self.feeds()[1]
+        r_, v_ = np.array(tgt["r"], float), np.array(tgt["v"], float)
+        n = float(np.linalg.norm(np.cross(r_, v_)) / np.dot(r_, r_))
+        w = 2.0 * n
+        lo, hi = float(fa["rho_min"]), float(fa["rho_max"])
+        mg = float(fa.get("margin", 8.0))        # planned inside the band by this much: the burns and the DAP's own motion scatter ~10 ft
+        revs, per = int(fa.get("revs", 2)), int(fa.get("legs_per_rev", 12))
+        legs = revs * per
+        t_end = SEPX[0] - float(fa.get("end_lead", 60.0))
+        t_fa = t_end - revs * 2.0 * math.pi / w
+        dl = (t_end - t_fa) / legs
+        now = self.truth()["gmt"]
+        self.say("FLYAROUND81: Mir's n %.6e rad/s (period %.1f min); %d revolutions of %.1f min from GMT %.0f to %.0f (the +X retro burn at %.0f); band %.0f-%.0f ft; now %.0f"
+                 % (n, 2 * math.pi / n / 60.0, revs, 2 * math.pi / w / 60.0, t_fa, t_end, SEPX[0], lo, hi, now))
+        if t_fa < now + 100.0:
+            raise RuntimeError("FLYAROUND81: the fly-around is due to start at GMT %.0f, %.0f s from now -- too late for the transfer" % (t_fa, t_fa - now))
+        # 1. THE TRANSFER from the backaway to 475 ft on the +R-bar, arriving at t_fa, where the first leg's burn is.  Each burn is given its TIG: the DAP keying
+        #    takes ~30 s and the holds ~60 s, which an untimed burn left unaccounted (the first run arrived 80 s late and 115 ft high)
+        t_arr = t_fa
+        self.uplink()
+        self.wait_sim(5)
+        s = self.lvlh_state()
+        tig = self.truth()["gmt"] + 40.0
+        dv1 = RR.transfer_dv(RR.prop(s, 40.0, n), t_arr - tig, (0.0, 0.0, lo + mg), n)
+        self.say("FLYAROUND81: x %.0f y %.0f z %.0f ft; the transfer to %.0f ft on the +R-bar (%.0f s): %+.2f %+.2f %+.2f ft/s"
+                 % (*s[:3], lo + mg, t_arr - tig, *dv1))
+        self.thc_burn(tuple(dv1), "fa81-transfer", tig=tig)
+        self.uplink()                                 # the state-vector uplink and the Flight Plan's P 90 are done here, not just before the first leg
+        self.set_p(90, "fa81-p90-0")                  # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar
+        p_now = 90
+        self.wait_gmt(0.5 * (tig + t_arr) - 45.0)
+        self.wait_sim(5)
+        s = self.lvlh_state()
+        tig = self.truth()["gmt"] + 40.0
+        dv2 = RR.transfer_dv(RR.prop(s, 40.0, n), t_arr - tig, (0.0, 0.0, lo + mg), n)
+        self.say("FLYAROUND81: halfway, x %.0f z %.0f ft; the midcourse %+.2f %+.2f %+.2f ft/s" % (s[0], s[2], *dv2))
+        if float(np.linalg.norm(dv2)) > 0.06:
+            self.thc_burn(tuple(dv2), "fa81-mc", tig=tig)
+        rmin, rmax, used = 1e9, 0.0, 0.0
+        keying = 45.0                                   # s from the start of a burn's DAP keying to its TIG (the keying ~30 s)
+        for k in range(legs):
+            # leg k: burn at TIG t_fa + k dl (the waypoint of the leg before), to the circle's point at t_fa + (k+1) dl -- every time absolute:
+            # the first run planned each leg for a full dl from wherever the last burn ended, and slipped 54 s a leg (SEPX 1312 s late)
+            tig = t_fa + k * dl
+            while self.truth()["gmt"] < tig - keying - 1.0:
+                s = self.lvlh_state()
+                rg = math.hypot(s[0], s[2])
+                rmin, rmax = min(rmin, rg), max(rmax, rg)
+                p = self.p_for(s[0], s[2], p_now)
+                if p != p_now:
+                    self.set_p(p, "fa81-p%d-%d" % (p, k + 1))
+                    p_now = p
+                    self.say("FLYAROUND81: x %.0f z %.0f ft (range %.0f), P %d" % (s[0], s[2], rg, p))
+                self.wait_sim(10)
+            s = self.lvlh_state()
+            lead = max(tig - self.truth()["gmt"], 1.0)
+            th = w * (k + 1) * dl
+            sk = RR.prop(s, lead, n)
+            dtl = dl
+            best = None
+            slack = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0) if k < legs - 2 else (0.0,)      # the crossings may come a few minutes early or late (the Flight Plan's times are planned); the last two legs are on the schedule
+            for dth in slack:
+                for rho in np.arange(lo + mg, hi - mg + 0.1, 5.0):
+                    thk = th + math.radians(dth)
+                    tg = (rho * math.sin(thk), 0.0, rho * math.cos(thk))
+                    dv = RR.transfer_dv(sk, dtl, tg, n)
+                    s2 = RR.kick(sk, dv)
+                    exc = 0.0
+                    for tt in np.arange(10.0, dtl, 10.0):
+                        pp = RR.prop(s2, tt, n)[:3]
+                        rr = math.hypot(pp[0], pp[2])
+                        exc = max(exc, lo + mg - rr, rr - (hi - mg))
+                    score = float(np.linalg.norm(dv)) + 1.0 * max(exc, 0.0) + 0.002 * abs(dth)
+                    if best is None or score < best[0]:
+                        best = (score, rho, dv, exc, dth)
+            _, rho, dv, exc, dth = best
+            self.say("FLYAROUND81 leg %d/%d: at x %.0f y %.0f z %.0f ft (range %.0f), rates %+.2f %+.2f %+.2f; to %.0f ft at %.0f deg in %.0f s (path excursion %.0f ft): %+.2f %+.2f %+.2f ft/s"
+                     % (k + 1, legs, *s[:3], math.hypot(s[0], s[2]), *s[3:], rho, (math.degrees(th) + dth) % 360.0, dtl, exc, *dv))
+            if float(np.linalg.norm(dv)) > 0.05:
+                self.thc_burn(tuple(dv), "fa81-leg%d" % (k + 1), tig=tig)
+                used += float(np.linalg.norm(dv))
+        while self.truth()["gmt"] < t_end - 2.0:
+            s = self.lvlh_state()
+            rg = math.hypot(s[0], s[2])
+            rmin, rmax = min(rmin, rg), max(rmax, rg)
+            self.wait_sim(10)
+        s = self.lvlh_state()
+        self.say("FLYAROUND81 done: x %.0f z %.0f ft, range %.0f ft; range seen %.0f to %.0f ft; sum of leg burns %.2f ft/s (excluding the transfer)"
+                 % (s[0], s[2], math.hypot(s[0], s[2]), rmin, rmax, used))
 
     def _circle(self, t_fa):
         """THE FLY-AROUND as [9A] and the History (JSC-63400 ch. 21, p. 150) have it: one full revolution of 650 ft
@@ -788,22 +909,26 @@ class Undock(R.Rendezvous):
                     continue
                 keys += "+3     keys ITEM %s %s EXEC\n" % (" ".join(str(50 + row)), R.keys_short(want, R.DAP_FMT[row]))
             if keys:
-                self.play("+1" + keys[2:] + "+3     keys ITEM 5 EXEC\n", "dap62-%s-%s-num" % (label, side))
+                self.play("+1" + keys[2:], "dap62-%s-%s-num" % (label, side))
                 self.script_done("dap62-%s-%s-num" % (label, side), 300)
                 self.wait_sim(6)
-            # the option rows: the edit column's item cycles on each press
+            # the option rows: the edit column's item cycles on each press, and the edit column shows the result before it is loaded
+            # (items 50 + row), so the item is pressed until THAT reads right -- LOAD (ITEM 5) is keyed once for the whole edit column
             for i, (got, want) in sorted(bad.items()):
                 if not isinstance(want, str):
                     continue
                 row = i - base
-                for k in range(3):
+                for k in range(4):
                     page = self.spec20_page("dap62-%s-%s-opt%d-%d" % (label, side, i, k))
                     sel, vals = R.parse_spec20(page)
-                    if vals.get(i) == want:
+                    if vals.get(50 + row) == want:
                         break
-                    self.play("+1     keys ITEM %s EXEC\n+3     keys ITEM 5 EXEC\n" % " ".join(str(50 + row)), "dap62-%s-%s-opt%d-press%d" % (label, side, i, k))
+                    self.play("+1     keys ITEM %s EXEC\n" % " ".join(str(50 + row)), "dap62-%s-%s-opt%d-press%d" % (label, side, i, k))
                     self.script_done("dap62-%s-%s-opt%d-press%d" % (label, side, i, k), 120)
                     self.wait_sim(5)
+            self.play("+1     keys ITEM 5 EXEC\n", "dap62-%s-%s-load" % (label, side))
+            self.script_done("dap62-%s-%s-load" % (label, side), 120)
+            self.wait_sim(5)
         # select the (now 6-2) configurations and read them back
         self.play("+1     keys ITEM 1 + %d EXEC\n+3     keys ITEM 2 + %d EXEC\n" % (n, n), "dap62-%s-sel" % label)
         self.script_done("dap62-%s-sel" % label, 120)
@@ -1091,7 +1216,9 @@ def main():
     R.Rendezvous = Undock
     if "--mission" in sys.argv:
         apply_mission_undock(sys.argv[sys.argv.index("--mission") + 1])
-    R.PHASES.extend(["START", "SEPCFG", "UNDOCK", "SEPX", "FLYAROUND", "SEP1", "SEP2", "NH2", "MC5", "NSR", "TPI", "TDA", "SEP3"])      # after dock_autopilot's DOCK30, DOCK, STAY
+    # STS-81 (a fly-around, then the +X separation, no re-rendezvous): the fly-around comes BEFORE the separation burn
+    order = ["SEPX", "FLYAROUND"] if not FLY81 else ["FLYAROUND", "SEPX"]
+    R.PHASES.extend(["START", "SEPCFG", "UNDOCK", *order, "SEP1", "SEP2", "NH2", "MC5", "NSR", "TPI", "TDA", "SEP3"])      # after dock_autopilot's DOCK30, DOCK, STAY
     for a, v in (("--rhc", "both"), ("--station", "all"), ("--input", "virtual")):
         if a not in sys.argv:
             sys.argv += [a, v]
