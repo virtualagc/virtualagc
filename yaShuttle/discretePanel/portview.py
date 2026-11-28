@@ -408,6 +408,93 @@ def _structural(xo, yo, zo):
 
 EYE_FWD = _structural(520.0, 0.0, 470.0)
 
+
+# THE ORBITER'S OWN SHADOW AND DOCKING LIGHTS, on a target near it (the Orbiter itself is not drawn: its windows and cameras are inside it).
+# Coarse, from the published dimensions (structural inches, _structural): the solids that stand between the Sun and a target held above the payload
+# bay -- the fuselage and its sill (the bay is open above Z_o 480, so a solid box up to the sill hides the same rays), the forward fuselage, the aft
+# end, the wings (a double delta, roughly) and the tail.  Hard-edged, no penumbra; the target does not shadow itself or the Orbiter.  The shadow
+# takes the direct sunlight off a target surface (earthshine stays).  NSTS_PORTVIEW_SHADOW=0 turns it off.
+def _hull_planes(vs):
+    """The faces of the convex solid whose vertices are vs (n, d: inside is n.p <= d), at most 8."""
+    vs = [np.asarray(v, float) for v in vs]
+    c = sum(vs) / len(vs)
+    out = []
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            for k in range(j + 1, len(vs)):
+                n = np.cross(vs[j] - vs[i], vs[k] - vs[i])
+                ln = float(np.linalg.norm(n))
+                if ln < 1e-9:
+                    continue
+                n = n / ln
+                d = float(np.dot(n, vs[i]))
+                if float(np.dot(n, c)) > d:
+                    n, d = -n, -d
+                if all(float(np.dot(n, v)) <= d + 1e-6 for v in vs) and \
+                        not any(np.allclose(n, o[0], atol=1e-5) and abs(d - o[1]) < 1e-5 for o in out):
+                    out.append((n, d))
+    return out[:8]
+
+
+def _box_pts(x0, x1, y0, y1, z0, z1):
+    return [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+
+
+def _prism_xy(poly, z0, z1):
+    return [(x, y, z) for x, y in poly for z in (z0, z1)]
+
+
+def _prism_xz(poly, y0, y1):
+    return [(x, y, z) for x, z in poly for y in (y0, y1)]
+
+
+ORBITER_SOLIDS_IN = [
+    _box_pts(236, 576, -70, 70, 300, 470),                                                      # forward fuselage
+    _box_pts(576, 1307, -102, 102, 250, 480),                                                   # the fuselage to the payload-bay sill
+    _box_pts(1307, 1528, -100, 100, 255, 480),                                                  # the aft end
+    _prism_xy([(600, 100), (900, 210), (1240, 468), (1307, 468), (1307, 100)], 245, 285),       # the starboard wing
+    _prism_xy([(600, -100), (900, -210), (1240, -468), (1307, -468), (1307, -100)], 245, 285),  # the port wing
+    _prism_xz([(1100, 480), (1307, 480), (1307, 796), (1230, 796)], -12, 12),                   # the tail
+]
+# The docking lights of the 1993 centerline-camera test (NASA TM-104783 sec 2.5, Fig 3): two inside the docking adapter (the centerline lights), two
+# on the docking truss (both on the starboard side), the overhead docking light on the forward bulkhead (the bulkhead flood points aft, into the
+# bay: left out).  The report gives lumens and beam spread only for the docking light (2150 lm, 40 deg to 10 % of the peak) and the RMA light (2097 lm,
+# 50 deg), which it treats as interchangeable with the overhead light; the others are taken as the docking light.  POSITIONS are read off Figure 3's
+# sketch -- the report gives none -- and are approximate; the report warns that this is STS-71's configuration.  (xo, yo, zo, aim xo, yo, zo, lumens, beam deg)
+ODS_LIGHTS_IN = [
+    (649, -22, 440, 0, 0, 1, 2150.0, 40.0),            # the port centerline light
+    (649, 22, 440, 0, 0, 1, 2150.0, 40.0),             # the starboard centerline light
+    (600, 95, 465, 49, -95, 75, 2150.0, 40.0),         # the port-most truss light, aimed up the ring's axis
+    (700, 95, 465, -51, -95, 75, 2150.0, 40.0),        # the starboard-most truss light
+    (576, 0, 470, 0, 0, 1, 2097.0, 50.0),              # the overhead docking light
+]
+SUN_LUX = 127000.0                                     # the Sun's illuminance at 1 AU, for the lamps' scale against the shader's sun term
+
+
+def _orbiter_shadow_planes():
+    k = 0.0254
+    pl = np.zeros((64, 4), np.float32)
+    n = 0
+    for sol in ORBITER_SOLIDS_IN:
+        vs = [np.array(_structural(*v)) for v in sol]
+        for i, (nn, d) in enumerate(_hull_planes(vs)):
+            pl[n * 8 + i] = (*nn, d)
+        n += 1
+    return n, pl
+
+
+def _ods_lights():
+    """-> (positions m body (n,3), aim unit (n,3), peak cd (n,), cos exponent (n,))."""
+    pos, aim, cd, ex = [], [], [], []
+    for x, y, z, ax, ay, az, lm, beam in ODS_LIGHTS_IN:
+        pos.append(_structural(x, y, z))
+        a = np.array([-ax, ay, -az], float)
+        aim.append(a / np.linalg.norm(a))
+        e = math.log(0.1) / math.log(math.cos(math.radians(beam / 2.0)))      # 10 % of the peak at the beam's edge
+        ex.append(e)
+        cd.append(lm * (e + 1.0) / (2.0 * math.pi))
+    return np.array(pos), np.array(aim), np.array(cd), np.array(ex)
+
 # The views.  'fwd' is the line of sight and 'up' the top of the picture, in
 # body axes; 'w' x 'h' the window in logical pixels at --size 768, and 'hfov'
 # its horizontal field of view (deg) at that size.  The lines of sight are the
@@ -1781,7 +1868,8 @@ class Resources(object):
                                "uHasTex", "uColor", "uSunB", "uEyeB", "uEarthB", "uSunE",
                                "uSunVis", "uEarthLit", "uViewPx", "uThinGain",
                                "uLampPos", "uLampAim", "uLampCdv", "uLampExp", "uLampOn", "uLampGain",
-                               "uSLampTex", "uSLampN", "uSLampCd", "uSLampReach", "uSLampCol", "uWash", "uFlPos", "uFlAim", "uFlCd", "uFlExp")
+                               "uSLampTex", "uSLampN", "uSLampCd", "uSLampReach", "uSLampCol", "uWash", "uFlPos", "uFlAim", "uFlCd", "uFlExp",
+                               "uShN", "uShPl", "uShO", "uShR", "uShCg", "uOdsN", "uOdsPos", "uOdsAim", "uOdsI", "uOdsExp", "uOdsGain")
         self.glowProg = compile_program(GLOW_VS, GLOW_FS)
         self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow")
         self.presentProg = compile_program(FULLSCREEN_VS, PRESENT_FS)
@@ -3423,18 +3511,48 @@ uniform vec3 uSLampCol, uWash;
 uniform vec3 uFlPos[8];         // its white floodlights
 uniform vec3 uFlAim[8];
 uniform float uFlCd, uFlExp;
+uniform int uShN;               // the Orbiter's own shadow: its convex solids, 8 planes (n.xyz, d: inside n.p <= d) each, in ITS body frame (m)
+uniform vec4 uShPl[64];
+uniform vec3 uShO, uShCg;       // p_orbiter = transpose(uShR) * (p_target - uShO) + uShCg
+uniform mat3 uShR;
+uniform int uOdsN;              // the Orbiter's docking lights, in this model's frame: position, aim, peak candela, cosine exponent
+uniform vec3 uOdsPos[8];
+uniform vec3 uOdsAim[8];
+uniform float uOdsI[8], uOdsExp[8];
+uniform float uOdsGain;         // lux -> this shader's irradiance units (the Sun's is uSunE)
 const float PI = 3.14159265358979;
+// Whether the Orbiter's solids hide the Sun from this point: a ray toward the Sun against each convex solid (slabs).
+float orbiterLit(vec3 pt) {
+    if (uShN == 0) return 1.0;
+    vec3 o = transpose(uShR) * (pt - uShO) + uShCg;
+    vec3 s = transpose(uShR) * uSunB;
+    for (int k = 0; k < uShN; k++) {
+        float t0 = -1.0e9, t1 = 1.0e9;
+        bool miss = false;
+        for (int j = 0; j < 8; j++) {
+            vec4 pl = uShPl[k * 8 + j];
+            if (pl.x == 0.0 && pl.y == 0.0 && pl.z == 0.0) continue;
+            float den = dot(pl.xyz, s), num = pl.w - dot(pl.xyz, o);
+            if (abs(den) < 1.0e-7) { if (num < 0.0) { miss = true; break; } }
+            else if (den > 0.0) t1 = min(t1, num / den);
+            else t0 = max(t0, num / den);
+        }
+        if (!miss && t0 < t1 && t1 > 0.02) return 0.0;
+    }
+    return 1.0;
+}
 void main() {
     vec3 alb = uColor.rgb;
     if (uHasTex != 0) alb *= texture(uTex, vUv).rgb;
     vec3 n = normalize(vNrm);
     vec3 toEye = normalize(uEyeB - vPos);
     if (dot(n, toEye) < 0.0) n = -n;                 // two-sided
-    float sun = max(dot(n, uSunB), 0.0) * uSunVis;
+    float lit = orbiterLit(vPos);
+    float sun = max(dot(n, uSunB), 0.0) * uSunVis * lit;
     // Earthshine: the sunlit Earth below, broad (the Earth fills ~140 deg).
     float earth = 0.3 * uEarthLit * (0.5 + 0.5 * dot(n, uEarthB));
     vec3 h = normalize(uSunB + toEye);
-    float spec = 0.04 * pow(max(dot(n, h), 0.0), 40.0) * uSunVis * step(0.0, dot(n, uSunB));
+    float spec = 0.04 * pow(max(dot(n, h), 0.0), 40.0) * uSunVis * lit * step(0.0, dot(n, uSunB));
     vec3 c = (alb / PI * (sun + earth + 0.01) + spec) * uSunE;
     if (uLampOn > 0.0) {                             // a night launch: the xenon searchlights on the structure
         float fe = 0.0;
@@ -3464,6 +3582,16 @@ void main() {
             lo += max(dot(n, w), 0.0) * (0.5 - 0.5 * w.z) / (d2 + 1.0);   // below the lamp: full; level: half; above: none
         }
         c += alb / PI * lo * uSLampCd * uSLampCol * uLampGain * uLampOn;
+    }
+    if (uOdsN > 0) {                                 // the Orbiter's docking lights on the target
+        float lux = 0.0;
+        for (int i = 0; i < uOdsN; i++) {
+            vec3 tl = uOdsPos[i] - vPos;
+            float d = max(length(tl), 0.3);
+            vec3 w = tl / d;
+            lux += uOdsI[i] * pow(max(dot(-w, uOdsAim[i]), 0.0), uOdsExp[i]) * max(dot(n, w), 0.0) / (d * d);
+        }
+        c += alb / PI * lux * uOdsGain;
     }
     c *= mix(uThinGain, 1.0, vThin);                 // slivers' brightness capped
     fragColor = vec4(c, 0.0);       // alpha 0: a vehicle here (no dither; see PRESENT_FS)
@@ -3844,6 +3972,10 @@ class VehicleLayer(object):
             if not model.ready:
                 model.build()
             sun_b = Cv.T @ (to_sun / dsun)
+            dbg = os.environ.get("NSTS_PORTVIEW_DEBUG_SUN")      # a test: the Sun's direction in the ORBITER's body axes "x,y,z" (z is toward the belly), whatever it is
+            if dbg and dist < 600.0:
+                u_ = np.array([float(q) for q in dbg.split(",")])
+                sun_b = Cv.T @ (fs.C @ (u_ / np.linalg.norm(u_)))
             earth_b = Cv.T @ (-r / np.linalg.norm(r))
             # The Earth below lit: the Sun's height over the sub-vehicle point.
             earth_lit = max(0.0, float(np.dot(r / np.linalg.norm(r), to_sun / dsun)))
@@ -3861,6 +3993,42 @@ class VehicleLayer(object):
             GL.glUniform1f(U["uSunE"], self.SUN_E)
             GL.glUniform1f(U["uSunVis"], vis)
             GL.glUniform1f(U["uEarthLit"], earth_lit)
+            near = dist < 600.0 and pad_lamps_body(vid) is None         # a rendezvous target close to the Orbiter, not a pad
+            if near and os.environ.get("NSTS_PORTVIEW_SHADOW", "1") != "0":
+                if not hasattr(res, "shadowPlanes"):
+                    res.shadowPlanes = _orbiter_shadow_planes()
+                    res.odsLights = _ods_lights()
+                nsol, planes = res.shadowPlanes
+                O = Cv.T @ (fs.r - r)                      # the Orbiter's CG in the target's body frame
+                R = Cv.T @ fs.C                            # Orbiter body -> target body
+                GL.glUniform1i(U["uShN"], nsol)
+                GL.glUniform4fv(U["uShPl"], 64, planes)
+                GL.glUniform3fv(U["uShO"], 1, O.astype(f32))
+                GL.glUniformMatrix3fv(U["uShR"], 1, GL.GL_TRUE, R.astype(f32))
+                GL.glUniform3fv(U["uShCg"], 1, np.asarray(fs.cg, f32))
+            else:
+                GL.glUniform1i(U["uShN"], 0)
+            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0":
+                pos_b, aim_b, cd_, ex_ = res.odsLights
+                O = Cv.T @ (fs.r - r)
+                R = Cv.T @ fs.C
+                nl = len(cd_)
+                pp = np.zeros((8, 3), f32)
+                aa = np.zeros((8, 3), f32)
+                ii = np.zeros(8, f32)
+                ee = np.ones(8, f32)
+                for q in range(nl):
+                    pp[q] = O + R @ (pos_b[q] - np.asarray(fs.cg, float))
+                    aa[q] = R @ aim_b[q]
+                    ii[q], ee[q] = cd_[q], ex_[q]
+                GL.glUniform1i(U["uOdsN"], nl)
+                GL.glUniform3fv(U["uOdsPos"], 8, pp)
+                GL.glUniform3fv(U["uOdsAim"], 8, aa)
+                GL.glUniform1fv(U["uOdsI"], 8, ii)
+                GL.glUniform1fv(U["uOdsExp"], 8, ee)
+                GL.glUniform1f(U["uOdsGain"], self.SUN_E / SUN_LUX)
+            else:
+                GL.glUniform1i(U["uOdsN"], 0)
             lamps = pad_lamps_body(vid)
             if lamps is not None:
                 mus = float(np.dot(to_sun / dsun, r / np.linalg.norm(r)))     # the Sun's height over the pad
