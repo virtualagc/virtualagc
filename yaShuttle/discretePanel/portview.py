@@ -3973,12 +3973,15 @@ class VehicleLayer(object):
                 model.build()
             sun_b = Cv.T @ (to_sun / dsun)
             dbg = os.environ.get("NSTS_PORTVIEW_DEBUG_SUN")      # a test: the Sun's direction in the ORBITER's body axes "x,y,z" (z is toward the belly), whatever it is
-            if dbg and dist < 600.0:
+            if dbg and dbg != "night" and dist < 600.0:
                 u_ = np.array([float(q) for q in dbg.split(",")])
                 sun_b = Cv.T @ (fs.C @ (u_ / np.linalg.norm(u_)))
             earth_b = Cv.T @ (-r / np.linalg.norm(r))
             # The Earth below lit: the Sun's height over the sub-vehicle point.
             earth_lit = max(0.0, float(np.dot(r / np.linalg.norm(r), to_sun / dsun)))
+            if dbg == "night" and dist < 600.0:
+                vis = 0.0                                          # a test: orbital night, no sun and no earthshine
+                earth_lit = 0.0
             U = res.modelU
             f32 = np.float32
             GL.glUseProgram(res.modelProg)
