@@ -715,8 +715,8 @@ class View(QtWidgets.QWidget):
         # V-bar, up on a receding one) and so shows the drift the pilot is
         # cancelling.  The program's own rule is not public; [JSC] Fig 25.31's
         # digits fit "coast" (RPOP's CW is exact against two-body motion).  "hold"
-        # is the owner's choice for guidance (2026-10-16).
-        self.pred_mode = getattr(args, "predictor", "hold")
+        # was the owner's choice for guidance on 2026-10-16; on 2026-11-28 he withdrew it: "coast" is the default and "hold" stays an option only.
+        self.pred_mode = getattr(args, "predictor", "coast")
         fams = set(QtGui.QFontDatabase.families())
         fam = next((f for f in ("Courier New", "Menlo", "DejaVu Sans Mono", "Courier") if f in fams),
                    "Monospace")
@@ -1534,9 +1534,9 @@ def main(argv=None):
     ap.add_argument("--met-zero", default=os.environ.get("NSTS_RPOP_MET_ZERO", MET_ZERO), metavar="DDD/HH:MM:SS",
                     help="GMT of MET zero (default the flight driver's NSTS_RPOP_MET_ZERO, else STS-134's, %s)" % MET_ZERO)
     ap.add_argument("--seed", type=int, default=134, help="the instruments' noise seed")
-    ap.add_argument("--predictor", choices=("hold", "coast"), default=os.environ.get("NSTS_RPOP_PREDICTOR", "hold"),
-                    help="what the predictors assume: hold (default) the relative velocity, a "
-                         "straight line; coast, no thrust (Clohessy-Wiltshire, which curves); "
+    ap.add_argument("--predictor", choices=("hold", "coast"), default=os.environ.get("NSTS_RPOP_PREDICTOR", "coast"),
+                    help="what the predictors assume: coast (default), no thrust (Clohessy-Wiltshire, which curves); "
+                         "hold, the relative velocity, a straight line (kept as an option only); "
                          "also in RPOP Configuration; the environment variable NSTS_RPOP_PREDICTOR sets the "
                          "default, for a run whose RPOP is started by simulatePASS")
     ap.add_argument("--snapshot", metavar="PNG", help="save the window after --snapshot-after s and exit")
