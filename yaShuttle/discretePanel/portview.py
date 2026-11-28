@@ -413,8 +413,8 @@ EYE_FWD = _structural(520.0, 0.0, 470.0)
 # Coarse, from the published dimensions (structural inches, _structural): the solids that stand between the Sun and a target held above the payload
 # bay -- the fuselage and its sill (the bay is open above Z_o 480, so a solid box up to the sill hides the same rays), the forward fuselage, the aft
 # end, the wings (a double delta, roughly) and the tail.  Hard-edged, no penumbra; the target does not shadow itself or the Orbiter.  The shadow
-# takes the direct sunlight off a target surface (earthshine stays).  OFF BY DEFAULT (owner, 2026-11-28: it showed nothing useful):
-# NSTS_PORTVIEW_SHADOW=1 and NSTS_PORTVIEW_ODS_LIGHTS=1 turn the shadow and the lamps on.
+# takes the direct sunlight off a target surface (earthshine stays).  OFF BY DEFAULT (owner, 2026-11-28: it showed nothing useful): NSTS_PORTVIEW_SHADOW=1 turns it on.
+# The docking lamps are ON by default (they, with the CCTV's automatic light compensation, give the night picture); NSTS_PORTVIEW_ODS_LIGHTS=0 turns them off.
 def _hull_planes(vs):
     """The faces of the convex solid whose vertices are vs (n, d: inside is n.p <= d), at most 8."""
     vs = [np.asarray(v, float) for v in vs]
@@ -4016,7 +4016,7 @@ class VehicleLayer(object):
                 GL.glUniform3fv(U["uShCg"], 1, np.asarray(fs.cg, f32))
             else:
                 GL.glUniform1i(U["uShN"], 0)
-            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "0") == "1":
+            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0":
                 if not hasattr(res, "odsLights"):
                     res.odsLights = _ods_lights()
                 pos_b, aim_b, cd_, ex_ = res.odsLights
