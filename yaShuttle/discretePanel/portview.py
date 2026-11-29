@@ -4779,7 +4779,7 @@ class ViewWidget(QOpenGLWidget):
         z = CCTV['zoom']
         p.drawText(QtCore.QRectF(x0 + 8, y0 + 4, vw - 16, vh / 12.0),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-                   "Z %5.1f   F  INF   I AUTO" % z)
+                   "Z %5.1f   F  INF   I %s" % (z, "AUTO" if (CCTV_ALC if CCTV['alc'] is None else CCTV['alc']) else "MAN"))
         p.drawText(QtCore.QRectF(x0 + 8, y0 + vh - vh / 12.0 - 4, vw - 16, vh / 12.0),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
                    "C/L   P +00  T +00   +22C")
