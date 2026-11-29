@@ -94,7 +94,7 @@ def apply_mission_undock(path):
         FLY81 = dict(u["flyaround"])
 
 
-FA_P_ADVANCE = float(os.environ.get("UNDOCK_FA_P_ADVANCE", "15"))   # STS-81 fly-around: deg of the circle each UNIV PTG pitch step is commanded before the crossing
+FA_P_LEAD_S = float(os.environ.get("UNDOCK_FA_P_LEAD_S", "115"))   # STS-81 fly-around: seconds the pitch step is sent ahead of its crossing -- the turn's start delay (keying, the DAP's start) at the DAP's 0.130 deg/s; the angle used is the ACTUAL one plus the actual rate over this time
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
 FLY81 = None                                                  # the mission's "flyaround" block (STS-81's twice-orbital-rate fly-around): rho_min, rho_max (ft), revs, legs_per_rev, end_lead (s)
@@ -409,7 +409,16 @@ class Undock(R.Rendezvous):
         ex, ey, ez = ins.lvlh_axes(list(tgt["r"]), list(tgt["v"]))
         return (ex, ey, ez), tru["q"]
 
-    def p_for(self, x, z, current=None):
+    def th_lead(self, s):
+        """The circle angle (deg, from the +R-bar toward the +V-bar) the Orbiter will be at FA_P_LEAD_S seconds from now, from its ACTUAL position and rate (the
+        LVLH state s), less 2 deg so that a climb straight up the R-bar (angle and rate zero) holds P 270.  Steps timed from the nominal schedule or from a fixed
+        angle fired early (the first quadrant started late, the first leg's targets lag it: fa9-fa11 had the bay 25-28 deg off there)."""
+        x, z, vx, vz = float(s[0]), float(s[2]), float(s[3]), float(s[5])
+        r2 = x * x + z * z
+        om = (z * vx - x * vz) / r2 if r2 > 1.0e4 else 0.0              # rad/s
+        return math.degrees(math.atan2(x, z)) + math.degrees(om) * FA_P_LEAD_S - 2.0
+
+    def p_for(self, x, z, current=None, th_deg=None):
         """UNIV PTG's P (BODY VECT 5, TGT ID 2) for the fly-around's next quarter turn: P 180 for the ISS behind, 90
         below, 0 ahead, 270 above (the book's P 180 +VBAR, 90 -RBAR, 0 -VBAR, 270 +RBAR).  The quarter turn is
         flown at the DAP's vernier rate, 0.19 deg/s (f8: the error fell 28 deg in 446 s), which takes 474 s,
@@ -424,13 +433,13 @@ class Undock(R.Rendezvous):
             # the bay swings 0 -> 171 deg after P 180).  What keeps the bay on Mir (the mission's undock attitude P 270 holds it on Mir through the
             # departure) is P = 270 + theta: 270 at the +R-bar start, then 0, 90, 180 -- the Flight Plan's sequence shifted by 180 deg.  theta is the
             # circle's angle from the +R-bar toward the +V-bar.
-            th = math.degrees(math.atan2(x, z))
+            th = math.degrees(math.atan2(x, z)) if th_deg is None else th_deg      # th_deg: the nominal schedule's angle before the circle starts (the radial climb leaves the geometric angle at 0)
             # The quarter turn runs at the DAP's 0.130 deg/s, 11.5 min -- the whole quadrant -- so commanded at the crossing it keeps in step with Mir (fa7,
             # commanded 51 deg later as the Flight Plan has it, held the bay a steady 60-73 deg off, never catching up).
             # fa8, commanded AT the crossings: the bay 1-24 deg off Mir (mean 9-14), and the owner's run had it 20+ for minutes -- the overhead windows (53 deg
             # wide, their sight line 5 deg aft of -Z) lose Mir beyond ~21 deg.  The lag is the turn's start (the DAP keying and the settle, ~100 s at 0.13 deg/s),
-            # so each step is commanded FA_P_ADVANCE deg of the circle early.
-            return (90 * int(((th + FA_P_ADVANCE) % 360.0) // 90.0)) % 360
+            # so each step is sent FA_P_LEAD_S seconds ahead (th_lead: the actual angle and rate).
+            return (90 * int((th % 360.0) // 90.0)) % 360        # th_deg already carries the lead (th_lead)
         ang = (math.degrees(math.atan2(-z, -x)) - FA_P_LEAD) % 360.0   # the ISS's direction from the Orbiter, +x toward +z(down), less the lead
         want = {180: 180.0, 90: 90.0, 0: 0.0, 270: 270.0}
         def dist(p):
@@ -490,6 +499,7 @@ class Undock(R.Rendezvous):
         (f8: SEP1 started 26 s after its TIG)."""
         dv = np.array(dv, float)
         self.dap_both(("a", "auto", "pri", "x_norm", "y_norm", "z_norm"), label + "-norm")
+        self._burn_tick()
         if tig is not None:
             if self.truth()["gmt"] > tig + 2.0:
                 self.say("%s: the DAP keying ran %.0f s past TIG" % (label, self.truth()["gmt"] - tig))
@@ -539,6 +549,7 @@ class Undock(R.Rendezvous):
             self.script_done(name, 120)
             self.thc_moved_check(label)
             self.wait_sim(gap + 1.0)
+            self._burn_tick()
             s1 = self.lvlh_state()
             got = s1[3:] - s0[3:]
             # the rotating frame turns: xdot, zdot change by 2 n z... over the burn (a few s) -- negligible
@@ -552,7 +563,15 @@ class Undock(R.Rendezvous):
                  % (label, *got, np.linalg.norm(got), *dv, np.linalg.norm(dv)))
         after = os.environ.get("UNDOCK_FA_JETS") or ("vern" if SEP1_VERN and label.startswith("sep1") else (("pri" if label.startswith(("fa-", "sep1")) else "alt") if NO_VERN else "vern"))
         self.dap_both((after, "x_pulse", "y_pulse", "z_pulse"), label + "-after")      # UNDOCK_FA_JETS=pri: the book's loss-of-VRCS substitute for VERN(PRI) ([9A], [8C]; p. 1-4)
+        self._burn_tick()
         return got
+
+    def _burn_tick(self):
+        """Between a burn's keying and passes: the fly-around's pitch schedule (a leg burn takes up to ~3 min, and a step falling due in it waited for the end:
+        the bay lagged Mir by up to 26 deg, fa10)."""
+        f = getattr(self, "_ptick", None)
+        if f is not None:
+            f()
 
     def truth_trim(self, label, t_next, aim, tol=0.06, passes=3):
         """After a burn, correct what the burn did NOT deliver: the burn's own error (the DAP's attitude jets in the hold, the hold's acceleration, PASS's VGO
@@ -767,6 +786,19 @@ class Undock(R.Rendezvous):
         self.uplink()                                 # the state-vector uplink and the Flight Plan's P 90 are done here, not just before the first leg
         self.set_p(270, "fa81-p270-0")                # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar: Mir above, P 270
         p_now = 270
+        pn = [0]
+
+        def ptick():
+            nonlocal p_now
+            gmt_ = self.truth()["gmt"]
+            s_ = self.lvlh_state()
+            p_ = self.p_for(s_[0], s_[2], p_now, th_deg=self.th_lead(s_))
+            if p_ != p_now:
+                pn[0] += 1
+                self.set_p(p_, "fa81-p%d-b%d" % (p_, pn[0]))
+                p_now = p_
+                self.say("FLYAROUND81: (in a burn) x %.0f z %.0f ft, P %d" % (s_[0], s_[2], p_))
+        self._ptick = ptick
         self.wait_gmt(0.5 * (tig + t_arr) - 45.0)
         self.wait_sim(5)
         s = self.lvlh_state()
@@ -785,7 +817,10 @@ class Undock(R.Rendezvous):
                 s = self.lvlh_state()
                 rg = math.hypot(s[0], s[2])
                 rmin, rmax = min(rmin, rg), max(rmax, rg)
-                p = self.p_for(s[0], s[2], p_now)
+                gmt_ = self.truth()["gmt"]
+                # Before the circle starts the Orbiter climbs the R-bar and its geometric angle stays 0, so the 15 deg advance fired at once and the turn to P 0 began
+                # 4 minutes early with Mir still overhead (the owner's run of 2026-11-28: the bay 34 deg off).  Until t_fa the nominal schedule's angle is used.
+                p = self.p_for(s[0], s[2], p_now, th_deg=self.th_lead(s))
                 if p != p_now:
                     self.set_p(p, "fa81-p%d-%d" % (p, k + 1))
                     p_now = p
@@ -823,6 +858,7 @@ class Undock(R.Rendezvous):
             rg = math.hypot(s[0], s[2])
             rmin, rmax = min(rmin, rg), max(rmax, rg)
             self.wait_sim(10)
+        self._ptick = None
         s = self.lvlh_state()
         self.say("FLYAROUND81 done: x %.0f z %.0f ft, range %.0f ft; range seen %.0f to %.0f ft; sum of leg burns %.2f ft/s (excluding the transfer)"
                  % (s[0], s[2], math.hypot(s[0], s[2]), rmin, rmax, used))
