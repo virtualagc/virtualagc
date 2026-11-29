@@ -500,6 +500,64 @@ def _ods_lights():
         cd.append(lm * (e + 1.0) / (2.0 * math.pi))
     return np.array(pos), np.array(aim), np.array(cd), np.array(ex)
 
+
+# EXTERIOR LIGHTS, individually switched from the "Exterior Lights" window (the L key in any view).
+#   ods       the docking lights of TM-104783 (the two centerline lights in the docking adapter and the two on the docking truss);
+#   overhead  the overhead docking light on the forward payload-bay bulkhead, aimed along -Z (JSC-10589 sec 3.3.8: a 230 W metal-halide spotlight on
+#             panel A1, ~1,200 cd, a 10 deg beam to half intensity, "sufficient to determine target attitude at 700 ft"; TM-104783's 1993 figures for
+#             the same light, used here, are 2097 lm over 50 deg, about 8,100 cd on axis -- the two sources disagree);
+#   stream    the portable xenon searchlight ("streamlight", JSC-10589: one million candlepower, on a camera bracket at an overhead window, optional,
+#             first flown on 51-A; carried on STS-76).  WHETHER STS-81 CARRIED IT IS NOT ESTABLISHED, so it is off by default.  Its beam is not given:
+#             20 deg to 10 % of the peak is assumed, the window's transmission is taken as 0.5 (the handbook says only that use is "constrained by window
+#             transmissivity"), and it is aimed at the target (the crew held it on it);
+#   mir       the target's running lights: NASA's History of Space Shuttle Rendezvous says "18 lights of varying intensity and character (flashing and
+#             non-flashing) distributed across Mir" served the star tracker.  Nothing else about them is documented: their places (here the 18 most
+#             widely spaced points of the model's surface), colour (white), flash (nine steady, nine at 1 Hz for 0.15 s, in different phases) and
+#             intensity (the slider; 100 cd to start) are a DISPLAY AID.
+STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (the 'aft' view's eye)
+STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
+NAV_N = 18
+NAV_GLOW = 3.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
+
+
+def _ext_lights_init():
+    on = os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0"
+    st = dict(ods=on, overhead=on, stream=False, mir=True, mir_cd=100.0)
+    t = os.environ.get("NSTS_PORTVIEW_LIGHTS")          # a test hook: the names of the lights that are on ("none" for none)
+    if t:
+        names = [x.strip() for x in t.split(",")]
+        for k in ('ods', 'overhead', 'stream', 'mir'):
+            st[k] = k in names
+    return st
+
+
+EXT_LIGHTS = _ext_lights_init()
+
+
+def nav_light_points(model):
+    """The target's 18 running lights, in the model's frame: the points of its surface farthest from one another (a greedy farthest-point
+    choice from the origin outward), cached on the model."""
+    pts = getattr(model, 'navPts', None)
+    if pts is not None:
+        return pts
+    v = np.asarray(model.allpos, np.float64)
+    chosen = [int(np.argmax(np.linalg.norm(v, axis=1)))]
+    dmin = np.linalg.norm(v - v[chosen[0]], axis=1)
+    while len(chosen) < NAV_N:
+        k = int(np.argmax(dmin))
+        chosen.append(k)
+        dmin = np.minimum(dmin, np.linalg.norm(v - v[k], axis=1))
+    model.navPts = v[chosen].astype(np.float32)
+    return model.navPts
+
+
+def nav_lights_on(t):
+    """Which of the 18 are lit at time t (s): the even ones steady, the odd ones 0.15 s of each second, each in its own phase."""
+    on = np.ones(NAV_N, bool)
+    for i in range(1, NAV_N, 2):
+        on[i] = ((t + i / float(NAV_N)) % 1.0) < 0.15
+    return on
+
 # The views.  'fwd' is the line of sight and 'up' the top of the picture, in
 # body axes; 'w' x 'h' the window in logical pixels at --size 768, and 'hfov'
 # its horizontal field of view (deg) at that size.  The lines of sight are the
@@ -3866,6 +3924,7 @@ class Model(object):
                                    color=m['color'], img=img))
         pos = np.vstack([z['pos%d' % k] for k in range(len(self.meta['materials']))])
         self.radius = float(np.max(np.linalg.norm(pos, axis=1)))
+        self.allpos = pos[::max(1, len(pos) // 40000)].astype(np.float32)       # a sample of the vertices, for the running lights' places
         self.ready = False
 
     def build(self):
@@ -4251,21 +4310,33 @@ class VehicleLayer(object):
                 GL.glUniform3fv(U["uShCg"], 1, np.asarray(fs.cg, f32))
             else:
                 GL.glUniform1i(U["uShN"], 0)
-            if near and os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0":
+            lit_q = [q for q in range(5) if (EXT_LIGHTS['ods'] if q < 4 else EXT_LIGHTS['overhead'])] if near else []
+            if near and (lit_q or EXT_LIGHTS['stream']):
                 if not hasattr(res, "odsLights"):
                     res.odsLights = _ods_lights()
                 pos_b, aim_b, cd_, ex_ = res.odsLights
                 O = Cv.T @ (fs.r - r)
                 R = Cv.T @ fs.C
-                nl = len(cd_)
                 pp = np.zeros((8, 3), f32)
                 aa = np.zeros((8, 3), f32)
                 ii = np.zeros(8, f32)
                 ee = np.ones(8, f32)
-                for q in range(nl):
-                    pp[q] = O + R @ (pos_b[q] - np.asarray(fs.cg, float))
-                    aa[q] = R @ aim_b[q]
-                    ii[q], ee[q] = cd_[q], ex_[q]
+                nl = 0
+                for q in lit_q:
+                    pp[nl] = O + R @ (pos_b[q] - np.asarray(fs.cg, float))
+                    aa[nl] = R @ aim_b[q]
+                    ii[nl], ee[nl] = cd_[q], ex_[q]
+                    nl += 1
+                if EXT_LIGHTS['stream']:
+                    sp = O + R @ (np.array(_structural(*STREAM_POS_IN)) - np.asarray(fs.cg, float))
+                    pp[nl] = sp
+                    aa[nl] = -sp / max(float(np.linalg.norm(sp)), 1e-6)         # held on the target
+                    ee[nl] = math.log(0.1) / math.log(math.cos(math.radians(STREAM_BEAM / 2.0)))
+                    ii[nl] = STREAM_CD * STREAM_T
+                    nl += 1
+                if os.environ.get("NSTS_PORTVIEW_LIGHT_DEBUG") and time.time() - getattr(self, "_ldbgT", 0.0) > 3.0:
+                    self._ldbgT = time.time()
+                    print("portview: lamps nl=%d pos0=%s aim0=%s cd0=%.0f exp0=%.1f target-frame orbiter O=%s |O|=%.1f" % (nl, np.round(pp[0], 2), np.round(aa[0], 2), ii[0], ee[0], np.round(O, 1), float(np.linalg.norm(O))), flush=True)
                 GL.glUniform1i(U["uOdsN"], nl)
                 GL.glUniform3fv(U["uOdsPos"], 8, pp)
                 GL.glUniform3fv(U["uOdsAim"], 8, aa)
@@ -4351,8 +4422,55 @@ class VehicleLayer(object):
                 lon = 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0)
                 if lon > 0.0:
                     self._glow(res, view, model, vid, cam.T @ Cv, rel, dist, lon)
+            if near and EXT_LIGHTS['mir'] and str(model.meta.get('name', '')).startswith('Mir'):      # the ISS's own beacon, later
+                self._nav_lights(res, view, model, vid, cam.T @ Cv, rel, dist, fs)
             GL.glBindVertexArray(view.vao)
             GL.glDisable(GL.GL_DEPTH_TEST)
+
+    def _nav_lights(self, res, view, model, vid, rot, rel, dist, fs):
+        """The target's running lights (see EXT_LIGHTS): the lit ones as glowing points, depth-tested against the model just drawn."""
+        f32 = np.float32
+        t = fs.unix if fs.unix is not None else time.time()
+        on = nav_lights_on(t)
+        pts = np.ascontiguousarray(nav_light_points(model)[on], f32)
+        if not len(pts):
+            return
+        if not hasattr(model, 'navVbo'):
+            model.navVbo = GL.glGenBuffers(1)
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, model.navVbo)
+        GL.glBufferData(GL.GL_ARRAY_BUFFER, pts.nbytes, pts, GL.GL_DYNAMIC_DRAW)
+        vao = view.modelVaos.get((vid, 'nav'))
+        if vao is None:
+            vao = view.modelVaos[(vid, 'nav')] = GL.glGenVertexArrays(1)
+            GL.glBindVertexArray(vao)
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, model.navVbo)
+            loc = GL.glGetAttribLocation(res.glowProg, "aPos")
+            GL.glEnableVertexAttribArray(loc)
+            GL.glVertexAttribPointer(loc, 3, GL.GL_FLOAT, GL.GL_FALSE, 12, None)
+        U = res.glowU
+        GL.glUseProgram(res.glowProg)
+        GL.glUniformMatrix3fv(U["uRot"], 1, GL.GL_TRUE, rot.astype(f32))
+        GL.glUniform3fv(U["uTrans"], 1, rel.astype(f32))
+        GL.glUniform2f(U["uTan"], view.tanX, view.tanY)
+        GL.glUniform1f(U["uNear"], max(0.05, dist - model.radius))
+        GL.glUniform1f(U["uFar"], dist + model.radius)
+        GL.glUniform1f(U["uPxPerM"], (view.hdrSize[0] / 2.0) / view.tanX)
+        GL.glBindVertexArray(vao)
+        GL.glEnable(GL.GL_PROGRAM_POINT_SIZE)
+        GL.glDepthMask(GL.GL_FALSE)
+        GL.glDepthFunc(GL.GL_LEQUAL)
+        GL.glEnablei(GL.GL_BLEND, 0)
+        GL.glBlendFunci(0, GL.GL_ONE, GL.GL_ONE)
+        # a point source's brightness goes as its candela over the distance squared (the model is small against the range)
+        glow = min(8.0, NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / max(dist, 20.0)) ** 2)
+        GL.glUniform1f(U["uSizeM"], 0.5)
+        GL.glUniform3f(U["uCol"], 1.0, 1.0, 1.0)
+        GL.glUniform1f(U["uGlow"], glow)
+        GL.glDrawArrays(GL.GL_POINTS, 0, len(pts))
+        GL.glDisablei(GL.GL_BLEND, 0)
+        GL.glDepthMask(GL.GL_TRUE)
+        GL.glDepthFunc(GL.GL_LESS)
+        GL.glDisable(GL.GL_PROGRAM_POINT_SIZE)
 
     def _glow(self, res, view, model, vid, rot, rel, dist, lon):
         """The structure's lamps as glowing points, depth-tested against the model just drawn: the warm ones, then the
@@ -4461,6 +4579,63 @@ def confirm_quit(parent):
         QtWidgets.QMessageBox.StandardButton.No)
     if ans == QtWidgets.QMessageBox.StandardButton.Yes:
         QtWidgets.QApplication.quit()
+
+
+class LightsPanel(QtWidgets.QWidget):
+    """THE EXTERIOR LIGHTS' CONTROLS (see EXT_LIGHTS): one check box each, and the running lights' intensity.  Opened and closed by the L key in any view.
+    Not a crew view: it is a control panel for the simulation, and carries the notes on what is documented."""
+    ROWS = (('overhead', "Overhead docking light",
+             "Forward payload-bay bulkhead, along -Z (JSC-10589 3.3.8; TM-104783). Panel A1."),
+            ('ods', "ODS centerline and truss docking lights",
+             "TM-104783 (STS-71 configuration); positions read off a sketch, approximate."),
+            ('stream', "Streamlight (portable xenon, 1,000,000 cd)",
+             "At an overhead window, held on the target. Carried on STS-76; NOT established for STS-81. Beam and window loss assumed."),
+            ('mir', "Target running lights (18)",
+             "Mir: 18 lights, flashing and steady (NASA History of Space Shuttle Rendezvous). Places, colour, flash and intensity are a display aid."))
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Exterior Lights")
+        lay = QtWidgets.QVBoxLayout(self)
+        self.boxes = {}
+        for key, text, tip in self.ROWS:
+            cb = QtWidgets.QCheckBox(text)
+            cb.setToolTip(tip)
+            cb.setChecked(bool(EXT_LIGHTS[key]))
+            cb.toggled.connect(lambda on, k=key: self._set(k, on))
+            lay.addWidget(cb)
+            self.boxes[key] = cb
+            note = QtWidgets.QLabel("   " + tip)
+            note.setWordWrap(True)
+            f = note.font()
+            f.setPointSizeF(max(7.0, f.pointSizeF() * 0.8))
+            note.setFont(f)
+            lay.addWidget(note)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(QtWidgets.QLabel("Running lights, candela:"))
+        self.slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, 200)                        # 10 to 1,000 cd, logarithmic
+        self.slider.setValue(int(round(100.0 * math.log10(EXT_LIGHTS['mir_cd'] / 10.0))))
+        self.value = QtWidgets.QLabel("%d" % EXT_LIGHTS['mir_cd'])
+        self.slider.valueChanged.connect(self._cd)
+        row.addWidget(self.slider)
+        row.addWidget(self.value)
+        lay.addLayout(row)
+        self.setFixedWidth(430)
+
+    def _set(self, key, on):
+        EXT_LIGHTS[key] = bool(on)
+        print("portview: exterior light %s %s" % (key, "on" if on else "off"), flush=True)
+
+    def _cd(self, v):
+        EXT_LIGHTS['mir_cd'] = 10.0 * 10.0 ** (v / 100.0)
+        self.value.setText("%d" % round(EXT_LIGHTS['mir_cd']))
+
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key.Key_L, Qt.Key.Key_Escape):
+            self.hide()
+        else:
+            super().keyPressEvent(ev)
 
 
 class ViewWidget(QOpenGLWidget):
@@ -4800,6 +4975,8 @@ class ViewWidget(QOpenGLWidget):
             x.milkyway *= 2.0 ** (1.0 / 3.0)
         elif k == Qt.Key.Key_BracketLeft:
             x.milkyway /= 2.0 ** (1.0 / 3.0)
+        elif k == Qt.Key.Key_L:
+            self.app.toggle_lights_panel()                # L: the Exterior Lights window, open / closed
         elif k == Qt.Key.Key_R and self.spec.get('cctv'):
             CCTV['reticle'] = not CCTV['reticle']         # R: the monitor's crosshair and the taped-on transparency, off / on
             print("portview: CCTV reticle %s" % ("on" if CCTV['reticle'] else "off"), flush=True)
@@ -4866,6 +5043,15 @@ class Portview(object):
             self._stationNotifier.activated.connect(self._station_readable)
         except (OSError, AttributeError, TypeError) as e:
             print("portview: no station control (%s)" % e, file=sys.stderr, flush=True)
+
+    def toggle_lights_panel(self):
+        if getattr(self, "lightsPanel", None) is None:
+            self.lightsPanel = LightsPanel()
+        if self.lightsPanel.isVisible():
+            self.lightsPanel.hide()
+        else:
+            self.lightsPanel.show()
+            self.lightsPanel.raise_()
 
     def _station_readable(self, *_):
         while True:
