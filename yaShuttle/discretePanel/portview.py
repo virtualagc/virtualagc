@@ -520,13 +520,13 @@ STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
 STREAM_REF_CD, STREAM_REF_M = 1.0e8, 152.4   # the constant-brightness streamlight (a DISPLAY AID, not the real lamp): the intensity that gives, at the target, what 100,000,000 cd gives at 500 ft, at any range
 NAV_N = 18
 NAV_GLOW_FLASH = float(os.environ.get("NSTS_PORTVIEW_NAV_FLASH", "40.0"))     # the flashing lights' brightness: the owner's video has them overwhelming the low-light camera
-NAV_PX_STEADY, NAV_PX_FLASH = 6.0, 11.0      # their discs' least width on the screen (px): a point core at 537 ft was as dim as a star (the owner's night run)
+NAV_PX_STEADY, NAV_PX_FLASH, NAV_PX_MIN = 6.0, 11.0, 2.0      # their discs' least width on the screen (px): a point core at 537 ft was as dim as a star (the owner's night run)
 NAV_GLOW = 12.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
 
 
 def _ext_lights_init():
     on = os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0"
-    st = dict(ods=on, overhead=on, stream=False, stream_const=True, mir=True, mir_cd=100.0)
+    st = dict(ods=on, overhead=on, stream=False, stream_const=True, mir=True, mir_cd=100.0, mir_d=0.75)
     t = os.environ.get("NSTS_PORTVIEW_LIGHTS")          # a test hook: the names of the lights that are on ("none" for none)
     if t:
         names = [x.strip() for x in t.split(",")]
@@ -4487,7 +4487,7 @@ class VehicleLayer(object):
                 lon = 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0)
                 if lon > 0.0:
                     self._glow(res, view, model, vid, cam.T @ Cv, rel, dist, lon)
-            if near and EXT_LIGHTS['mir'] and str(model.meta.get('name', '')).startswith('Mir'):      # the ISS's own beacon, later
+            if EXT_LIGHTS['mir'] and str(model.meta.get('name', '')).startswith('Mir'):      # at any range the model is drawn (the owner's approach first sees Mir at 2,500 ft, beyond the 600 m 'near')
                 self._nav_lights(res, view, model, vid, cam.T @ Cv, rel, dist, fs)
             GL.glBindVertexArray(view.vao)
             GL.glDisable(GL.GL_DEPTH_TEST)
@@ -4533,11 +4533,19 @@ class VehicleLayer(object):
         GL.glUniform1f(U["uSharp"], 2.0)                         # a small lit disc, a few pixels wide whatever the distance
         GL.glUniform1f(U["uSizeM"], 0.05)
         GL.glUniform3f(U["uCol"], 1.0, 1.0, 1.0)
-        base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / max(dist, 20.0)) ** 2
+        # A DISPLAY AID: each lamp is a lit disc of a PHYSICAL size on Mir (EXT_LIGHTS['mir_d'] m across, x1.8 for the flashers), so it shrinks with Mir's own
+        # angular size; its surface brightness is that of the 164 m (537 ft) look the owner approved, at any range.  Below NAV_PX_MIN px it stays that wide
+        # and dims by the area it has lost (a point source's flux is conserved).
+        pxm = (view.hdrSize[0] / 2.0) / view.tanX
+        base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / 164.0) ** 2
         for i in range(len(pts)):
             if on[i] and face[i] > 0.02:
-                b_ = base * (NAV_GLOW_FLASH / NAV_GLOW if fl[i] else 1.0) * float(face[i])
-                GL.glUniform1f(U["uMinPx"], NAV_PX_FLASH if fl[i] else NAV_PX_STEADY)
+                dm = EXT_LIGHTS['mir_d'] * (NAV_PX_FLASH / NAV_PX_STEADY if fl[i] else 1.0)
+                phys = pxm * dm / max(dist, 0.5)
+                px = max(phys, NAV_PX_MIN)
+                b_ = base * (NAV_GLOW_FLASH / NAV_GLOW if fl[i] else 1.0) * float(face[i]) * (phys / px) ** 2
+                GL.glUniform1f(U["uSizeM"], dm / 2.0)
+                GL.glUniform1f(U["uMinPx"], NAV_PX_MIN)
                 GL.glUniform1f(U["uGlow"], min(80.0, b_))
                 GL.glDrawArrays(GL.GL_POINTS, i, 1)
         GL.glUniform1f(U["uSharp"], 0.0)
@@ -4702,6 +4710,16 @@ class ControlWindow(QtWidgets.QWidget):
         row.addWidget(self.slider)
         row.addWidget(self.value)
         bl.addLayout(row)
+        row2 = QtWidgets.QHBoxLayout()
+        row2.addWidget(QtWidgets.QLabel("Running lights, disc size on Mir (m):"))
+        self.dslider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
+        self.dslider.setRange(0, 200)                       # 0.1 to 10 m, logarithmic
+        self.dslider.setValue(int(round(100.0 * math.log10(EXT_LIGHTS['mir_d'] / 0.1))))
+        self.dvalue = QtWidgets.QLabel("%.2f" % EXT_LIGHTS['mir_d'])
+        self.dslider.valueChanged.connect(self._dm)
+        row2.addWidget(self.dslider)
+        row2.addWidget(self.dvalue)
+        bl.addLayout(row2)
         lay.addWidget(box)
         cbox = QtWidgets.QGroupBox("CCTV (the aft monitor, MON 1)")
         cl = QtWidgets.QVBoxLayout(cbox)
@@ -4744,6 +4762,11 @@ class ControlWindow(QtWidgets.QWidget):
     def _cd(self, v):
         EXT_LIGHTS['mir_cd'] = 10.0 * 10.0 ** (v / 100.0)
         self.value.setText("%d" % round(EXT_LIGHTS['mir_cd']))
+
+    def _dm(self, v):
+        EXT_LIGHTS['mir_d'] = 0.1 * 10.0 ** (v / 100.0)
+        self.dvalue.setText("%.2f" % EXT_LIGHTS['mir_d'])
+        print("portview: running-light disc %.2f m" % EXT_LIGHTS['mir_d'], flush=True)
 
     def _cctv(self, key, on):
         CCTV[key] = bool(on)
