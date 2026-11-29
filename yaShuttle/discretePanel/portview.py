@@ -532,6 +532,9 @@ def _ext_lights_init():
         names = [x.strip() for x in t.split(",")]
         for k in ('ods', 'overhead', 'stream', 'mir'):
             st[k] = k in names
+        st['stream_const'] = 'stream_real' not in names
+        if 'stream_real' in names:
+            st['stream'] = True                          # the real 1 Mcd lamp, not the constant-brightness display aid
     return st
 
 
