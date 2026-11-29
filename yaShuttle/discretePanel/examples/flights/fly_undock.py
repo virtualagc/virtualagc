@@ -94,6 +94,7 @@ def apply_mission_undock(path):
         FLY81 = dict(u["flyaround"])
 
 
+FA_P_ADVANCE = float(os.environ.get("UNDOCK_FA_P_ADVANCE", "15"))   # STS-81 fly-around: deg of the circle each UNIV PTG pitch step is commanded before the crossing
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
 FLY81 = None                                                  # the mission's "flyaround" block (STS-81's twice-orbital-rate fly-around): rho_min, rho_max (ft), revs, legs_per_rev, end_lead (s)
@@ -426,7 +427,10 @@ class Undock(R.Rendezvous):
             th = math.degrees(math.atan2(x, z))
             # The quarter turn runs at the DAP's 0.130 deg/s, 11.5 min -- the whole quadrant -- so commanded at the crossing it keeps in step with Mir (fa7,
             # commanded 51 deg later as the Flight Plan has it, held the bay a steady 60-73 deg off, never catching up).
-            return (90 * int((th % 360.0) // 90.0)) % 360
+            # fa8, commanded AT the crossings: the bay 1-24 deg off Mir (mean 9-14), and the owner's run had it 20+ for minutes -- the overhead windows (53 deg
+            # wide, their sight line 5 deg aft of -Z) lose Mir beyond ~21 deg.  The lag is the turn's start (the DAP keying and the settle, ~100 s at 0.13 deg/s),
+            # so each step is commanded FA_P_ADVANCE deg of the circle early.
+            return (90 * int(((th + FA_P_ADVANCE) % 360.0) // 90.0)) % 360
         ang = (math.degrees(math.atan2(-z, -x)) - FA_P_LEAD) % 360.0   # the ISS's direction from the Orbiter, +x toward +z(down), less the lead
         want = {180: 180.0, 90: 90.0, 0: 0.0, 270: 270.0}
         def dist(p):
