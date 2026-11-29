@@ -4552,7 +4552,7 @@ class ViewWidget(QOpenGLWidget):
         # 'reduced' keeps two samples a pixel (about 80 MB for four 700-pixel
         # views): with none, the station's thin struts crawl as it moves --
         # and the fallback below drops to none where the card cannot.
-        n = MSAA['samples'] if TEXTURES['mode'] != 'reduced' else min(2, MSAA['samples'])
+        n = MSAA['samples'] if (TEXTURES['mode'] != 'reduced' or TEXTURES.get('fine')) else min(2, MSAA['samples'])   # the fine-terrain mode has the room: Mir's struts crawl at 2
         try:
             n = min(n, int(GL.glGetIntegerv(GL.GL_MAX_SAMPLES)))
         except (GL.GLError, TypeError, ValueError):
