@@ -1800,7 +1800,7 @@ class FineEarth(object):
 
     def _decide(self):
         self.on = False
-        if os.environ.get("NSTS_PORTVIEW_BM500", "auto") == "off" or TEXTURES['mode'] == 'reduced':
+        if os.environ.get("NSTS_PORTVIEW_BM500", "auto") == "off" or (TEXTURES['mode'] == 'reduced' and not TEXTURES.get('fine') and os.environ.get("NSTS_PORTVIEW_BM500") != "on"):
             return
         if not os.path.isdir(os.path.join(CACHE, "bm500", "bm5")):
             return
@@ -1818,9 +1818,16 @@ class FineEarth(object):
             if "GL_NVX_gpu_memory_info" in exts:
                 try:
                     free_mib = GL.glGetIntegerv(0x9049) / 1024.0                   # CURRENT_AVAILABLE_VIDMEM_NVX, KiB
-                    n = int(max(1, min(8, (free_mib - 1200.0) // 650.0)))     # at least one tile; a failed allocation is non-fatal (_guard)
+                    n = int(min(8, (free_mib - 1200.0) // 650.0))            # none when the room is not there: paging the tile in every frame is worse than the ordinary map
                 except Exception:
                     pass
+        if TEXTURES['mode'] == 'full' and os.environ.get("NSTS_PORTVIEW_BM500") != "on" and "GL_NVX_gpu_memory_info" in exts:
+            try:
+                if GL.glGetIntegerv(0x9047) / 1024.0 < 6000.0:           # GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX: the full textures leave no room for a tile
+                    print("portview: no 500 m Blue Marble beside the full textures on this card (use the default, or NSTS_PORTVIEW_BM500=on to force it)")
+                    return
+            except Exception:
+                pass
         if n < 1:
             print("portview: no 500 m Blue Marble (%.0f MiB of video memory free)" % free_mib)
             return
@@ -1983,6 +1990,14 @@ class Resources(object):
             kb, free = gpu_memory_kb()
             TEXTURES['mode'] = ('reduced' if (kb is not None and kb < REDUCED_BELOW_KB)
                                 or (free is not None and free < FULL_NEEDS_FREE_KB) else 'full')
+            # The 500 m Blue Marble tile (622 MB) does not fit beside the full textures on a card under ~6 GB: the driver then pages textures over the PCIe
+            # bus every frame (a 4 GB P1000: 4 frames/s, 3 GB/s of traffic, 2026-11-28).  With the reduced textures and a tile it runs at 60.
+            if (TEXTURES['mode'] == 'full' and kb is not None and kb < 6 * 1024 * 1024
+                    and os.environ.get("NSTS_PORTVIEW_BM500", "auto") != "off"
+                    and os.path.isdir(os.path.join(CACHE, "bm500", "bm5")) and any(f.endswith(".bm5") for f in os.listdir(os.path.join(CACHE, "bm500", "bm5")))):
+                TEXTURES['mode'] = 'reduced'
+                TEXTURES['fine'] = True
+                print("portview: reduced textures, to leave room for the 500 m Blue Marble tiles (NSTS_PORTVIEW_BM500=off: the full textures, no tiles)")
             print("portview: GPU memory %s; textures %s" % (
                 "unreported (shared)" if kb is None and free is None else
                 "%s, %s free" % ("%.1f GB" % (kb / 1048576.0) if kb is not None else "total unreported",
@@ -2658,16 +2673,22 @@ vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
     int row = latD >= 0.0 ? 0 : 1;
     int idx = row * 4 + col;
     if ((uBmMask & (1 << idx)) == 0) return coarse;
+    // Where a pixel already spans more than a texel of the ordinary 16384 x 8192 map (high up, the limb, a sideways view) the 500 m map adds nothing,
+    // and the lookup is skipped -- the pixels that need it are the ones under the Orbiter (the owner saw ~10 frames/s with it on every pixel).
+    float cpp = max(length(gx * vec2(16384.0, 8192.0)), length(gy * vec2(16384.0, 8192.0)));
+    if (cpp > 1.25) return coarse;
     vec2 uv = vec2((lonD - 90.0 * float(col)) / 90.0, ((row == 0 ? 90.0 : 0.0) - latD) / 90.0);
     vec2 g1 = gx * vec2(4.0, 2.0), g2 = gy * vec2(4.0, 2.0);        // the coarse map's whole 360 x 180 degrees to this tile's 90 x 90
-    if (idx == 0) return earthSample(uBm0, uv, g1, g2);
-    if (idx == 1) return earthSample(uBm1, uv, g1, g2);
-    if (idx == 2) return earthSample(uBm2, uv, g1, g2);
-    if (idx == 3) return earthSample(uBm3, uv, g1, g2);
-    if (idx == 4) return earthSample(uBm4, uv, g1, g2);
-    if (idx == 5) return earthSample(uBm5, uv, g1, g2);
-    if (idx == 6) return earthSample(uBm6, uv, g1, g2);
-    return earthSample(uBm7, uv, g1, g2);
+    vec3 f;
+    if (idx == 0) f = textureGrad(uBm0, uv, g1, g2).rgb;            // one trilinear fetch: no bicubic on the fine map (its texel is 417 m)
+    else if (idx == 1) f = textureGrad(uBm1, uv, g1, g2).rgb;
+    else if (idx == 2) f = textureGrad(uBm2, uv, g1, g2).rgb;
+    else if (idx == 3) f = textureGrad(uBm3, uv, g1, g2).rgb;
+    else if (idx == 4) f = textureGrad(uBm4, uv, g1, g2).rgb;
+    else if (idx == 5) f = textureGrad(uBm5, uv, g1, g2).rgb;
+    else if (idx == 6) f = textureGrad(uBm6, uv, g1, g2).rgb;
+    else f = textureGrad(uBm7, uv, g1, g2).rgb;
+    return mix(f, coarse, smoothstep(0.8, 1.25, cpp));              // fades in over the coarse map's magnified range: no seam
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
@@ -4569,6 +4590,13 @@ class ViewWidget(QOpenGLWidget):
 
     def paintGL(self):
         self.frames += 1
+        if os.environ.get("NSTS_PORTVIEW_FPS"):            # frames a second of each view, every 5 s
+            now = time.time()
+            t0, n0 = getattr(self, "_fpsT", (now, self.frames))
+            if now - t0 >= 5.0:
+                print("portview: %s: %.1f frames/s" % (getattr(self, "name", "view"), (self.frames - n0) / (now - t0)))
+                t0, n0 = now, self.frames
+            self._fpsT = (t0, n0)
         dpr = self.devicePixelRatioF()
         vw, vh = self.view_size()
         w, h = round(vw * dpr), round(vh * dpr)
