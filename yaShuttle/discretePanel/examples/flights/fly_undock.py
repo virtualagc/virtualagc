@@ -94,6 +94,7 @@ def apply_mission_undock(path):
         FLY81 = dict(u["flyaround"])
 
 
+FA_RHC = float(os.environ.get("UNDOCK_FA_RHC", "0"))           # deg: >0 flies the STS-81 fly-around's pitch with RHC bursts (DAP INRTL, pitch DISC RATE) whenever Mir is more than this far off the -Z axis
 FA_P_STEP = float(os.environ.get("UNDOCK_FA_P_STEP", "0"))     # deg: >0 commands the fly-around's pitch in steps this small (TD165 p. 4-22: a continuous pitch), 0 the quarter turns
 FA_P_LEAD_S = float(os.environ.get("UNDOCK_FA_P_LEAD_S", "115"))   # STS-81 fly-around: seconds the pitch step is sent ahead of its crossing -- the turn's start delay (keying, the DAP's start) at the DAP's 0.130 deg/s; the angle used is the ACTUAL one plus the actual rate over this time
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
@@ -410,6 +411,43 @@ class Undock(R.Rendezvous):
         ex, ey, ez = ins.lvlh_axes(list(tgt["r"]), list(tgt["v"]))
         return (ex, ey, ez), tru["q"]
 
+    def mir_pitch_err(self):
+        """Mir's direction in the Orbiter's X-Z plane, deg from -Z toward +X (positive: toward the nose), from the truth."""
+        tru, tgt = self.feeds()
+        los = [tgt["r"][i] - tru["r"][i] for i in range(3)]
+        b = ins.to_body(ins.qmat(tru["q"]), los)
+        return math.degrees(math.atan2(b[0], -b[2]))
+
+    def rhc_control(self):
+        """UNDOCK_FA_RHC: the pitch is flown as the crew would (TD165 p. 4-22): DAP INRTL, pitch DISCRETE RATE (the DAP rate, 0.130 deg/s), the aft RHC deflected in bursts.
+        A burst chases Mir when it is more than the deadband off -Z and stops once the bay has gone past -Z by half the deadband; between bursts the attitude holds and Mir
+        drifts back out.  The sign of the RHC's pitch is learned from the first burst (e must fall)."""
+        st = self._rhc
+        e = self.mir_pitch_err()
+        gmt = self.truth()["gmt"]
+        if not st["on"]:
+            return
+        if False and st["dir"] and st["e0"] is not None and st["t0"] is not None and gmt - st["t0"] > 5.0 and not st["checked"]:      # the learning flipped a right sign on Mir's own drift (fa22): the sign is fixed now
+            if (e - st["e0"]) * st["dir"] > 0.5:                # it moved the wrong way
+                st["sign"] = -st["sign"]
+                self.say("FLYAROUND81 RHC: the burst moved Mir %+.1f deg the wrong way; pitch sign now %+d" % (e - st["e0"], st["sign"]))
+            st["checked"] = True
+        if st["dir"] == 0 and abs(e) > FA_RHC:
+            st["dir"] = 1 if e > 0 else -1
+            st["checked"] = False
+        elif st["dir"] and e * st["dir"] < -0.5 * FA_RHC:
+            st["dir"] = 0
+        if st["dir"]:
+            T = min(20.0, max(3.0, abs(e + 0.5 * FA_RHC * st["dir"]) / 0.065))
+            st["e0"], st["t0"] = e, gmt
+            name = "fa81-rhc-%d" % st["n"]
+            st["n"] += 1
+            self.play("+0.0   rhc aft pitch %.2f %.1f\n" % (0.35 * st["sign"] * st["dir"], T), name)
+            self.script_done(name, 120)
+            self.say("FLYAROUND81 RHC: Mir %+.1f deg off -Z; burst %+d for %.0f s" % (e, st["sign"] * st["dir"], T))
+        else:
+            self.say("FLYAROUND81 RHC: Mir %+.1f deg off -Z; coasting" % e)
+
     def th_lead(self, s):
         """The circle angle (deg, from the +R-bar toward the +V-bar) the Orbiter will be at FA_P_LEAD_S seconds from now, from its ACTUAL position and rate (the
         LVLH state s), less 2 deg so that a climb straight up the R-bar (angle and rate zero) holds P 270.  Steps timed from the nominal schedule or from a fixed
@@ -501,7 +539,7 @@ class Undock(R.Rendezvous):
         starts the burn that long before TIG; without tig the keying comes first and the burn after it
         (f8: SEP1 started 26 s after its TIG)."""
         dv = np.array(dv, float)
-        self.dap_both(("a", "auto", "pri", "x_norm", "y_norm", "z_norm"), label + "-norm")
+        self.dap_both(("a", "inrtl" if getattr(self, "_rhc", None) and self._rhc["on"] else "auto", "pri", "x_norm", "y_norm", "z_norm"), label + "-norm")
         self._burn_tick()
         if tig is not None:
             if self.truth()["gmt"] > tig + 2.0:
@@ -790,6 +828,15 @@ class Undock(R.Rendezvous):
         self.set_p(270, "fa81-p270-0")                # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar: Mir above, P 270
         p_now = 270
         pn = [0]
+        self._rhc = dict(on=False, dir=0, sign=1, e0=None, t0=None, checked=True, n=0)
+        if FA_RHC > 0.0:
+            for _ in range(24):                                  # the first maneuver to P 270 settles, then the DAP goes to INRTL / pitch DISC RATE and the bursts take over
+                if abs(self.mir_pitch_err()) < 6.0:
+                    break
+                self.wait_sim(5)
+            self.dap_both(("a", "inrtl", "pitch_disc"), "fa81-rhc-mode")
+            self._rhc["on"] = True
+            self.say("FLYAROUND81: pitch by RHC bursts, deadband %.1f deg, DAP INRTL, pitch DISC RATE" % FA_RHC)
         # UNDOCK_FA_LITERAL=1: the Flight Plan flown as written (FLT PLN/81/FIN Attitude Timeline p. 8-5): UNIV PTG TGT 2, BV 5, OM 180, P 90 / 180 / 270 / 0 / 90 / 180 / 270 at
         # MET 17:07, 17:25, 17:36, 17:48, 17:59, 18:11, 18:22 -- 13, 31, 42, 54, 65, 77 and 88 minutes after the undocking (MET 16:54) -- whatever that does to the bay.
         # fly_undock reads the mission file's flyaround "attitude": "flight_plan" (the Flight Plan as written, the documented STS-81 profile) or "bay_to_target" (the bay held
@@ -807,6 +854,9 @@ class Undock(R.Rendezvous):
 
         def ptick():
             nonlocal p_now
+            if FA_RHC > 0.0:
+                self.rhc_control()
+                return
             gmt_ = self.truth()["gmt"]
             s_ = self.lvlh_state()
             p_ = lit_p(gmt_) if lit else self.p_for(s_[0], s_[2], p_now, th_deg=self.th_lead(s_))
@@ -837,6 +887,10 @@ class Undock(R.Rendezvous):
                 gmt_ = self.truth()["gmt"]
                 # Before the circle starts the Orbiter climbs the R-bar and its geometric angle stays 0, so the 15 deg advance fired at once and the turn to P 0 began
                 # 4 minutes early with Mir still overhead (the owner's run of 2026-11-28: the bay 34 deg off).  Until t_fa the nominal schedule's angle is used.
+                if FA_RHC > 0.0:
+                    self.rhc_control()
+                    self.wait_sim(10)
+                    continue
                 p = lit_p(self.truth()["gmt"]) if lit else self.p_for(s[0], s[2], p_now, th_deg=self.th_lead(s))
                 if p != p_now:
                     self.set_p(p, "fa81-p%d-%d" % (p, k + 1))
