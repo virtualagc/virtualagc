@@ -518,7 +518,9 @@ def _ods_lights():
 STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (the 'aft' view's eye)
 STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
 NAV_N = 18
-NAV_GLOW = 5.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
+NAV_GLOW_FLASH = float(os.environ.get("NSTS_PORTVIEW_NAV_FLASH", "40.0"))     # the flashing lights' brightness: the owner's video has them overwhelming the low-light camera
+NAV_PX_STEADY, NAV_PX_FLASH = 6.0, 11.0      # their discs' least width on the screen (px): a point core at 537 ft was as dim as a star (the owner's night run)
+NAV_GLOW = 12.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
 
 
 def _ext_lights_init():
@@ -2191,7 +2193,7 @@ class Resources(object):
                                "uSLampTex", "uSLampN", "uSLampCd", "uSLampReach", "uSLampCol", "uWash", "uFlPos", "uFlAim", "uFlCd", "uFlExp",
                                "uShN", "uShPl", "uShO", "uShR", "uShCg", "uOdsN", "uOdsPos", "uOdsAim", "uOdsI", "uOdsExp", "uOdsGain")
         self.glowProg = compile_program(GLOW_VS, GLOW_FS)
-        self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow", "uSharp")
+        self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow", "uSharp", "uMinPx")
         self.presentProg = compile_program(FULLSCREEN_VS, PRESENT_FS)
         self.presentU = uniforms(self.presentProg, "uHdr", "uEarth", "uEarthTrans", "uOffset",
                                  "uCctv", "uSize", "uCctvGain")
@@ -4069,14 +4071,14 @@ in vec3 aPos;
 uniform mat3 uRot;
 uniform vec3 uTrans;
 uniform vec2 uTan;
-uniform float uNear, uFar, uPxPerM, uSizeM;
+uniform float uNear, uFar, uPxPerM, uSizeM, uMinPx;
 out float vDist;
 void main() {
     vec3 c = uRot * aPos + uTrans;
     float z = ((c.z - uNear) / (uFar - uNear)) * 2.0 - 1.0;
     gl_Position = vec4(c.x / uTan.x, c.y / uTan.y, z * c.z, c.z);
     vDist = c.z;
-    gl_PointSize = clamp(uPxPerM * uSizeM * 2.0 / max(c.z, 0.5), 3.0, 48.0);
+    gl_PointSize = clamp(uPxPerM * uSizeM * 2.0 / max(c.z, 0.5), uMinPx, 48.0);
 }
 """
 GLOW_FS = """
@@ -4090,7 +4092,8 @@ void main() {
     float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
     if (d > 1.0) discard;
     float f = exp(-14.0 * d * d) + 0.35 * exp(-3.0 * d * d);       // a hot core in a wide soft halo, like a bright lamp's bloom
-    if (uSharp > 0.5) f = exp(-9.0 * d * d);                         // a point source (nothing to scatter it): the core alone
+    if (uSharp > 1.5) f = (1.0 - smoothstep(0.55, 1.0, d)) + 0.25 * exp(-4.0 * d * d);     // a small lit disc (a lamp seen at hundreds of feet is a few pixels across, and the owner's night render showed point cores as dim as stars)
+    else if (uSharp > 0.5) f = exp(-9.0 * d * d);                         // a point source (nothing to scatter it): the core alone
     fragColor = vec4(uCol * uGlow * f, 0.0);
     fragTrans = vec4(0.0);
     gl_FragDepth = clamp((vDist - uNear) / (uFar - uNear), 0.0, 1.0);
@@ -4521,15 +4524,18 @@ class VehicleLayer(object):
         GL.glDepthFunc(GL.GL_LEQUAL)
         GL.glEnablei(GL.GL_BLEND, 0)
         GL.glBlendFunci(0, GL.GL_ONE, GL.GL_ONE)
-        GL.glUniform1f(U["uSharp"], 1.0)                         # a point source: a tight core, no halo disk; its brightness stands in for the disk's area
-        GL.glUniform1f(U["uSizeM"], 0.05)                        # (the point's size clamps to its 3 pixel minimum)
+        GL.glUniform1f(U["uSharp"], 2.0)                         # a small lit disc, a few pixels wide whatever the distance
+        GL.glUniform1f(U["uSizeM"], 0.05)
         GL.glUniform3f(U["uCol"], 1.0, 1.0, 1.0)
         base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / max(dist, 20.0)) ** 2
         for i in range(len(pts)):
             if on[i] and face[i] > 0.02:
-                GL.glUniform1f(U["uGlow"], min(16.0, base * float(face[i])))
+                b_ = base * (NAV_GLOW_FLASH / NAV_GLOW if fl[i] else 1.0) * float(face[i])
+                GL.glUniform1f(U["uMinPx"], NAV_PX_FLASH if fl[i] else NAV_PX_STEADY)
+                GL.glUniform1f(U["uGlow"], min(80.0, b_))
                 GL.glDrawArrays(GL.GL_POINTS, i, 1)
         GL.glUniform1f(U["uSharp"], 0.0)
+        GL.glUniform1f(U["uMinPx"], 3.0)
         GL.glDisablei(GL.GL_BLEND, 0)
         GL.glDepthMask(GL.GL_TRUE)
         GL.glDepthFunc(GL.GL_LESS)
@@ -4554,6 +4560,7 @@ class VehicleLayer(object):
             GL.glVertexAttribPointer(loc, 3, GL.GL_FLOAT, GL.GL_FALSE, 12, None)
         U = res.glowU
         GL.glUseProgram(res.glowProg)
+        GL.glUniform1f(res.glowU["uMinPx"], 3.0)
         GL.glUniformMatrix3fv(U["uRot"], 1, GL.GL_TRUE, rot.astype(f32))
         GL.glUniform3fv(U["uTrans"], 1, rel.astype(f32))
         GL.glUniform2f(U["uTan"], view.tanX, view.tanY)
