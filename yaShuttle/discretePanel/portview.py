@@ -518,7 +518,7 @@ def _ods_lights():
 STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (the 'aft' view's eye)
 STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
 NAV_N = 18
-NAV_GLOW = 3.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
+NAV_GLOW = 5.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
 
 
 def _ext_lights_init():
@@ -4487,7 +4487,7 @@ class VehicleLayer(object):
         eye = -(rot.T @ rel)                                    # the eye in the model's frame
         to_eye = eye[None, :] - pts
         to_eye /= np.maximum(np.linalg.norm(to_eye, axis=1, keepdims=True), 1e-6)
-        face = np.clip(np.sum(nrm * to_eye, axis=1) * 1.6, 0.0, 1.0)       # a broad lobe about the outward direction; none from behind
+        face = np.clip((np.sum(nrm * to_eye, axis=1) + 0.25) * 1.6, 0.0, 1.0)   # a wide lobe about the outward direction (full within 70 deg, to 99 deg: the owner saw them vanish from a narrower one); none from behind
         if not hasattr(model, 'navVbo'):
             model.navVbo = GL.glGenBuffers(1)
             GL.glBindBuffer(GL.GL_ARRAY_BUFFER, model.navVbo)
