@@ -569,7 +569,7 @@ VIEWS = {
 #     across and 1-3 up, a small centre square, two circles -- the 5 and 8
 #     deg corridors at 40 deg (an inference from the card's scale, not
 #     printed on it).  Fixed to the screen, not the scene; black ink.
-CCTV = dict(zoom=40.0, overlay='corridor')
+CCTV = dict(zoom=40.0, overlay='corridor', reticle=True, data=True, alc=None)
 CCTV_ZOOMS = {10.1: 7.6, 40.0: 30.8, 74.4: 59.9}         # HFOV -> VFOV, deg (GPO p114)
 
 
@@ -4679,7 +4679,7 @@ class ViewWidget(QOpenGLWidget):
         low illumination"): every few frames the picture's mean luminance over its middle is read back, and the gain that would bring it to
         CCTV_ALC_TARGET is eased toward (in log, so a quick change is not a pump), never below 1 (a bright scene is left as it was) and at most
         CCTV_ALC_MAX.  CCTV_ALC=0 turns it off."""
-        if not CCTV_ALC:
+        if not (CCTV_ALC if CCTV['alc'] is None else CCTV['alc']):
             self.cctvGain = 1.0
             return
         self._alcN = getattr(self, "_alcN", 0) + 1
@@ -4697,11 +4697,16 @@ class ViewWidget(QOpenGLWidget):
             else:
                 l1 = l
             lum = l if lum is None else lum + l
+        if not np.all(np.isfinite(lum)):
+            if not getattr(self, "_alcBad", False):
+                self._alcBad = True
+                print("portview: CCTV light compensation: non-finite pixels in the picture (ignored)", flush=True)
+            lum = np.nan_to_num(lum, nan=0.0, posinf=1.0, neginf=0.0)     # one NaN pixel made the gain NaN for good: the picture went black (owner, 2026-11-28)
         m = float(np.mean(np.minimum(lum, 1.0)))             # a star or a glint is not the scene
         want = min(max(CCTV_ALC_TARGET / max(m, 1e-5), 1.0), CCTV_ALC_MAX)
         if os.environ.get("CCTV_ALC_LOG"):
             print("ALC: mean %.5f (hdr %.5f earth %.5f) want %.2f gain %.2f" % (m, float(np.mean(np.minimum(l0, 1.0))), float(np.mean(np.minimum(l1, 1.0))), want, getattr(self, "cctvGain", 1.0)))
-        if not hasattr(self, "cctvGain"):
+        if not hasattr(self, "cctvGain") or not math.isfinite(self.cctvGain) or self.cctvGain <= 0.0:
             self.cctvGain = want                      # the first reading is taken whole, not eased up from 1 (or down from a startup surge)
         else:
             self.cctvGain = math.exp(math.log(self.cctvGain) + 0.3 * (math.log(want) - math.log(self.cctvGain)))
@@ -4717,7 +4722,7 @@ class ViewWidget(QOpenGLWidget):
         p.setClipRect(QtCore.QRectF(x0, y0, vw, vh))
         # The transparency first, the monitor's own graphics are on the
         # screen's face below it, but both show; the ink is black.
-        if CCTV['overlay'] != 'none':
+        if CCTV['reticle'] and CCTV['overlay'] != 'none':
             ux, uy = vw / 10.0, vh / 8.0
             ink = QtGui.QColor(0, 0, 0, 225)
             pen = QtGui.QPen(ink)
@@ -4758,12 +4763,16 @@ class ViewWidget(QOpenGLWidget):
         pen = QtGui.QPen(g)
         pen.setWidthF(max(1.0, vw / 500.0))
         p.setPen(pen)
-        p.drawLine(QtCore.QPointF(x0, cy), QtCore.QPointF(x0 + vw, cy))
-        p.drawLine(QtCore.QPointF(cx, y0), QtCore.QPointF(cx, y0 + vh))
-        e = vh / 40.0
-        for a, b, c_, d in ((x0, cy - e, x0, cy + e), (x0 + vw - 1, cy - e, x0 + vw - 1, cy + e),
-                            (cx - e, y0, cx + e, y0), (cx - e, y0 + vh - 1, cx + e, y0 + vh - 1)):
-            p.drawLine(QtCore.QPointF(a, b), QtCore.QPointF(c_, d))
+        if CCTV['reticle']:
+            p.drawLine(QtCore.QPointF(x0, cy), QtCore.QPointF(x0 + vw, cy))
+            p.drawLine(QtCore.QPointF(cx, y0), QtCore.QPointF(cx, y0 + vh))
+            e = vh / 40.0
+            for a, b, c_, d in ((x0, cy - e, x0, cy + e), (x0 + vw - 1, cy - e, x0 + vw - 1, cy + e),
+                                (cx - e, y0, cx + e, y0), (cx - e, y0 + vh - 1, cx + e, y0 + vh - 1)):
+                p.drawLine(QtCore.QPointF(a, b), QtCore.QPointF(c_, d))
+        if not CCTV['data']:
+            p.end()
+            return
         f = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont)
         f.setPixelSize(max(8, round(vh / 28.0)))
         p.setFont(f)
@@ -4791,8 +4800,42 @@ class ViewWidget(QOpenGLWidget):
             x.milkyway *= 2.0 ** (1.0 / 3.0)
         elif k == Qt.Key.Key_BracketLeft:
             x.milkyway /= 2.0 ** (1.0 / 3.0)
+        elif k == Qt.Key.Key_R and self.spec.get('cctv'):
+            CCTV['reticle'] = not CCTV['reticle']         # R: the monitor's crosshair and the taped-on transparency, off / on
+            print("portview: CCTV reticle %s" % ("on" if CCTV['reticle'] else "off"), flush=True)
+        elif k == Qt.Key.Key_D and self.spec.get('cctv'):
+            CCTV['data'] = not CCTV['data']               # D: the monitor's camera data (zoom, focus, iris, pan/tilt, temperature), off / on
+            print("portview: CCTV data %s" % ("on" if CCTV['data'] else "off"), flush=True)
+        elif k == Qt.Key.Key_A and self.spec.get('cctv'):
+            cur = CCTV_ALC if CCTV['alc'] is None else CCTV['alc']
+            CCTV['alc'] = not cur                         # A: the camera's automatic light compensation, off / on
+            print("portview: CCTV automatic light compensation %s" % ("on" if CCTV['alc'] else "off"), flush=True)
+        elif k in (Qt.Key.Key_Z, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown) and self.spec.get('cctv'):
+            out = k == Qt.Key.Key_PageDown or (k == Qt.Key.Key_Z and bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+            self.cctv_zoom_step(-1 if out else +1)       # Z / PgUp: zoom in; Shift+Z / PgDn: zoom out
         else:
             super().keyPressEvent(ev)
+
+    def wheelEvent(self, ev):
+        if self.spec.get('cctv') and ev.angleDelta().y():
+            self.cctv_zoom_step(+1 if ev.angleDelta().y() > 0 else -1)     # the wheel over the CCTV: zoom
+        else:
+            super().wheelEvent(ev)
+
+    def cctv_zoom_step(self, d):
+        """The camera's zoom to the next setting of the Handbook's three (GPO p114 Table 3.9-2): 74.4 (no zoom), 40.0 (the corridor), 10.1 (full).  The overlay
+        follows (none / corridor / alignment) unless --cctv-overlay named one.  The real camera's zoom control is a rocker; the three settings are the documented ones."""
+        zs = sorted(CCTV_ZOOMS, reverse=True)
+        i = min(range(len(zs)), key=lambda j: abs(zs[j] - CCTV['zoom']))
+        j = max(0, min(len(zs) - 1, i + d))
+        z = zs[j]
+        CCTV['zoom'] = z
+        self.spec['hfov'] = z
+        VIEWS['cctv']['hfov'] = z
+        self.focal768 = (self.spec['w'] / 2.0) / math.tan(z * D2R / 2.0)
+        if CCTV.get('overlay_auto', False):
+            CCTV['overlay'] = 'none' if z > 70.0 else 'alignment' if z < 20.0 else 'corridor'
+        print("portview: CCTV zoom %.1f" % z, flush=True)
 
 
 class Portview(object):
@@ -5102,6 +5145,7 @@ def main(argv=None):
 
     CCTV['zoom'] = args.cctv_zoom
     VIEWS['cctv']['hfov'] = args.cctv_zoom
+    CCTV['overlay_auto'] = args.cctv_overlay == 'auto'
     CCTV['overlay'] = (('none' if args.cctv_zoom > 70.0 else
                         'alignment' if args.cctv_zoom < 20.0 else 'corridor')
                        if args.cctv_overlay == 'auto' else args.cctv_overlay)
