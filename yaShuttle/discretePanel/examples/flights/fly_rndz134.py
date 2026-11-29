@@ -1909,6 +1909,7 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
         los = vsub(tgt["r"], tru["r"])
         mz = [-c for c in body_axis(tru["q"], 2)]
         out["minusZ_to_iss_deg"] = math.degrees(math.acos(max(-1, min(1, vdot(mz, los) / vnorm(los)))))
+        out["mir_body"] = [vdot(body_axis(tru["q"], i), los) / vnorm(los) for i in range(3)]       # the unit line of sight to the target, in the Orbiter's body axes (+X nose, +Y right wing, +Z belly)
         # PASS's own attitude (CGNV_Q_BI_HFE, body -> M50) against the truth's:
         # the angle of the rotation between them, for the quaternion and for
         # its conjugate (the convention is checked here, not assumed)
@@ -1997,6 +1998,8 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
             line = ("GMT %.0f (Ti %+.1f min): truth RNG %.1f ft RDOT %+.3f ft/s; -Z to ISS %.2f deg"
                     % (c["gmt"], (c["gmt"] - self.ti_gmt) / 60.0, c["true_rng_ft"], c["true_rdot_fts"],
                        c["minusZ_to_iss_deg"]))
+            if "mir_body" in c:
+                line += "; target in body axes %+.2f %+.2f %+.2f" % tuple(c["mir_body"])
             if "truth_rng_at_ts_ft" in c:
                 line += ("\n      %sat PASS's T_STATE %.2f: PASS RNG %.1f RDOT %+.4f, truth RNG %.1f RDOT %+.4f "
                          "(diff %+.1f ft %+.4f ft/s); |PASS - truth| orbiter %.0f ft, target %.0f ft"

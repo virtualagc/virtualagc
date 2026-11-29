@@ -787,12 +787,26 @@ class Undock(R.Rendezvous):
         self.set_p(270, "fa81-p270-0")                # (test 4: they delayed the first leg's burn by 81 s); the Orbiter is below Mir all the way up the R-bar: Mir above, P 270
         p_now = 270
         pn = [0]
+        # UNDOCK_FA_LITERAL=1: the Flight Plan flown as written (FLT PLN/81/FIN Attitude Timeline p. 8-5): UNIV PTG TGT 2, BV 5, OM 180, P 90 / 180 / 270 / 0 / 90 / 180 / 270 at
+        # MET 17:07, 17:25, 17:36, 17:48, 17:59, 18:11, 18:22 -- 13, 31, 42, 54, 65, 77 and 88 minutes after the undocking (MET 16:54) -- whatever that does to the bay.
+        # fly_undock reads the mission file's flyaround "attitude": "flight_plan" (the Flight Plan as written, the documented STS-81 profile) or "bay_to_target" (the bay held
+        # on Mir by P = 270 + the circle angle, th_lead -- a display choice, NOT flown); UNDOCK_FA_LITERAL=1/0 overrides it.
+        mode_ = os.environ.get("UNDOCK_FA_LITERAL")
+        lit = (mode_ == "1") if mode_ in ("0", "1") else (str(fa.get("attitude", "flight_plan")) == "flight_plan")
+        lit_steps = [(UNDOCK_GMT + 60.0 * m, pp) for m, pp in ((13, 90), (31, 180), (42, 270), (54, 0), (65, 90), (77, 180), (88, 270))]
+
+        def lit_p(gmt):
+            cur = 270
+            for t_, pp in lit_steps:
+                if gmt >= t_:
+                    cur = pp
+            return cur
 
         def ptick():
             nonlocal p_now
             gmt_ = self.truth()["gmt"]
             s_ = self.lvlh_state()
-            p_ = self.p_for(s_[0], s_[2], p_now, th_deg=self.th_lead(s_))
+            p_ = lit_p(gmt_) if lit else self.p_for(s_[0], s_[2], p_now, th_deg=self.th_lead(s_))
             if p_ != p_now:
                 pn[0] += 1
                 self.set_p(p_, "fa81-p%d-b%d" % (p_, pn[0]))
@@ -820,7 +834,7 @@ class Undock(R.Rendezvous):
                 gmt_ = self.truth()["gmt"]
                 # Before the circle starts the Orbiter climbs the R-bar and its geometric angle stays 0, so the 15 deg advance fired at once and the turn to P 0 began
                 # 4 minutes early with Mir still overhead (the owner's run of 2026-11-28: the bay 34 deg off).  Until t_fa the nominal schedule's angle is used.
-                p = self.p_for(s[0], s[2], p_now, th_deg=self.th_lead(s))
+                p = lit_p(self.truth()["gmt"]) if lit else self.p_for(s[0], s[2], p_now, th_deg=self.th_lead(s))
                 if p != p_now:
                     self.set_p(p, "fa81-p%d-%d" % (p, k + 1))
                     p_now = p
