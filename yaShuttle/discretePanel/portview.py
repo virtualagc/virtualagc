@@ -536,20 +536,23 @@ EXT_LIGHTS = _ext_lights_init()
 
 
 def nav_lights_def(model):
-    """The target's 18 running lights, in the model's frame: (points (18,3), outward directions (18,3), flashing (18,) bool), cached on the model.
-    Placed by RULE (not documented): ten STEADY lights at the solar arrays' tips (the farthest-apart points of the arrays' cells), eight FLASHING ones --
-    four ringing the Docking Module's base, near the Orbiter's docking area, and four round the core's cylinder; each points outward (the arrays' tips away
-    from the station's middle, the others radially), so it shows only from the side it faces -- it lights nothing of Mir."""
+    """The target's 18 running lights, in the model's frame: (points (18,3), outward directions (18,3), flashing (18,) bool, period s (18,), on-fraction (18,)),
+    cached on the model.  Ten STEADY lights at the solar arrays' tips (the farthest-apart points of the arrays' cells) and eight FLASHING ones on the modules' bodies:
+    two on Kvant-1, four round the core at mid-length, two at the docking end (the Docking Module's base).
+    EVIDENCE (the owner's video, STS-63 Flight Day 4, 28:19-29:03, the Orbiter's low-light camera looking at Mir from Kristall's end; brightness of each lamp
+    measured over 430 frames at 10/s): steady lamps at both tips of the core's arrays; a flashing lamp on Kvant-1 (period 1.30 s, lit 45% of it), one on the core at
+    mid-length (0.78 s, 22%) and one at Kristall's outer end, the docking area (0.84 s, 40%), all on the side facing the camera.  ASSUMED: the lamps on the sides
+    the video does not show (placed by symmetry), the other arrays' tips, and that the 1995 lamps were still so in 1997 (Kristall's end carried the Docking Module
+    by then).  Each lamp points outward, so it shows only from the side it faces and lights nothing of Mir."""
     d = getattr(model, 'navDef', None)
     if d is not None:
         return d
     mp = getattr(model, 'matpos', {})
-    pts, nrm, fl = [], [], []
+    pts, nrm, fl, per, duty = [], [], [], [], []
     cells = [v for k, v in mp.items() if k.startswith('cells')]
-    centre = np.zeros(3)
     if cells:
         v = np.vstack(cells).astype(np.float64)
-        chosen = [int(np.argmax(np.linalg.norm(v - centre, axis=1)))]
+        chosen = [int(np.argmax(np.linalg.norm(v, axis=1)))]
         dmin = np.linalg.norm(v - v[chosen[0]], axis=1)
         while len(chosen) < 10:
             q = int(np.argmax(dmin))
@@ -559,47 +562,51 @@ def nav_lights_def(model):
             pts.append(v[q])
             nrm.append(v[q] / max(float(np.linalg.norm(v[q])), 1e-6))
             fl.append(False)
-    # the Docking Module's base: its skin's lower end (the greatest-x... of its axis, here z of the model, the Shuttle's side, +Z)
+            per.append(1.0)
+            duty.append(1.0)
+    body = [mp[k].astype(np.float64) for k in ('hull white', 'blanket', 'blanket flat', 'metal', 'dark') if k in mp and len(mp[k])]
+    if body:
+        body = np.vstack(body)
+        ax = np.array([0.05, -0.5])                              # the station's long axis (the model's x) in (y, z)
+        def on_hull(x0, ang):
+            """The body's outermost point at station x0 in the direction ang (deg from +y toward +z), within the pressurised modules' radius."""
+            u = np.array([math.cos(math.radians(ang)), math.sin(math.radians(ang))])
+            sel = body[np.abs(body[:, 0] - x0) < 0.6]
+            rr = sel[:, 1:3] - ax
+            keep = (np.linalg.norm(rr, axis=1) < 2.7) & ((rr @ u) > 0.8 * np.linalg.norm(rr, axis=1))
+            if not np.any(keep):
+                return None
+            sel, rr = sel[keep], rr[keep]
+            return sel[int(np.argmax(rr @ u))], np.array([0.0, u[0], u[1]])
+        for x0, angs, pr, dt in ((-12.5, (90.0, 270.0), 1.30, 0.45),                 # Kvant-1: the camera's side (+z) and its opposite
+                                 (-5.0, (90.0, 0.0, 270.0, 180.0), 0.78, 0.22)):      # the core at mid-length: the camera's side first
+            for a in angs:
+                r = on_hull(x0, a)
+                if r is not None:
+                    pts.append(r[0]); nrm.append(r[1]); fl.append(True); per.append(pr); duty.append(dt)
     dm = mp.get('dm skin')
     if dm is not None and len(dm):
         dm = dm.astype(np.float64)
-        ax = np.array([float(np.mean(dm[:, 0])), float(np.mean(dm[:, 1]))])        # the module's axis, along z
-        z0 = float(np.min(dm[:, 2])) + 0.3
-        for a in (45.0, 135.0, 225.0, 315.0):
+        axd = np.array([float(np.mean(dm[:, 0])), float(np.mean(dm[:, 1]))])        # the Docking Module's axis runs along the model's z, its base toward the Shuttle
+        z1 = float(np.max(dm[:, 2])) - 0.3
+        for a in (0.0, 180.0):
             u = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))])
-            sel = dm[np.abs(dm[:, 2] - z0) < 0.6]
+            sel = dm[np.abs(dm[:, 2] - z1) < 0.6]
             if not len(sel):
                 sel = dm
-            q = sel[int(np.argmax((sel[:, :2] - ax) @ u))]
-            pts.append(q)
-            n = np.array([u[0], u[1], 0.3])
-            nrm.append(n / np.linalg.norm(n))
-            fl.append(True)
-    hull = mp.get('hull white')
-    if hull is not None and len(hull):
-        hull = hull.astype(np.float64)
-        x0 = -6.0
-        sel = hull[np.abs(hull[:, 0] - x0) < 0.5]
-        if not len(sel):
-            sel = hull
-        ax = np.array([float(np.mean(hull[:, 1])), float(np.mean(hull[:, 2]))])
-        for a in (45.0, 135.0, 225.0, 315.0):
-            u = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))])
-            q = sel[int(np.argmax((sel[:, 1:3] - ax) @ u))]
-            pts.append(q)
-            n = np.array([0.0, u[0], u[1]])
-            nrm.append(n / np.linalg.norm(n))
-            fl.append(True)
-    model.navDef = (np.array(pts, np.float32), np.array(nrm, np.float32), np.array(fl, bool))
+            q = sel[int(np.argmax((sel[:, :2] - axd) @ u))]
+            n = np.array([0.5 * u[0], 0.5 * u[1], 1.0])                              # toward the approaching Orbiter and a little outward
+            pts.append(q); nrm.append(n / np.linalg.norm(n)); fl.append(True); per.append(0.84); duty.append(0.40)
+    model.navDef = (np.array(pts, np.float32), np.array(nrm, np.float32), np.array(fl, bool), np.array(per, np.float64), np.array(duty, np.float64))
     return model.navDef
 
 
-def nav_lights_on(t, fl):
-    """Which are lit at time t (s): the steady ones always, the flashing ones 0.15 s of each second, each in its own phase."""
+def nav_lights_on(t, fl, per, duty):
+    """Which are lit at time t (s): the steady ones always, a flashing one for its on-fraction of its own period (each in its own phase)."""
     on = np.ones(len(fl), bool)
     for i in range(len(fl)):
         if fl[i]:
-            on[i] = ((t + i / float(len(fl))) % 1.0) < 0.15
+            on[i] = (((t / per[i]) + 0.37 * i) % 1.0) < duty[i]
     return on
 
 
@@ -3972,7 +3979,7 @@ class Model(object):
         self.radius = float(np.max(np.linalg.norm(pos, axis=1)))
         self.allpos = pos[::max(1, len(pos) // 40000)].astype(np.float32)       # a sample of the vertices, for the running lights' places
         self.matpos = {m.get('name', ''): z['pos%d' % k] for k, m in enumerate(self.meta['materials'])
-                       if m.get('name', '') in ('cells', 'cells aged', 'cells blue', 'cells kvant1', 'cells us', 'hull white', 'dm skin')}
+                       if m.get('name', '') in ('cells', 'cells aged', 'cells blue', 'cells kvant1', 'cells us', 'hull white', 'dm skin', 'blanket', 'blanket flat', 'metal', 'dark')}
         self.ready = False
 
     def build(self):
@@ -4479,11 +4486,11 @@ class VehicleLayer(object):
     def _nav_lights(self, res, view, model, vid, rot, rel, dist, fs):
         """The target's running lights (see EXT_LIGHTS): sharp points, each directional (seen from the side it faces), depth-tested against the model."""
         f32 = np.float32
-        pts, nrm, fl = nav_lights_def(model)
+        pts, nrm, fl, per, duty = nav_lights_def(model)
         if not len(pts):
             return
         t = fs.unix if fs.unix is not None else time.time()
-        on = nav_lights_on(t, fl)
+        on = nav_lights_on(t, fl, per, duty)
         eye = -(rot.T @ rel)                                    # the eye in the model's frame
         to_eye = eye[None, :] - pts
         to_eye /= np.maximum(np.linalg.norm(to_eye, axis=1, keepdims=True), 1e-6)
