@@ -512,8 +512,9 @@ def _ods_lights():
 #             transmissivity"), and it is aimed at the target (the crew held it on it);
 #   mir       the target's running lights: NASA's History of Space Shuttle Rendezvous says "18 lights of varying intensity and character (flashing and
 #             non-flashing) distributed across Mir" served the star tracker.  Nothing else about them is documented: their places (here the 18 most
-#             widely spaced points of the model's surface), colour (white), flash (nine steady, nine at 1 Hz for 0.15 s, in different phases) and
-#             intensity (the slider; 100 cd to start) are a DISPLAY AID.
+#             rule: ten steady at the solar arrays' tips, eight flashing -- four on the Docking Module's base, four round the core cylinder, after the owner's
+#             reading of flight video), colour (white), flash (1 Hz for 0.15 s, in different phases), their pointing outward (seen from the side each faces)
+#             and intensity (the slider; 100 cd to start) are a DISPLAY AID.
 STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (the 'aft' view's eye)
 STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
 NAV_N = 18
@@ -534,29 +535,74 @@ def _ext_lights_init():
 EXT_LIGHTS = _ext_lights_init()
 
 
-def nav_light_points(model):
-    """The target's 18 running lights, in the model's frame: the points of its surface farthest from one another (a greedy farthest-point
-    choice from the origin outward), cached on the model."""
-    pts = getattr(model, 'navPts', None)
-    if pts is not None:
-        return pts
-    v = np.asarray(model.allpos, np.float64)
-    chosen = [int(np.argmax(np.linalg.norm(v, axis=1)))]
-    dmin = np.linalg.norm(v - v[chosen[0]], axis=1)
-    while len(chosen) < NAV_N:
-        k = int(np.argmax(dmin))
-        chosen.append(k)
-        dmin = np.minimum(dmin, np.linalg.norm(v - v[k], axis=1))
-    model.navPts = v[chosen].astype(np.float32)
-    return model.navPts
+def nav_lights_def(model):
+    """The target's 18 running lights, in the model's frame: (points (18,3), outward directions (18,3), flashing (18,) bool), cached on the model.
+    Placed by RULE (not documented): ten STEADY lights at the solar arrays' tips (the farthest-apart points of the arrays' cells), eight FLASHING ones --
+    four ringing the Docking Module's base, near the Orbiter's docking area, and four round the core's cylinder; each points outward (the arrays' tips away
+    from the station's middle, the others radially), so it shows only from the side it faces -- it lights nothing of Mir."""
+    d = getattr(model, 'navDef', None)
+    if d is not None:
+        return d
+    mp = getattr(model, 'matpos', {})
+    pts, nrm, fl = [], [], []
+    cells = [v for k, v in mp.items() if k.startswith('cells')]
+    centre = np.zeros(3)
+    if cells:
+        v = np.vstack(cells).astype(np.float64)
+        chosen = [int(np.argmax(np.linalg.norm(v - centre, axis=1)))]
+        dmin = np.linalg.norm(v - v[chosen[0]], axis=1)
+        while len(chosen) < 10:
+            q = int(np.argmax(dmin))
+            chosen.append(q)
+            dmin = np.minimum(dmin, np.linalg.norm(v - v[q], axis=1))
+        for q in chosen:
+            pts.append(v[q])
+            nrm.append(v[q] / max(float(np.linalg.norm(v[q])), 1e-6))
+            fl.append(False)
+    # the Docking Module's base: its skin's lower end (the greatest-x... of its axis, here z of the model, the Shuttle's side, +Z)
+    dm = mp.get('dm skin')
+    if dm is not None and len(dm):
+        dm = dm.astype(np.float64)
+        ax = np.array([float(np.mean(dm[:, 0])), float(np.mean(dm[:, 1]))])        # the module's axis, along z
+        z0 = float(np.min(dm[:, 2])) + 0.3
+        for a in (45.0, 135.0, 225.0, 315.0):
+            u = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))])
+            sel = dm[np.abs(dm[:, 2] - z0) < 0.6]
+            if not len(sel):
+                sel = dm
+            q = sel[int(np.argmax((sel[:, :2] - ax) @ u))]
+            pts.append(q)
+            n = np.array([u[0], u[1], 0.3])
+            nrm.append(n / np.linalg.norm(n))
+            fl.append(True)
+    hull = mp.get('hull white')
+    if hull is not None and len(hull):
+        hull = hull.astype(np.float64)
+        x0 = -6.0
+        sel = hull[np.abs(hull[:, 0] - x0) < 0.5]
+        if not len(sel):
+            sel = hull
+        ax = np.array([float(np.mean(hull[:, 1])), float(np.mean(hull[:, 2]))])
+        for a in (45.0, 135.0, 225.0, 315.0):
+            u = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))])
+            q = sel[int(np.argmax((sel[:, 1:3] - ax) @ u))]
+            pts.append(q)
+            n = np.array([0.0, u[0], u[1]])
+            nrm.append(n / np.linalg.norm(n))
+            fl.append(True)
+    model.navDef = (np.array(pts, np.float32), np.array(nrm, np.float32), np.array(fl, bool))
+    return model.navDef
 
 
-def nav_lights_on(t):
-    """Which of the 18 are lit at time t (s): the even ones steady, the odd ones 0.15 s of each second, each in its own phase."""
-    on = np.ones(NAV_N, bool)
-    for i in range(1, NAV_N, 2):
-        on[i] = ((t + i / float(NAV_N)) % 1.0) < 0.15
+def nav_lights_on(t, fl):
+    """Which are lit at time t (s): the steady ones always, the flashing ones 0.15 s of each second, each in its own phase."""
+    on = np.ones(len(fl), bool)
+    for i in range(len(fl)):
+        if fl[i]:
+            on[i] = ((t + i / float(len(fl))) % 1.0) < 0.15
     return on
+
+
 
 # The views.  'fwd' is the line of sight and 'up' the top of the picture, in
 # body axes; 'w' x 'h' the window in logical pixels at --size 768, and 'hfov'
@@ -2138,7 +2184,7 @@ class Resources(object):
                                "uSLampTex", "uSLampN", "uSLampCd", "uSLampReach", "uSLampCol", "uWash", "uFlPos", "uFlAim", "uFlCd", "uFlExp",
                                "uShN", "uShPl", "uShO", "uShR", "uShCg", "uOdsN", "uOdsPos", "uOdsAim", "uOdsI", "uOdsExp", "uOdsGain")
         self.glowProg = compile_program(GLOW_VS, GLOW_FS)
-        self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow")
+        self.glowU = uniforms(self.glowProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uPxPerM", "uSizeM", "uCol", "uGlow", "uSharp")
         self.presentProg = compile_program(FULLSCREEN_VS, PRESENT_FS)
         self.presentU = uniforms(self.presentProg, "uHdr", "uEarth", "uEarthTrans", "uOffset",
                                  "uCctv", "uSize", "uCctvGain")
@@ -3925,6 +3971,8 @@ class Model(object):
         pos = np.vstack([z['pos%d' % k] for k in range(len(self.meta['materials']))])
         self.radius = float(np.max(np.linalg.norm(pos, axis=1)))
         self.allpos = pos[::max(1, len(pos) // 40000)].astype(np.float32)       # a sample of the vertices, for the running lights' places
+        self.matpos = {m.get('name', ''): z['pos%d' % k] for k, m in enumerate(self.meta['materials'])
+                       if m.get('name', '') in ('cells', 'cells aged', 'cells blue', 'cells kvant1', 'cells us', 'hull white', 'dm skin')}
         self.ready = False
 
     def build(self):
@@ -4027,7 +4075,7 @@ void main() {
 GLOW_FS = """
 #version 410 core
 in float vDist;
-uniform float uNear, uFar, uGlow;
+uniform float uNear, uFar, uGlow, uSharp;
 uniform vec3 uCol;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragTrans;
@@ -4035,6 +4083,7 @@ void main() {
     float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
     if (d > 1.0) discard;
     float f = exp(-14.0 * d * d) + 0.35 * exp(-3.0 * d * d);       // a hot core in a wide soft halo, like a bright lamp's bloom
+    if (uSharp > 0.5) f = exp(-9.0 * d * d);                         // a point source (nothing to scatter it): the core alone
     fragColor = vec4(uCol * uGlow * f, 0.0);
     fragTrans = vec4(0.0);
     gl_FragDepth = clamp((vDist - uNear) / (uFar - uNear), 0.0, 1.0);
@@ -4428,17 +4477,21 @@ class VehicleLayer(object):
             GL.glDisable(GL.GL_DEPTH_TEST)
 
     def _nav_lights(self, res, view, model, vid, rot, rel, dist, fs):
-        """The target's running lights (see EXT_LIGHTS): the lit ones as glowing points, depth-tested against the model just drawn."""
+        """The target's running lights (see EXT_LIGHTS): sharp points, each directional (seen from the side it faces), depth-tested against the model."""
         f32 = np.float32
-        t = fs.unix if fs.unix is not None else time.time()
-        on = nav_lights_on(t)
-        pts = np.ascontiguousarray(nav_light_points(model)[on], f32)
+        pts, nrm, fl = nav_lights_def(model)
         if not len(pts):
             return
+        t = fs.unix if fs.unix is not None else time.time()
+        on = nav_lights_on(t, fl)
+        eye = -(rot.T @ rel)                                    # the eye in the model's frame
+        to_eye = eye[None, :] - pts
+        to_eye /= np.maximum(np.linalg.norm(to_eye, axis=1, keepdims=True), 1e-6)
+        face = np.clip(np.sum(nrm * to_eye, axis=1) * 1.6, 0.0, 1.0)       # a broad lobe about the outward direction; none from behind
         if not hasattr(model, 'navVbo'):
             model.navVbo = GL.glGenBuffers(1)
-        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, model.navVbo)
-        GL.glBufferData(GL.GL_ARRAY_BUFFER, pts.nbytes, pts, GL.GL_DYNAMIC_DRAW)
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, model.navVbo)
+            GL.glBufferData(GL.GL_ARRAY_BUFFER, pts.nbytes, np.ascontiguousarray(pts, f32), GL.GL_STATIC_DRAW)
         vao = view.modelVaos.get((vid, 'nav'))
         if vao is None:
             vao = view.modelVaos[(vid, 'nav')] = GL.glGenVertexArrays(1)
@@ -4461,12 +4514,15 @@ class VehicleLayer(object):
         GL.glDepthFunc(GL.GL_LEQUAL)
         GL.glEnablei(GL.GL_BLEND, 0)
         GL.glBlendFunci(0, GL.GL_ONE, GL.GL_ONE)
-        # a point source's brightness goes as its candela over the distance squared (the model is small against the range)
-        glow = min(8.0, NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / max(dist, 20.0)) ** 2)
-        GL.glUniform1f(U["uSizeM"], 0.5)
+        GL.glUniform1f(U["uSharp"], 1.0)                         # a point source: a tight core, no halo disk; its brightness stands in for the disk's area
+        GL.glUniform1f(U["uSizeM"], 0.05)                        # (the point's size clamps to its 3 pixel minimum)
         GL.glUniform3f(U["uCol"], 1.0, 1.0, 1.0)
-        GL.glUniform1f(U["uGlow"], glow)
-        GL.glDrawArrays(GL.GL_POINTS, 0, len(pts))
+        base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / max(dist, 20.0)) ** 2
+        for i in range(len(pts)):
+            if on[i] and face[i] > 0.02:
+                GL.glUniform1f(U["uGlow"], min(16.0, base * float(face[i])))
+                GL.glDrawArrays(GL.GL_POINTS, i, 1)
+        GL.glUniform1f(U["uSharp"], 0.0)
         GL.glDisablei(GL.GL_BLEND, 0)
         GL.glDepthMask(GL.GL_TRUE)
         GL.glDepthFunc(GL.GL_LESS)
