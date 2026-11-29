@@ -4581,36 +4581,39 @@ def confirm_quit(parent):
         QtWidgets.QApplication.quit()
 
 
-class LightsPanel(QtWidgets.QWidget):
-    """THE EXTERIOR LIGHTS' CONTROLS (see EXT_LIGHTS): one check box each, and the running lights' intensity.  Opened and closed by the L key in any view.
-    Not a crew view: it is a control panel for the simulation, and carries the notes on what is documented."""
-    ROWS = (('overhead', "Overhead docking light",
-             "Forward payload-bay bulkhead, along -Z (JSC-10589 3.3.8; TM-104783). Panel A1."),
-            ('ods', "ODS centerline and truss docking lights",
-             "TM-104783 (STS-71 configuration); positions read off a sketch, approximate."),
-            ('stream', "Streamlight (portable xenon, 1,000,000 cd)",
-             "At an overhead window, held on the target. Carried on STS-76; NOT established for STS-81. Beam and window loss assumed."),
-            ('mir', "Target running lights (18)",
-             "Mir: 18 lights, flashing and steady (NASA History of Space Shuttle Rendezvous). Places, colour, flash and intensity are a display aid."))
+class ControlWindow(QtWidgets.QWidget):
+    """PORTVIEW'S CONTROLS: a window of its own, outside the crew views (which show only what the Orbiter's windows and monitors showed; a key pressed in
+    one would be an unexplained change in a recording).  Put it anywhere not recorded.  Exterior lights (see EXT_LIGHTS) and the aft monitor's camera
+    (zoom, the reticle, the data line, automatic light compensation).  Closing it only minimizes it."""
+    LROWS = (('overhead', "Overhead docking light",
+              "Forward payload-bay bulkhead, along -Z (JSC-10589 3.3.8; TM-104783). Panel A1."),
+             ('ods', "ODS centerline and truss docking lights",
+              "TM-104783 (STS-71 configuration); positions read off a sketch, approximate."),
+             ('stream', "Streamlight (portable xenon, 1,000,000 cd)",
+              "At an overhead window, held on the target. Carried on STS-76; NOT established for STS-81. Beam and window loss assumed."),
+             ('mir', "Target running lights (18)",
+              "Mir: 18 lights, flashing and steady (NASA History of Space Shuttle Rendezvous). Places, colour, flash and intensity are a display aid."))
 
-    def __init__(self):
+    def __init__(self, app, has_cctv):
         super().__init__()
-        self.setWindowTitle("Exterior Lights")
+        self.app = app
+        self.setWindowTitle("Portview Controls")
         lay = QtWidgets.QVBoxLayout(self)
-        self.boxes = {}
-        for key, text, tip in self.ROWS:
+        box = QtWidgets.QGroupBox("Exterior lights")
+        bl = QtWidgets.QVBoxLayout(box)
+        for key, text, tip in self.LROWS:
             cb = QtWidgets.QCheckBox(text)
             cb.setToolTip(tip)
             cb.setChecked(bool(EXT_LIGHTS[key]))
-            cb.toggled.connect(lambda on, k=key: self._set(k, on))
-            lay.addWidget(cb)
-            self.boxes[key] = cb
+            cb.toggled.connect(lambda on, k=key: self._light(k, on))
+            bl.addWidget(cb)
             note = QtWidgets.QLabel("   " + tip)
             note.setWordWrap(True)
             f = note.font()
             f.setPointSizeF(max(7.0, f.pointSizeF() * 0.8))
             note.setFont(f)
-            lay.addWidget(note)
+            note.setMinimumHeight(2 * note.fontMetrics().height() + 6)          # two lines: a wrapped label is otherwise clipped
+            bl.addWidget(note)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(QtWidgets.QLabel("Running lights, candela:"))
         self.slider = QtWidgets.QSlider(Qt.Orientation.Horizontal)
@@ -4620,10 +4623,43 @@ class LightsPanel(QtWidgets.QWidget):
         self.slider.valueChanged.connect(self._cd)
         row.addWidget(self.slider)
         row.addWidget(self.value)
-        lay.addLayout(row)
-        self.setFixedWidth(430)
+        bl.addLayout(row)
+        lay.addWidget(box)
+        cbox = QtWidgets.QGroupBox("CCTV (the aft monitor, MON 1)")
+        cl = QtWidgets.QVBoxLayout(cbox)
+        zr = QtWidgets.QHBoxLayout()
+        zr.addWidget(QtWidgets.QLabel("Zoom:"))
+        self.zoomBtns = {}
+        grp = QtWidgets.QButtonGroup(self)
+        for z, text in ((74.4, "74.4  (no zoom)"), (40.0, "40.0  (corridor)"), (10.1, "10.1  (full zoom)")):
+            rb = QtWidgets.QRadioButton(text)
+            rb.setChecked(abs(CCTV['zoom'] - z) < 0.05)
+            rb.toggled.connect(lambda on, zz=z: on and self.app.set_cctv_zoom(zz))
+            grp.addButton(rb)
+            zr.addWidget(rb)
+            self.zoomBtns[z] = rb
+        cl.addLayout(zr)
+        self.reticle = QtWidgets.QCheckBox("Reticle (crosshair and the taped-on transparency)")
+        self.reticle.setChecked(bool(CCTV['reticle']))
+        self.reticle.toggled.connect(lambda on: self._cctv('reticle', on))
+        self.data = QtWidgets.QCheckBox("Camera data line (zoom, focus, iris, pan/tilt, temperature)")
+        self.data.setChecked(bool(CCTV['data']))
+        self.data.toggled.connect(lambda on: self._cctv('data', on))
+        self.alc = QtWidgets.QCheckBox("Automatic light compensation (iris AUTO / MAN)")
+        self.alc.setChecked(bool(CCTV_ALC if CCTV['alc'] is None else CCTV['alc']))
+        self.alc.toggled.connect(lambda on: self._cctv('alc', on))
+        for w in (self.reticle, self.data, self.alc):
+            cl.addWidget(w)
+        cbox.setEnabled(bool(has_cctv))
+        lay.addWidget(cbox)
+        foot = QtWidgets.QLabel("Not a crew view: keep this window out of the recording.")
+        f = foot.font()
+        f.setItalic(True)
+        foot.setFont(f)
+        lay.addWidget(foot)
+        self.setFixedWidth(470)
 
-    def _set(self, key, on):
+    def _light(self, key, on):
         EXT_LIGHTS[key] = bool(on)
         print("portview: exterior light %s %s" % (key, "on" if on else "off"), flush=True)
 
@@ -4631,11 +4667,13 @@ class LightsPanel(QtWidgets.QWidget):
         EXT_LIGHTS['mir_cd'] = 10.0 * 10.0 ** (v / 100.0)
         self.value.setText("%d" % round(EXT_LIGHTS['mir_cd']))
 
-    def keyPressEvent(self, ev):
-        if ev.key() in (Qt.Key.Key_L, Qt.Key.Key_Escape):
-            self.hide()
-        else:
-            super().keyPressEvent(ev)
+    def _cctv(self, key, on):
+        CCTV[key] = bool(on)
+        print("portview: CCTV %s %s" % (key, "on" if on else "off"), flush=True)
+
+    def closeEvent(self, ev):
+        ev.ignore()
+        self.showMinimized()
 
 
 class ViewWidget(QOpenGLWidget):
@@ -4975,44 +5013,8 @@ class ViewWidget(QOpenGLWidget):
             x.milkyway *= 2.0 ** (1.0 / 3.0)
         elif k == Qt.Key.Key_BracketLeft:
             x.milkyway /= 2.0 ** (1.0 / 3.0)
-        elif k == Qt.Key.Key_L:
-            self.app.toggle_lights_panel()                # L: the Exterior Lights window, open / closed
-        elif k == Qt.Key.Key_R and self.spec.get('cctv'):
-            CCTV['reticle'] = not CCTV['reticle']         # R: the monitor's crosshair and the taped-on transparency, off / on
-            print("portview: CCTV reticle %s" % ("on" if CCTV['reticle'] else "off"), flush=True)
-        elif k == Qt.Key.Key_D and self.spec.get('cctv'):
-            CCTV['data'] = not CCTV['data']               # D: the monitor's camera data (zoom, focus, iris, pan/tilt, temperature), off / on
-            print("portview: CCTV data %s" % ("on" if CCTV['data'] else "off"), flush=True)
-        elif k == Qt.Key.Key_A and self.spec.get('cctv'):
-            cur = CCTV_ALC if CCTV['alc'] is None else CCTV['alc']
-            CCTV['alc'] = not cur                         # A: the camera's automatic light compensation, off / on
-            print("portview: CCTV automatic light compensation %s" % ("on" if CCTV['alc'] else "off"), flush=True)
-        elif k in (Qt.Key.Key_Z, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown) and self.spec.get('cctv'):
-            out = k == Qt.Key.Key_PageDown or (k == Qt.Key.Key_Z and bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier))
-            self.cctv_zoom_step(-1 if out else +1)       # Z / PgUp: zoom in; Shift+Z / PgDn: zoom out
         else:
             super().keyPressEvent(ev)
-
-    def wheelEvent(self, ev):
-        if self.spec.get('cctv') and ev.angleDelta().y():
-            self.cctv_zoom_step(+1 if ev.angleDelta().y() > 0 else -1)     # the wheel over the CCTV: zoom
-        else:
-            super().wheelEvent(ev)
-
-    def cctv_zoom_step(self, d):
-        """The camera's zoom to the next setting of the Handbook's three (GPO p114 Table 3.9-2): 74.4 (no zoom), 40.0 (the corridor), 10.1 (full).  The overlay
-        follows (none / corridor / alignment) unless --cctv-overlay named one.  The real camera's zoom control is a rocker; the three settings are the documented ones."""
-        zs = sorted(CCTV_ZOOMS, reverse=True)
-        i = min(range(len(zs)), key=lambda j: abs(zs[j] - CCTV['zoom']))
-        j = max(0, min(len(zs) - 1, i + d))
-        z = zs[j]
-        CCTV['zoom'] = z
-        self.spec['hfov'] = z
-        VIEWS['cctv']['hfov'] = z
-        self.focal768 = (self.spec['w'] / 2.0) / math.tan(z * D2R / 2.0)
-        if CCTV.get('overlay_auto', False):
-            CCTV['overlay'] = 'none' if z > 70.0 else 'alignment' if z < 20.0 else 'corridor'
-        print("portview: CCTV zoom %.1f" % z, flush=True)
 
 
 class Portview(object):
@@ -5044,14 +5046,18 @@ class Portview(object):
         except (OSError, AttributeError, TypeError) as e:
             print("portview: no station control (%s)" % e, file=sys.stderr, flush=True)
 
-    def toggle_lights_panel(self):
-        if getattr(self, "lightsPanel", None) is None:
-            self.lightsPanel = LightsPanel()
-        if self.lightsPanel.isVisible():
-            self.lightsPanel.hide()
-        else:
-            self.lightsPanel.show()
-            self.lightsPanel.raise_()
+    def set_cctv_zoom(self, z):
+        """The camera's zoom, one of the Handbook's three settings (GPO p114 Table 3.9-2): 74.4 (no zoom), 40.0 (the corridor), 10.1 (full).  The overlay
+        follows (none / corridor / alignment) unless --cctv-overlay named one."""
+        CCTV['zoom'] = z
+        VIEWS['cctv']['hfov'] = z
+        for v in self.views:
+            if v.spec.get('cctv'):
+                v.spec['hfov'] = z
+                v.focal768 = (v.spec['w'] / 2.0) / math.tan(z * D2R / 2.0)
+        if CCTV.get('overlay_auto', False):
+            CCTV['overlay'] = 'none' if z > 70.0 else 'alignment' if z < 20.0 else 'corridor'
+        print("portview: CCTV zoom %.1f" % z, flush=True)
 
     def _station_readable(self, *_):
         while True:
@@ -5474,6 +5480,10 @@ def main(argv=None):
         v.move(x if x is not None else 40 + 40 * i, y if y is not None else 40 + 40 * i)
         v.show()
         views.append(v)
+    app.controls = ControlWindow(app, any(VIEWS[n].get('cctv') for n in names))
+    cw, ch, cx, cy = geoms.get('controls', (None,) * 4)
+    app.controls.move(cx if cx is not None else 40, cy if cy is not None else 40)
+    app.controls.show()
     if app.station != "all":
         app.set_station(app.station)
     return qapp.exec()
