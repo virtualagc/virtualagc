@@ -2909,3 +2909,5 @@ The fix itself: fly_rndz134.py waits for the UNIV PTG page title (the year-prefi
 - STILL OPEN: MC2 1.65 / MC3 2.98 ft/s sensed vs flown 0.7 / 0.2 (nav error at those burns only 25-40 ft, so it is the targeting/geometry, not nav); capture 3.4 min early; absolute vector drift ~500 ft.
 
 The rendezvous start, target sets and the Flight Plan profile that followed are in HANDOFF-MIR-STS81.md ("Progress 2026-11-25/26, continued").
+
+STS-81 fly-around attitude (2026-11-29): the documented technique is a continuous pitch with -Z at the target (TD165 p. 4-22), which `bay_to_target` implements and is now the default; the Flight Plan's TGT 2 attitude rows flown literally held Mir out of view.  Details and numbers in HANDOFF-MIR-STS81.md ("Progress 2026-11-28/29").

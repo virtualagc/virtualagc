@@ -530,6 +530,32 @@ Branch `review/pad-choice` (worktree `~/work/wt-pad`; commits 2205ee7b1, e652cbd
   imagery; the kuradar post-resume track loss above; the owner's launch, docking, undocking and landing run-through decides
   Phase 1; Phase 2 not started.
 
+## Progress 2026-11-28/29: the STS-81 fly-around's attitude (from CLAUDE_LOG)
+
+- **Flight Plan source.**  JSC-48000-81 FLT PLN/81/FIN Attitude Timeline pp. 8-5/8-6: UNIV PTG TGT=2 BV=5 Y=0 OM=180, DAP A10 rate 0.1300 DB 2.0, "MNVR INTERRUPT"
+  on every row: GMT 019/02:29:23 P90 (FLYAROUND INIT), 02:47:23 P180, 02:58:23 P270, 03:10:23 P0, 03:21:23 P90, 03:33:23 P180, 03:44:23 P270, then 04:01:23 LVLH R180 P180
+  for the +X RETRO burn (undock +13/31/42/54/65/77/88 min).  Crossings: +VBAR, -RBAR, -VBAR, +RBAR, +VBAR, -RBAR, -VBAR, FINAL SEPARATION (+RBAR).
+- **Definition.**  GNC System Brief SB 16.0 sec. 16.2.2: TGT ID 1 orbiting vehicle, TGT ID 2 CENTRE OF THE EARTH; BV 5 is a body direction from +X by (P,Y) (+X P=0, +Z P=270,
+  so P90 = -Z, the bay); TRK points it at the target; OM rolls about it.  The Flight Plan's own DAP-table legend (p. 7-1) gives the same TGT ID meanings.  Whether OI-25
+  (STS-81's software) differed from OI-34 is unknown; no OI-25 document in hand.
+- **Literal run (fa16 and the owner's run).**  Flying those rows as written holds Mir out of every window for the first ~40 min (the 180 deg pitch-over from the docked
+  attitude), then at body azimuth 158-180, elevation 36-87 deg (25-50 deg off the overhead -Z axis): a constant 180 deg pitch offset from "bay on Mir".  The lateral
+  extent of windows W7/W8 is in no document in hand (a +-30 deg figure was ASSUMED).
+- **The documented technique.**  TD165 (Rendezvous/Proximity Operations Workbook, ibiblio mirror) p. 4-22 "Flyarounds": "a continuous Orbiter pitch (either up or down,
+  depending on the direction of rotation around the target) as the Orbiter circles the target", the -Z axis at the target, THC corrections holding range and COAS centring.
+  90 deg at 0.130 deg/s is 11.5 min, the row spacing, so the P rows read as milestones of a continuous pitch.  `bay_to_target` is that technique, and became the default in
+  sts081-rndz.json `flyaround.attitude` (commit 638218548); `flight_plan` (literal) remains selectable (UNDOCK_FA_LITERAL=1).  `bay_to_target` is still stepped, not a
+  smooth rotation.
+- **Timing (fly_undock.py).**  Steps are timed from the Orbiter's ACTUAL circle angle and rate projected UNDOCK_FA_P_LEAD_S = 115 s ahead and checked between a leg burn's
+  passes.  Headless runs from a capture starting 27 deg off: fa8 mean 14 peak 38; fa9 mean 5.8 peak 27; fa12 (no lead) mean 16 peak 36; fa13 (115 s) mean 7.3, p90 16.0,
+  peak 19.4, never above 21 deg; fa14 (150 s) mean 10.3.  The overhead window's half field is ~21 deg (sight line 5 deg aft of -Z), the CCTV's 15 deg at 40 deg zoom (~30 at 74.4).
+  The metric is to Mir's centre; the docking port is ~15-18 m off it.
+- **Crew viewing.**  JSC-10589 sec. 3.3.3 and 3.1.3: the aft overhead window (W7) is the standard COAS position for PROX OPS; the SENSE switch is -X for the aft/PLB windows, -Z for the overhead ones.
+- **Checks.**  The driver's check line logs `target in body axes` and (commit e87cf0c8a) `Earth centre in body axes`.  Headless fa17 (bay_to_target, run 2026-11-29) was started
+  to read both; the owner's own bay_to_target run is not yet seen.
+- **Mir's lights (portview).**  The running lights' lobe was widened (full within 70 deg, visible to 99 deg) and NAV_GLOW raised to 5 after the owner saw them vanish; by day they
+  are not expected to show.  Orbiter lighting at night (ambient floor) remains deferred.
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS
