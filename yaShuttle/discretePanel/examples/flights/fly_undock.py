@@ -903,7 +903,7 @@ class Undock(R.Rendezvous):
             sk = RR.prop(s, lead, n)
             dtl = dl
             best = None
-            slack = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0) if k < legs - 2 else (0.0,)      # the crossings may come a few minutes early or late (the Flight Plan's times are planned); the last two legs are on the schedule
+            slack = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0) if k < legs - 2 and os.environ.get("UNDOCK_FA_SLACK") else (0.0,)     # UNDOCK_FA_SLACK=1: the old +-15 deg of angular slack per leg -- it swept Mir's line of sight at up to 0.27 deg/s (leg 1 to 15 deg, leg 2 to 75), which the 0.130 deg/s pitch cannot follow: fa17 bay-to-Mir mean 12 deg and 808 lb of RCS, against fa25 (every leg on the clock's point of the circle) mean 1.1 deg, never above 5 after the start, 646 lb      # the crossings may come a few minutes early or late (the Flight Plan's times are planned); the last two legs are on the schedule
             for dth in slack:
                 for rho in np.arange(lo + mg, hi - mg + 0.1, 5.0):
                     thk = th + math.radians(dth)
