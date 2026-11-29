@@ -517,6 +517,7 @@ def _ods_lights():
 #             and intensity (the slider; 100 cd to start) are a DISPLAY AID.
 STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (the 'aft' view's eye)
 STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
+STREAM_REF_CD, STREAM_REF_M = 1.0e8, 152.4   # the constant-brightness streamlight (a DISPLAY AID, not the real lamp): the intensity that gives, at the target, what 100,000,000 cd gives at 500 ft, at any range
 NAV_N = 18
 NAV_GLOW_FLASH = float(os.environ.get("NSTS_PORTVIEW_NAV_FLASH", "40.0"))     # the flashing lights' brightness: the owner's video has them overwhelming the low-light camera
 NAV_PX_STEADY, NAV_PX_FLASH = 6.0, 11.0      # their discs' least width on the screen (px): a point core at 537 ft was as dim as a star (the owner's night run)
@@ -525,7 +526,7 @@ NAV_GLOW = 12.0                              # the running lights' glow at 150 m
 
 def _ext_lights_init():
     on = os.environ.get("NSTS_PORTVIEW_ODS_LIGHTS", "1") != "0"
-    st = dict(ods=on, overhead=on, stream=False, mir=True, mir_cd=100.0)
+    st = dict(ods=on, overhead=on, stream=False, stream_const=True, mir=True, mir_cd=100.0)
     t = os.environ.get("NSTS_PORTVIEW_LIGHTS")          # a test hook: the names of the lights that are on ("none" for none)
     if t:
         names = [x.strip() for x in t.split(",")]
@@ -4392,6 +4393,8 @@ class VehicleLayer(object):
                     aa[nl] = -sp / max(float(np.linalg.norm(sp)), 1e-6)         # held on the target
                     ee[nl] = math.log(0.1) / math.log(math.cos(math.radians(STREAM_BEAM / 2.0)))
                     ii[nl] = STREAM_CD * STREAM_T
+                    if EXT_LIGHTS['stream_const']:           # the owner's display aid: the same illuminance on the target at every range (the astronauts could not see Mir's detail by the real lamp's 1 Mcd at 500 ft)
+                        ii[nl] = STREAM_REF_CD * STREAM_T * (max(float(np.linalg.norm(sp)), 1.0) / STREAM_REF_M) ** 2
                     nl += 1
                 if os.environ.get("NSTS_PORTVIEW_LIGHT_DEBUG") and time.time() - getattr(self, "_ldbgT", 0.0) > 3.0:
                     self._ldbgT = time.time()
@@ -4661,6 +4664,8 @@ class ControlWindow(QtWidgets.QWidget):
               "TM-104783 (STS-71 configuration); positions read off a sketch, approximate."),
              ('stream', "Streamlight (portable xenon, 1,000,000 cd)",
               "At an overhead window, held on the target. Carried on STS-76; NOT established for STS-81. Beam and window loss assumed."),
+             ('stream_const', "   Streamlight at constant brightness on the target",
+              "DISPLAY AID, not the real lamp: lights the target as 100,000,000 cd would at 500 ft, at any range, so Mir's detail can be inspected."),
              ('mir', "Target running lights (18)",
               "Mir: 18 lights, flashing and steady (NASA History of Space Shuttle Rendezvous). Places, colour, flash and intensity are a display aid."))
 
