@@ -1886,7 +1886,7 @@ GdbmiHandleOutput (int i)
       
       /* we have an expression */
       GdbmiSkipSpace();
-      AddrStr = sraw;
+      AddrStr = s;
       if (*AddrStr == '&')
 	{
 	  AddrFlag++;
