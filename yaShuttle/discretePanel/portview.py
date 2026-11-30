@@ -519,6 +519,7 @@ STREAM_POS_IN = (560.0, 0.0, 470.0)       # the aft station's overhead window (t
 STREAM_CD, STREAM_T, STREAM_BEAM = 1.0e6, 0.5, 20.0
 STREAM_REF_CD, STREAM_REF_M = 1.0e8, 152.4   # the constant-brightness streamlight (a DISPLAY AID, not the real lamp): the intensity that gives, at the target, what 100,000,000 cd gives at 500 ft, at any range
 NAV_N = 18
+NAV_D_FULL_M = 152.4                          # 500 ft: beyond it the lamp discs are the slider's physical size; inside it they keep that size's angular width
 NAV_GLOW_FLASH = float(os.environ.get("NSTS_PORTVIEW_NAV_FLASH", "40.0"))     # the flashing lights' brightness: the owner's video has them overwhelming the low-light camera
 NAV_PX_STEADY, NAV_PX_FLASH, NAV_PX_MIN = 6.0, 11.0, 2.0      # their discs' least width on the screen (px): a point core at 537 ft was as dim as a star (the owner's night run)
 NAV_GLOW = 12.0                              # the running lights' glow at 150 m and 100 cd (a display setting)
@@ -4540,7 +4541,7 @@ class VehicleLayer(object):
         base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / 164.0) ** 2
         for i in range(len(pts)):
             if on[i] and face[i] > 0.02:
-                dm = EXT_LIGHTS['mir_d'] * (NAV_PX_FLASH / NAV_PX_STEADY if fl[i] else 1.0)
+                dm = EXT_LIGHTS['mir_d'] * (NAV_PX_FLASH / NAV_PX_STEADY if fl[i] else 1.0) * min(1.0, dist / NAV_D_FULL_M)   # inside 500 ft the disc shrinks with the range, i.e. keeps one angular size (the owner's finding: slider ~ R / 667 ft)
                 phys = pxm * dm / max(dist, 0.5)
                 px = max(phys, NAV_PX_MIN)
                 b_ = base * (NAV_GLOW_FLASH / NAV_GLOW if fl[i] else 1.0) * float(face[i]) * (phys / px) ** 2
