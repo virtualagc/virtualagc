@@ -4503,6 +4503,7 @@ class VehicleLayer(object):
         on = nav_lights_on(t, fl, per, duty)
         eye = -(rot.T @ rel)                                    # the eye in the model's frame
         to_eye = eye[None, :] - pts
+        to_eye_raw = to_eye.copy()
         to_eye /= np.maximum(np.linalg.norm(to_eye, axis=1, keepdims=True), 1e-6)
         face = np.clip((np.sum(nrm * to_eye, axis=1) + 0.25) * 1.6, 0.0, 1.0)   # a wide lobe about the outward direction (full within 70 deg, to 99 deg: the owner saw them vanish from a narrower one); none from behind
         if not hasattr(model, 'navVbo'):
@@ -4541,8 +4542,9 @@ class VehicleLayer(object):
         base = NAV_GLOW * (EXT_LIGHTS['mir_cd'] / 100.0) * (150.0 / 164.0) ** 2
         for i in range(len(pts)):
             if on[i] and face[i] > 0.02:
-                dm = EXT_LIGHTS['mir_d'] * (NAV_PX_FLASH / NAV_PX_STEADY if fl[i] else 1.0) * min(1.0, dist / NAV_D_FULL_M)   # inside 500 ft the disc shrinks with the range, i.e. keeps one angular size (the owner's finding: slider ~ R / 667 ft)
-                phys = pxm * dm / max(dist, 0.5)
+                dli = max(float(np.linalg.norm(to_eye_raw[i])), 0.5)          # this lamp's own range (Mir's lamps are up to ~20 m from its centre, so the centre's range is no guide when the Orbiter is close)
+                dm = EXT_LIGHTS['mir_d'] * (NAV_PX_FLASH / NAV_PX_STEADY if fl[i] else 1.0) * min(1.0, dli / NAV_D_FULL_M)   # inside 500 ft the disc shrinks with the range, i.e. keeps one angular size (the owner's finding: slider ~ R / 667 ft)
+                phys = pxm * dm / dli
                 px = max(phys, NAV_PX_MIN)
                 b_ = base * (NAV_GLOW_FLASH / NAV_GLOW if fl[i] else 1.0) * float(face[i]) * (phys / px) ** 2
                 GL.glUniform1f(U["uSizeM"], dm / 2.0)
