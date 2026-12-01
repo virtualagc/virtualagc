@@ -162,7 +162,7 @@ def imu_from_base(vd, bvd):
     vd["imuOperate"] = op
 
 
-def build(src, dst, gmt, targets, mass_kg, prop_kg, base=None):
+def build(src, dst, gmt, targets, mass_kg, prop_kg, base=None, dry_kg=None):
     src, dst = Path(src).resolve(), Path(dst).resolve()
     if not src.is_dir() or dst.exists():
         raise ValueError("SOURCE must be a directory and DEST must not exist")
@@ -202,6 +202,10 @@ def build(src, dst, gmt, targets, mass_kg, prop_kg, base=None):
     veh["epoch"] = veh["epoch"] + shift
     v[IDX_GMT] = vehicle_gmt(new_unix)
     # the mass
+    if prop_kg is None:                      # --keep-props: the docked capture's own tanks, as the rendezvous and docking left them
+        prop_kg = list(v[IDX_PROP:IDX_PROP + 5])
+    if dry_kg is not None:                   # --dry-kg: the dry mass is given, the mass is what the tanks add to it
+        mass_kg = dry_kg + sum(prop_kg)
     v[IDX_PROP:IDX_PROP + 5] = list(prop_kg)
     v[IDX_DRY] = mass_kg - sum(prop_kg)
     if base:
@@ -239,13 +243,20 @@ def main():
     p.add_argument("--targets", default=TARGETS)
     p.add_argument("--mass-kg", type=float, default=MASS_KG)
     p.add_argument("--prop-kg", default=",".join("%g" % x for x in PROP_KG),
-                   help="forward, left, right RCS, left, right OMS (kg)")
+                   help="forward, left, right RCS, left, right OMS (kg); the defaults are STS-134's at its undocking")
+    p.add_argument("--keep-props", action="store_true",
+                   help="keep the docked capture's own propellant instead of --prop-kg (STS-134's: wrong for another flight -- STS-81's "
+                        "deorbit burn ran out of OMS with them)")
+    p.add_argument("--dry-kg", type=float,
+                   help="the Orbiter's dry mass (kg); the mass is then this plus the tanks, and --mass-kg is not used")
     a = p.parse_args()
-    prop = [float(x) for x in a.prop_kg.split(",")]
-    if len(prop) != 5 or a.mass_kg < sum(prop) + 50000.0:
+    prop = None if a.keep_props else [float(x) for x in a.prop_kg.split(",")]
+    if prop is not None and (len(prop) != 5 or (a.dry_kg is None and a.mass_kg < sum(prop) + 50000.0)):
         p.error("--prop-kg takes five amounts and the mass must exceed them by the dry mass")
+    if prop is None and a.dry_kg is None:
+        p.error("--keep-props needs --dry-kg (the mass is the dry mass plus the tanks)")
     try:
-        rec = build(a.source, a.dest, a.gmt, a.targets, a.mass_kg, prop, a.base)
+        rec = build(a.source, a.dest, a.gmt, a.targets, a.mass_kg, prop, a.base, a.dry_kg)
     except (ValueError, OSError, KeyError) as e:
         p.error(str(e))
     print(json.dumps(rec, indent=2))
