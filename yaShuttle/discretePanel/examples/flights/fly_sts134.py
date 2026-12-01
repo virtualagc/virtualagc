@@ -1319,6 +1319,22 @@ class Flight:
             self.script_done("air-data", 60)
             self.air_data_done = True
             self.say("crew: ADTA PROBES DEPLOY; ADTA H and ADTA to G&C AUT (ITEMS 25 and 28, at the start of LAND)")
+        if os.environ.get("FLY_TACAN") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            # a TACAN vehicle (OV-104, STS-81): an abort's entry skips entry_ei, where TACAN is put to AUTO (SPEC 50 ITEM 19;
+            # INHIBIT is PASS's default), so without this an abort landing flew on inertial navigation alone (STS-81 TAL
+            # runs, 2026-11-30: 13,900-41,000 ft short at the TAL site)
+            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 1 9 EXEC\n+8     keys RESUME\n", "tacan-auto-land")
+            self.script_done("tacan-auto-land", 60)
+            self.say("crew: TACAN to AUTO (SPEC 50 ITEM 19) at the start of LAND")
+        if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            # HORIZ SIT ITEM 9 "ALTM", the landing field's altimeter setting, as entry_ei keys it (PASS's pressure altitude
+            # is zero at 29.92 inHg, so with the default a day of 30.2 reads ~300 ft low).  Only a field with no MLS needs
+            # it: where MLS covers the end of the approach it corrects the height.  FLY_ALTM is the setting in inHg,
+            # e.g. 30.21 (the field's QNH from the day's sounding for the STS-81 TAL to Ben Guerir).
+            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 9 + %s EXEC\n+8     keys RESUME\n"
+                      % " ".join(os.environ["FLY_ALTM"]), "altimeter-land")
+            self.script_done("altimeter-land", 60)
+            self.say("crew: HORIZ SIT ITEM 9, altimeter setting %s inHg at the start of LAND" % os.environ["FLY_ALTM"])
         # INCORPORATE FIRST, THEN AUTO.  GPS to NAV AUTO applies the residual edit test, and until nav has been pulled
         # to GPS the ratio is far above 1 (a TAL's nav has had no GPS since the pad): after an I-loaded number of
         # cycles PASS raises NAV EDIT GPS (GLJRCV.hal 494: GPS_RATIO_FLAG on, GPS TO NAV = AUTO, N_RATIOS_ABOVE_LIMIT
