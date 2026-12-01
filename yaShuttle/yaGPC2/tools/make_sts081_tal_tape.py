@@ -11,7 +11,7 @@ in OPS 1 on the same lineage, e.g. an sts134-count or sts081-count).  It applies
  1. examples/flights/sts081-reconfig.json -- the MECO targets, the SRB-sep delays, LC-39B's nav base.  That file's
     "was" values are those of the ksc6 volumes; on the full3 lineage the second copy of the nav base (G3's) holds the
     flown LC-39A value instead, so its "was" is replaced here.
- 2. CGNV_NUM_GPS_INSTALLED = 0 (CGBGPS.hal:158, INITIAL 3, halfword 064F4 in the GNC common block).  OV-104 flew STS-81
+ 1b. (in the same spec) CGNV_NUM_GPS_INSTALLED = 0 (CGBGPS.hal:158, INITIAL 3, halfword 064F4 in the GNC common block).  OV-104 flew STS-81
     with no GPS.  With 3, SPEC 50 items 19-21 (TACAN AUTO / INHIBIT / FORCE) are an ILLEGAL ENTRY (GKFHOR.hal:625), PASS
     never takes TACAN fixes, and an abort's entry flies on inertial navigation alone: STS-81 TALs crashed 14,000 to
     41,000 ft short of Zaragoza and Ben Guerir until this was 0 (2026-11-30).
@@ -63,9 +63,8 @@ def main():
             c["was"] = NAVBASE_WAS[c["name"]]
     tmp = [a.out + ".step1", a.out + ".step2"]
     run(spec, a.base, tmp[0], a.mem)
-    gps = {"flight": "STS-81: no GPS installed (OV-104, 1997)", "notes": ["CGNV_NUM_GPS_INSTALLED 3 -> 0"],
-           "cells": [{"name": "CGNV_NUM_GPS_INSTALLED", "config": "G16", "addr": "064f4", "H": "0000", "was": "0003"}]}
-    run(gps, tmp[0], tmp[1], a.mem)
+    # CGNV_NUM_GPS_INSTALLED = 0 is in sts081-reconfig.json (step 1 above); step 2 is only the prime site
+    os.replace(tmp[0], tmp[1])
     if AREA[a.site] == 4:
         os.replace(tmp[1], a.out)
     else:

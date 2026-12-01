@@ -553,6 +553,16 @@ class Flight:
         self.wait_file(os.path.join(self.a.logs, "logs", "panel.log"),
                        "script command: play %s" % path, 60, after=self.played_at)
 
+    def play_nowait(self, text, name):
+        """play() without waiting for the panel to acknowledge: for a command that must not hold the loop up (the crew's
+        flare loop wants every sim second; play's wait costs two wall seconds, six sim seconds at 3x)."""
+        self.played_at = self.panel_size()
+        path = os.path.join(self.a.logs, name + ".script")
+        with open(path, "w") as fh:
+            fh.write(text.lstrip())
+        crewscript.send_control("play %s" % path, self.base)
+        self.say("crew: %s" % name)
+
     def script_done(self, name, timeout):
         path = os.path.join(self.a.logs, name + ".script")
         n = sum(1 for l in open(path) if l.strip() and not l.lstrip().startswith("#"))
@@ -1351,7 +1361,13 @@ class Flight:
         t = tr["t"]
         chi = math.degrees(math.atan2(vy, vx))                          # the ground track's angle off the runway, + right
         if "MAIN gear TOUCHDOWN" in text:
+            if st.get("p_on") and not st.get("p_off"):
+                st["p_off"] = True                                      # PASS derotates and brakes the rollout in AUTO
+                self.play("+0     press pitch_auto_cdr\n", "pitch-auto")
+                self.say("crew: PITCH back to AUTO at main-gear touchdown")
             return          # no steering after touchdown: RHC yaw has no authority on the rollout in the sim (no nose-wheel steering)
+        if os.environ.get("FLY_CREW_PITCH") and st["engaged"]:
+            self._crew_pitch(st, tr, wh, gs, vf, lat, lon, t)
         if gs < 150.0:
             return
         if not st["engaged"]:
@@ -1405,6 +1421,87 @@ class Flight:
         with open(path, "w") as fh:
             fh.write("+0     rhc lh roll %.2f %.2f\n" % (dlt, dur))
         crewscript.send_control("play %s" % path, self.base)
+
+    def _crew_pitch(self, st, tr, wh, gs, vf, lat, lon, t):
+        """EXPERIMENTAL, DOES NOT YET FLARE (best run: -6 deg path and 46 ft/s sink at touchdown; the path angle responds to attitude as an
+        integrator, so a pitch-attitude law is needed, not this path-angle one).
+        THE CREW'S PREFLARE AND FLARE (FLY_CREW_PITCH=1, with FLY_CREW_LATERAL=1) -- A DISPLAY AID.  In PITCH CSS the DAP holds
+        the attitude it is left in and PASS no longer flares, so the crew flies the path: the sink rate follows the outer
+        glideslope (19 deg) to 1,800 ft, a preflare to 12 ft/s at 300 ft, then an exponential flare to a 2.5 ft/s touchdown.
+        The path angle comes from the truth; the law is a pulse width on RHC pitch, as the roll's (G in deg per deflection-second)."""
+        g = lambda n, d: float(os.environ.get("FLY_CREW_" + n, d))
+        U = [math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)]
+        hdot = sum(x * y for x, y in zip(U, vf))                         # ft/s, + up
+        gam = math.degrees(math.atan2(hdot, gs))
+        hist = st.setdefault("ph", [])
+        hist.append((t, gam))
+        st["ph"] = hist = [h for h in hist if t - h[0] <= 4.0]
+        if not st.get("p_on"):
+            if wh < g("PITCH_ENGAGE_FT", 4500.0):
+                self.play("+0     press pitch_css_cdr\n", "pitch-css")
+                st["p_on"], st["t_p"] = True, t
+                self.say("crew: PITCH to CSS for the preflare and flare (FLY_CREW_PITCH, a display aid) at %.0f ft, gamma %+.1f deg, hdot %+.0f ft/s"
+                         % (wh, gam, hdot))
+            return
+        if t - st["t_p"] < g("CYCLE_P_S", 1.0):
+            return
+        st["t_p"] = t
+        gs_ft = max(gs, 150.0)
+        hd_gs = -gs_ft * math.tan(math.radians(g("GS_DEG", 19.0)))
+        hd_pf = -(g("PF_SINK", 12.0) + max(0.0, wh - g("PF_END_FT", 300.0)) / (g("PF_START_FT", 1800.0) - g("PF_END_FT", 300.0)) * (-hd_gs - g("PF_SINK", 12.0)))
+        hd_pf = max(hd_gs, hd_pf)
+        hd = max(hd_pf, -max(wh - 3.0, 0.0) / g("TAU_S", 4.5)) if wh < g("PF_END_FT", 300.0) else (hd_gs if wh > g("PF_START_FT", 1800.0) else hd_pf)
+        hd = min(hd, -g("TD_SINK", 2.5))
+        gam_cmd = math.degrees(math.atan2(hd, gs_ft))
+        rate = 0.0
+        if len(hist) >= 3 and hist[-1][0] - hist[0][0] >= 1.5:
+            rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0])
+        # what the pulses already sent have yet to do: the path follows a pulse with a lag (about 3 s), so each earlier command
+        # still owes the part of its change that has not shown yet (a first-order lag)
+        G = g("G_P", 3.5)
+        tau = g("LAG_S", 2.5)
+        pend = 0.0
+        pl = st.setdefault("ppulses", [])
+        for (te, dth) in pl:
+            pend += dth * math.exp(-max(0.0, t - te) / tau)
+        st["ppulses"] = [x for x in pl if t - x[0] < 4.0 * tau]
+        gam_pred = gam + pend
+        u = g("K_P", 0.8) * (gam_cmd - gam_pred) / G * g("PITCH_SIGN", 1.0)       # deflection-seconds
+        u = max(-g("U_MAX", 1.2), min(g("U_MAX", 1.2), u))
+        self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (pending %+.2f, cmd %+.2f, rate %+.2f) RHC %+.2f s*u gs %.0f"
+                 % (t, wh, hdot, hd, gam, pend, gam_cmd, rate, u, gs))
+        if abs(u) < 0.05:
+            return
+        dlt = math.copysign(min(1.0, max(0.15, abs(u) / g("PULSE_P_S", 2.0))), u)
+        dur = min(g("PULSE_P_S", 2.0), abs(u) / abs(dlt))
+        st["ppulses"].append((t + dur, G * dlt * dur * g("PITCH_SIGN", 1.0)))
+        path = os.path.join(self.a.logs, "crew-pitch.script")
+        with open(path, "w") as fh:
+            fh.write("+0     rhc lh pitch %.2f %.2f\n" % (dlt, dur))
+        crewscript.send_control("play %s" % path, self.base)
+
+    def crew_pitch_test(self, tr):
+        """DEVELOPMENT: measure the pitch response of CSS to RHC pulses on final (FLY_CREW_PITCH_TEST=1): presses PITCH CSS
+        below 7,000 ft wheel height, then sends +0.30 for 1 s, -0.30 for 1 s ... every 10 vehicle seconds, and says when."""
+        wh = self.wheels_and_speed(tr)[0]
+        st = getattr(self, "_pt", None)
+        if st is None:
+            st = self._pt = dict(on=False, t0=None, n=0)
+        t = tr["t"]
+        if not st["on"]:
+            if wh < 7000.0:
+                self.play("+0     press pitch_css_cdr\n", "pitch-css")
+                st.update(on=True, t0=t + 4.0)
+                self.say("crew-pitch-test: PITCH to CSS at t %.1f, wheel height %.0f ft" % (t, wh))
+            return
+        if st["n"] < 6 and t >= st["t0"] + 10.0 * st["n"] and wh > 400.0:
+            d = 0.30 if st["n"] % 2 == 0 else -0.30
+            path = os.path.join(self.a.logs, "crew-pitch.script")
+            with open(path, "w") as fh:
+                fh.write("+0     rhc lh pitch %.2f 1.0\n" % d)
+            crewscript.send_control("play %s" % path, self.base)
+            self.say("crew-pitch-test: RHC pitch %+.2f for 1.0 s at t %.1f, wheel height %.0f ft" % (d, t, wh))
+            st["n"] += 1
 
     def _crew_ecef(self, lat, lon, hft):
         a = 6378137.0 / 0.3048
@@ -1494,13 +1591,15 @@ class Flight:
             if os.environ.get("FLY_CAPTURE_AT_WHEEL_FT") and "cap" not in done and wh < float(os.environ["FLY_CAPTURE_AT_WHEEL_FT"]):
                 done.add("cap")            # DEVELOPMENT: a capture on the way down, to resume a final approach from
                 self.snapshot("final")
+            if os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+                self.crew_pitch_test(tr)
             if os.environ.get("FLY_CREW_LATERAL") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
                 self.crew_lateral(tr, text)
             if "arm" not in done and wh < self.GEAR_ARM_FT * k:
-                self.play("+0     press gear_arm\n", "gear-arm"); done.add("arm")
+                (self.play_nowait if os.environ.get("FLY_CREW_LATERAL") else self.play)("+0     press gear_arm\n", "gear-arm"); done.add("arm")
                 self.say("crew: LANDING GEAR ARM at %.0f ft" % wh)
             if "dn" not in done and "arm" in done and wh < self.GEAR_DN_FT * k:
-                self.play("+0     press gear_dn\n", "gear-dn"); done.add("dn")
+                (self.play_nowait if os.environ.get("FLY_CREW_LATERAL") else self.play)("+0     press gear_dn\n", "gear-dn"); done.add("dn")
                 self.say("crew: LANDING GEAR DN at %.0f ft, %.0f KGS" % (wh, kgs))
             if "chute" not in done and "MAIN gear TOUCHDOWN" in text:
                 self.play("+0     press chute_arm\n+1     press chute_dpy\n", "chute"); done.add("chute")
@@ -1526,7 +1625,7 @@ class Flight:
             else:
                 stopped_since = None
             self.check_sim()
-            time.sleep(0.5)
+            time.sleep(0.12 if os.environ.get("FLY_CREW_LATERAL") else 0.5)     # the crew's loops want sim-second resolution
 
     def run(self):
         start = PHASES.index(self.a.from_) if self.a.from_ else 0

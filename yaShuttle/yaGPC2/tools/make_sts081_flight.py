@@ -350,6 +350,12 @@ def main():
             {"name": nm, "config": "G16", "addr": addr, "flat": f, "H": words(ibm_long(val)), "was": was,
              "value": "%.6f rad = LC-%s (%.5f deg); the generic tape holds LC-39A's" % (val, PAD.upper(), math.degrees(val))}
             for f in flats]
+    # OV-104 flew STS-81 with no GPS installed: CGBGPS.hal:158 INITIAL(3) is OV-105's.  With 3, SPEC 50 items 19-21 (TACAN AUTO /
+    # INHIBIT / FORCE) are an ILLEGAL ENTRY (GKFHOR.hal:625) and PASS never takes TACAN fixes (STS-81 TALs crashed 14-41 kft short
+    # until this was 0).  Re-validated 2026-12-01 across the mainline (launch, rendezvous to hard mate, undock to landing).
+    rc["cells"] = [c for c in rc["cells"] if c["name"] != "CGNV_NUM_GPS_INSTALLED"] + [
+        {"name": "CGNV_NUM_GPS_INSTALLED", "config": "G16", "addr": "064f4", "H": "0000", "was": "0003",
+         "value": "0: OV-104 had no GPS in 1997 (the tape's 3 is OV-105's); with 3 TACAN AUTO is illegal"}]
     json.dump(rc, open(os.path.join(a.out, "sts081-reconfig.json"), "w"), indent=1)
     print("Mir plane: inc %.4f node(EF) %.4f  pad off-plane at SRB ign %.3f deg  in-plane %s (+%.0f s)" % (inc, node, math.degrees(off), t_in.strftime("%H:%M:%S"), (t_in - SRB_IGN).total_seconds()))
     print("IYD", pl, " T_GMTLO_REF", round(in_plane), " clock start", CLOCK_START.isoformat(), " MECO radius %.0f ft = a + %.2f nmi" % (r_ft, alt))
