@@ -1303,6 +1303,115 @@ class Flight:
         feed (vehdyn_ground_state)."""
         return tr.get("wheel_ft", 1e9), tr.get("gs_kt", 0.0)
 
+    # THE CREW'S LATERAL STEERING ON FINAL (FLY_CREW_LATERAL=1) -- A DISPLAY AID, NOT FLOWN SOFTWARE BEHAVIOUR.
+    # An abort's landing has no autoland in the flight rules, and at a field with no MLS (Ben Guerir) PASS's own
+    # lateral guidance flies the TACAN-only navigated centreline, which on STS-81 ended 430-700 ft off the true one
+    # (nav error on final, not guidance: heading error 0 from X = -42,000 ft, a constant offset all the way down).  A
+    # crew sees the runway and corrects.  This stands in for them: on final it presses ROLL/YAW CSS (F2; pitch stays
+    # AUTO, so PASS still flies the glideslope and flare), then holds the ground track onto the runway centreline
+    # with small bank commands through the RHC, from the TRUTH (position, velocity) and the truth's bank.  The
+    # runway it steers to is the site's primary one.  FLY_CREW_* env vars tune it (gain, look-ahead, limits, signs).
+    CREW_RW = {"BEN": (0.56036454439163208, -0.13747072219848633, 6.2134990692138672),     # BEN36
+               "MRN": (0.6490897536277771, -0.09789806604385376, 3.4877996444702148),      # MRN20
+               "ZZA": (0.72716414928436279, -0.018216226249933243, 5.2363996505737305)}    # ZZA30
+
+    def crew_lateral(self, tr, text):
+        """One step of the crew's lateral steering; see CREW_RW's note.  In ROLL/YAW CSS the DAP holds the attitude it is
+        left in, so a pulse of RHC roll changes the bank by G x deflection x seconds and then nothing moves it: the law
+        is a pulse width -- the bank change wanted, over G, as a pulse of at most 0.5 deflection -- on a bank the steering
+        keeps itself (what it has commanded, pulled toward the bank implied by the track's turn rate)."""
+        g = lambda n, d: float(os.environ.get("FLY_CREW_" + n, d))
+        st = getattr(self, "_crew", None)
+        if st is None:
+            import fd13_propagator as P
+            site = getattr(self.a, "abort_site", None) or TAL_DEFAULT
+            lat, lon, az = self.CREW_RW[site.upper()]
+            st = self._crew = dict(rnp=P.pass_rnp(*FL["rnp"]), W=P.PASS_EARTH_RATE, day=FL["rnp"][1], lat=lat, lon=lon, az=az,
+                                   engaged=False, t_cmd=0.0, n=0, hist=[], phi=0.0, t_last=None,
+                                   o=self._crew_ecef(lat, lon, TAL_SITES.get(site.upper(), 0.0)))
+        wh, kgs = self.wheels_and_speed(tr)
+        a = st["W"] * (tr["gmt"] - st["day"] * 86400.0)
+        c, s = math.cos(a), math.sin(a)
+        r = [x / 0.3048 for x in tr["r"]]
+        v = [x / 0.3048 for x in tr["v"]]
+        q = [sum(st["rnp"][i][j] * r[j] for j in range(3)) for i in range(3)]
+        w = [sum(st["rnp"][i][j] * v[j] for j in range(3)) for i in range(3)]
+        p = [c * q[0] + s * q[1], -s * q[0] + c * q[1], q[2]]
+        vf = [c * w[0] + s * w[1], -s * w[0] + c * w[1], w[2]]
+        vf = [vf[0] + st["W"] * p[1], vf[1] - st["W"] * p[0], vf[2]]
+        lat, lon, az = st["lat"], st["lon"], st["az"]
+        E = [-math.sin(lon), math.cos(lon), 0.0]
+        N = [-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)]
+        d = [x - y for x, y in zip(p, st["o"])]
+        e, n = sum(x * y for x, y in zip(E, d)), sum(x * y for x, y in zip(N, d))
+        X, Y = e * math.sin(az) + n * math.cos(az), e * math.cos(az) - n * math.sin(az)       # along, to the right
+        ve, vn = sum(x * y for x, y in zip(E, vf)), sum(x * y for x, y in zip(N, vf))
+        vx, vy = ve * math.sin(az) + vn * math.cos(az), ve * math.cos(az) - vn * math.sin(az)
+        gs = math.hypot(vx, vy)
+        t = tr["t"]
+        chi = math.degrees(math.atan2(vy, vx))                          # the ground track's angle off the runway, + right
+        if "MAIN gear TOUCHDOWN" in text:
+            return          # no steering after touchdown: RHC yaw has no authority on the rollout in the sim (no nose-wheel steering)
+        if gs < 150.0:
+            return
+        if not st["engaged"]:
+            if wh < g("ENGAGE_FT", 9000.0) and -g("ENGAGE_X", 45000.0) < X < 0.0:
+                self.play("+0     press ry_css_cdr\n", "ry-css")
+                st["engaged"] = True
+                st["phi"], st["t_last"] = 0.0, t
+                st["hist"] = []
+                self.say("crew: ROLL/YAW to CSS on final, pitch stays AUTO (FLY_CREW_LATERAL, a display aid: the crew's visual "
+                         "steering) at X %+.0f Y %+.0f ft, %.0f ft wheel height" % (X, Y, wh))
+            return
+        st["hist"].append((t, chi))
+        st["hist"] = [h for h in st["hist"] if t - h[0] <= 6.0]
+        if t - st["t_cmd"] < g("CYCLE_SIM_S", 3.0):
+            return
+        # THE BANK: the newest logged bank (vehdyn-entry, which can be a few seconds old) plus the roll the pulses sent since
+        # then are worth (in CSS the DAP holds what it is left with).  The track's turn rate (a coordinated turn:
+        # chi' = g tan(phi) / V) is logged for comparison only.
+        phi_trk = None
+        if len(st["hist"]) >= 3 and st["hist"][-1][0] - st["hist"][0][0] >= 2.5:
+            (t0, c0), (t1, c1) = st["hist"][0], st["hist"][-1]
+            phi_trk = math.degrees(math.atan(math.radians(c1 - c0) / (t1 - t0) * gs / 32.174))
+        ta = ba = None
+        for l in reversed(text.splitlines()[-400:]):
+            if l.startswith("vehdyn-entry:"):
+                m = re.search(r"t=([0-9.]+).*?bank=(-?[0-9.]+)", l)
+                if m:
+                    ta, ba = float(m.group(1)), float(m.group(2)) * g("BANK_SIGN", 1.0)
+                break
+        if ta is None:
+            return
+        G = g("G", 12.0)
+        st["phi"] = ba + G * sum(df * max(0.0, min(t, pe) - max(ta, ps)) for ps, pe, df in st.setdefault("pulses", []) if pe > ta)
+        st["pulses"] = [pl for pl in st["pulses"] if pl[1] > ta - 1.0]
+        fade = min(1.0, wh / g("FADE_FT", 60.0))                       # wings level by the ground
+        chi_cmd = -math.degrees(max(-0.12, min(0.12, Y / (g("LOOKAHEAD_S", 14.0) * gs)))) * fade
+        pm = g("PHI_MAX", 6.0) if wh > 600.0 else g("PHI_LOW", 4.0)     # little bank while PASS flares (a hard, fast touchdown in 1 of 6 runs)
+        phi_cmd = max(-pm, min(pm, g("K_CHI", 1.8) * (chi_cmd - chi)))
+        u = (phi_cmd - st["phi"]) / G * g("RHC_SIGN", 1.0)              # deflection-seconds wanted
+        st["n"] += 1
+        self.say("crew-lateral %d: t %.0f X %+.0f Y %+.0f chi %+.2f chi_cmd %+.2f phi %+.1f (track %s) phi_cmd %+.1f RHC %+.2f s*u wh %.0f"
+                 % (st["n"], t, X, Y, chi, chi_cmd, st["phi"], "%+.1f" % phi_trk if phi_trk is not None else "-", phi_cmd, u, wh))
+        st["t_cmd"] = t
+        if abs(u) < 0.08:
+            return
+        dlt = math.copysign(min(0.5, max(0.15, abs(u) / g("PULSE_MAX_S", 2.0))), u)
+        dur = min(g("PULSE_MAX_S", 2.0), abs(u) / abs(dlt))
+        st["pulses"].append((t, t + dur, dlt * g("RHC_SIGN", 1.0)))
+        # no wait for the player: the panel takes this script at once, and a pulse is shorter than the cycle
+        path = os.path.join(self.a.logs, "crew-roll.script")
+        with open(path, "w") as fh:
+            fh.write("+0     rhc lh roll %.2f %.2f\n" % (dlt, dur))
+        crewscript.send_control("play %s" % path, self.base)
+
+    def _crew_ecef(self, lat, lon, hft):
+        a = 6378137.0 / 0.3048
+        e2 = 0.00669437999014
+        n = a / math.sqrt(1 - e2 * math.sin(lat) ** 2)
+        return [(n + hft) * math.cos(lat) * math.cos(lon), (n + hft) * math.cos(lat) * math.sin(lon), (n * (1 - e2) + hft) * math.sin(lat)]
+
     def land(self):
         """TAEM, approach and landing: PASS flies (MM 305 follows MM 304 by
         itself, autoland in A/L); the crew deploys the gear and the drag
@@ -1382,6 +1491,11 @@ class Flight:
                 last = st
                 self.say("land: t=%.0f h=%.0f ft (wheels %.0f) M=%.3f alpha=%.1f q=%.0f GS %.0f kt"
                          % (st["t"], st["h"], wh, st["M"], st.get("alpha", 0), st.get("q", 0), kgs))
+            if os.environ.get("FLY_CAPTURE_AT_WHEEL_FT") and "cap" not in done and wh < float(os.environ["FLY_CAPTURE_AT_WHEEL_FT"]):
+                done.add("cap")            # DEVELOPMENT: a capture on the way down, to resume a final approach from
+                self.snapshot("final")
+            if os.environ.get("FLY_CREW_LATERAL") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+                self.crew_lateral(tr, text)
             if "arm" not in done and wh < self.GEAR_ARM_FT * k:
                 self.play("+0     press gear_arm\n", "gear-arm"); done.add("arm")
                 self.say("crew: LANDING GEAR ARM at %.0f ft" % wh)
