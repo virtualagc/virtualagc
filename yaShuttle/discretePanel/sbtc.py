@@ -138,13 +138,13 @@ def listen(sb):
 def window(sb, scale):
     import pygame as pg
     pg.init()
-    W, H = int(220 * scale), int(420 * scale)
+    W, H = int(240 * scale), int(470 * scale)
     screen = pg.display.set_mode((W, H))
     pg.display.set_caption("SBTC %s" % sb.station.upper())
-    font = pg.font.SysFont("dejavusans", max(10, int(15 * scale)))
-    big = pg.font.SysFont("dejavusans", max(12, int(22 * scale)), bold=True)
-    track = pg.Rect(int(W * 0.18), int(50 * scale), int(26 * scale), int(290 * scale))
-    btn = pg.Rect(int(W * 0.50), int(120 * scale), int(W * 0.42), int(70 * scale))
+    font = pg.font.SysFont("dejavusans", max(12, int(19 * scale)))
+    big = pg.font.SysFont("dejavusans", max(14, int(26 * scale)), bold=True)
+    track = pg.Rect(int(W * 0.18), int(88 * scale), int(26 * scale), int(290 * scale))
+    btn = pg.Rect(int(W * 0.46), int(150 * scale), int(W * 0.48), int(70 * scale))
     clock = pg.time.Clock()
     dragging = False
     while True:
@@ -181,12 +181,12 @@ def window(sb, scale):
         y = track.top + int(sb.lever * track.height)
         pg.draw.rect(screen, (210, 150, 40), pg.Rect(track.left - int(10 * scale), y - int(12 * scale),
                                                      track.width + int(20 * scale), int(24 * scale)), border_radius=5)
-        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(44 * scale)))
-        screen.blit(font.render("OPEN", True, (180, 180, 180)), (track.left, track.bottom + int(8 * scale)))
+        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(34 * scale)))
+        screen.blit(font.render("OPEN", True, (180, 180, 180)), (track.left, track.bottom + int(12 * scale)))
         pg.draw.rect(screen, (200, 60, 50) if sb.takeover() else (90, 40, 40), btn, border_radius=8)
-        screen.blit(font.render("TAKEOVER", True, (250, 250, 250)), (btn.left + int(10 * scale), btn.centery - int(9 * scale)))
-        screen.blit(big.render("%3.0f %%" % (sb.lever * 100), True, (240, 240, 240)), (btn.left, btn.bottom + int(20 * scale)))
-        screen.blit(font.render("SBTC " + sb.station.upper(), True, (150, 150, 160)), (int(10 * scale), int(10 * scale)))
+        screen.blit(font.render("TAKEOVER", True, (250, 250, 250)), (btn.left + int(10 * scale), btn.centery - int(12 * scale)))
+        screen.blit(big.render("%3.0f %%" % (sb.lever * 100), True, (240, 240, 240)), (btn.left, btn.bottom + int(24 * scale)))
+        screen.blit(font.render("SBTC " + sb.station.upper(), True, (150, 150, 160)), (int(12 * scale), int(10 * scale)))
         pg.display.flip()
         clock.tick(50)
 

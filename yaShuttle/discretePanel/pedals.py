@@ -143,16 +143,16 @@ def read_usb(js, prof, p):
 def window(p, scale, js, prof):
     import pygame as pg
     pg.init()
-    W, H = int(330 * scale), int(300 * scale)
+    W, H = int(440 * scale), int(360 * scale)
     screen = pg.display.set_mode((W, H))
     pg.display.set_caption("PEDALS")
-    font = pg.font.SysFont("dejavusans", max(10, int(14 * scale)))
+    font = pg.font.SysFont("dejavusans", max(13, int(21 * scale)))
     clock = pg.time.Clock()
     keys = set()
     drag = None
-    rects = {"rudder": pg.Rect(int(30 * scale), int(60 * scale), int(270 * scale), int(24 * scale)),
-             "bl": pg.Rect(int(30 * scale), int(130 * scale), int(120 * scale), int(24 * scale)),
-             "br": pg.Rect(int(180 * scale), int(130 * scale), int(120 * scale), int(24 * scale))}
+    rects = {"rudder": pg.Rect(int(30 * scale), int(80 * scale), int(380 * scale), int(30 * scale)),
+             "bl": pg.Rect(int(30 * scale), int(190 * scale), int(170 * scale), int(30 * scale)),
+             "br": pg.Rect(int(240 * scale), int(190 * scale), int(170 * scale), int(30 * scale))}
     while True:
         for e in pg.event.get():
             if e.type == pg.QUIT:
@@ -188,15 +188,15 @@ def window(p, scale, js, prof):
         for k, rc in rects.items():
             pg.draw.rect(screen, (60, 64, 72), rc, border_radius=5)
         rc = rects["rudder"]
-        pg.draw.rect(screen, (210, 150, 40), pg.Rect(rc.centerx + int(p.rudder * rc.width / 2) - 6, rc.top - 4, 12, rc.height + 8))
+        pg.draw.rect(screen, (210, 150, 40), pg.Rect(rc.centerx + int(p.rudder * rc.width / 2) - 7, rc.top - 5, 14, rc.height + 10))
         for k in ("bl", "br"):
             rc = rects[k]
             pg.draw.rect(screen, (200, 60, 50), pg.Rect(rc.left, rc.top, int(getattr(p, k) * rc.width), rc.height))
-        screen.blit(font.render("RUDDER   (A / D)", True, (190, 190, 190)), (rects["rudder"].left, rects["rudder"].top - int(26 * scale)))
-        screen.blit(font.render("LEFT BRAKE (Z)", True, (190, 190, 190)), (rects["bl"].left, rects["bl"].top - int(26 * scale)))
-        screen.blit(font.render("RIGHT BRAKE (X)", True, (190, 190, 190)), (rects["br"].left, rects["br"].top - int(26 * scale)))
+        screen.blit(font.render("RUDDER   (A / D)", True, (190, 190, 190)), (rects["rudder"].left, rects["rudder"].top - int(32 * scale)))
+        screen.blit(font.render("LEFT BRAKE (Z)", True, (190, 190, 190)), (rects["bl"].left, rects["bl"].top - int(32 * scale)))
+        screen.blit(font.render("RIGHT BRAKE (X)", True, (190, 190, 190)), (rects["br"].left, rects["br"].top - int(32 * scale)))
         screen.blit(font.render("B = both brakes" + ("   [USB pedals]" if js is not None and prof else ""), True, (140, 140, 150)),
-                    (int(30 * scale), int(200 * scale)))
+                    (int(30 * scale), int(270 * scale)))
         pg.display.flip()
         clock.tick(50)
 
