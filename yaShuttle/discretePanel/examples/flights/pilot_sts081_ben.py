@@ -4,7 +4,7 @@
     pilot_sts081_ben.py --tape STS081g0c.mmv --navaids NAVAIDS.txt --snapshot DIR [--no-mls] [--pilot] [--hold-start] ...
 
 The two demonstrations (owner, 2026-12-02):
-    manual, TACAN only:      --pilot --no-mls   with the BEN-118X tape (tools/make_sts081_ben_tacan.py) and its navaids file
+    manual, TACAN only:      --crew-model --no-mls   (the piloting app flies; --pilot --no-mls: a person does) with the BEN-118X tape (tools/make_sts081_ben_tacan.py) and its navaids file
     autonomous, TACAN + MLS:                    with the MLS tape (tools/make_sts081_ben_mls.py) and its navaids file
 
 What it starts, so one line does it all: the slider (sbtc.py) and the pedals (pedals.py: USB pedals once pedal_enum.py has written a
@@ -53,6 +53,10 @@ def main():
     ap.add_argument("--yagpc", default=os.path.join(GPC2, "yaGPC2"), help="the simulator binary (the nws-steering build for the "
                     "nose-wheel steering and toe brakes)")
     ap.add_argument("--pilot", action="store_true", help="you fly the landing (fly_sts134.py --pilot)")
+    ap.add_argument("--crew-model", action="store_true", help="THE PILOTING APP flies the landing (fly_sts134.py FLY_CREW_LATERAL / "
+                    "FLY_CREW_PITCH / FLY_CREW_ROLLOUT): CSS on final, track to the centreline, preflare and flare, gear, chute, "
+                    "nose-wheel steering and brakes.  A display aid and a demonstration: it steers from the simulator's own position "
+                    "and speed, not from the displays; without --pilot or --crew-model PASS flies the approach alone")
     ap.add_argument("--no-mls", action="store_true", help="the MLS is off at the field (fly_sts134.py --no-mls)")
     ap.add_argument("--altm", default="30.12", help="the altimeter setting keyed at the start of LAND, inHg (default 30.12 for the "
                     "run's atmosphere; keep it for TACAN-only, leave it out with --altm none for an MLS landing)")
@@ -83,8 +87,14 @@ def main():
                FLY_YAGPC=os.path.abspath(os.path.expanduser(a.yagpc)), NSTS_PORTVIEW_SIZE="368")
     if a.altm.lower() != "none":
         env["FLY_ALTM"] = a.altm
+    if a.pilot and a.crew_model:
+        sys.exit("pilot_sts081_ben: --pilot (a person flies) and --crew-model (the piloting app flies) are different pilots; choose one")
     if a.pilot:
         env["FLY_PILOT"] = "1"
+    if a.crew_model:
+        env.update(FLY_CREW_LATERAL="1", FLY_CREW_PITCH="1", FLY_CREW_ROLLOUT="1")
+        print("pilot_sts081_ben: the piloting app (crew model) flies the landing: a display aid, steering from the simulator's own "
+              "position and speed", flush=True)
     helpers = []
     try:
         if not a.no_sbtc:

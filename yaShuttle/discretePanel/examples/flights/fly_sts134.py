@@ -1539,6 +1539,8 @@ class Flight:
         u = max(-(g("U_DOWN_FLARE", 0.45) if low else g("U_MAX", 0.5)), min(g("U_MAX", 0.5), u))      # nose-down pulses are limited in the flare
         self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
                  % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
+        if wh < g("HOLD_FT", 10.0):
+            return          # the last feet: hold the attitude, do not chase a balloon or a bounce (a pilot does not pump the stick at the ground)
         if abs(u) < 0.05:
             return
         # (no half-throw floor on pitch, unlike roll: small pitch pulses do move the attitude, and a floor made the loop porpoise)
