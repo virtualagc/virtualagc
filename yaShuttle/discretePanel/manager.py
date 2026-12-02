@@ -729,7 +729,7 @@ class Manager(object):
             try:
                 return windowLayout.save_layout(
                     path, log=lambda _t: None,
-                    only_pids=windowLayout.descendants(procinfo.parent_pid()))
+                    only_pids=windowLayout.run_pids(procinfo.parent_pid(), self.args.port_base))
             except OSError as e:
                 return e
 
@@ -761,7 +761,7 @@ class Manager(object):
             try:
                 return windowLayout.save_layout(
                     path, log=lambda _t: None, merge=True,
-                    only_pids=windowLayout.descendants(procinfo.parent_pid()))
+                    only_pids=windowLayout.run_pids(procinfo.parent_pid(), self.args.port_base))
             except (OSError, ValueError) as e:
                 return e
 
@@ -801,7 +801,7 @@ class Manager(object):
                 # This simulation's windows only: the manager is simulatePASS's
                 # child, so its parent's process tree is the simulation.
                 # (parent_pid, not os.getppid: see procinfo.py for Windows.)
-                only_pids=windowLayout.descendants(procinfo.parent_pid()),
+                only_pids=windowLayout.run_pids(procinfo.parent_pid(), self.args.port_base),
                 only_roles=only_roles)
 
         def done(result):

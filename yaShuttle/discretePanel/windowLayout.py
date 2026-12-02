@@ -1244,6 +1244,20 @@ def port_base_of(cmd):
     return int(m.group(1)) if m else None
 
 
+def run_pids(root_pid, port_base=None):
+    """THE PROCESSES OF ONE SIMULATION, for the Manager's Save and Restore: root_pid's process tree, and -- when the run has an
+    explicit --port-base -- every window-owning process started with that port base.  The second part is what puts a helper the
+    launcher started beside simulatePASS rather than under it (sbtc.py, pedals.py: pilot_sts081_ben.py) in the layout; without it
+    Save left them out and Restore never moved them (owner, 2026-12-02).  Another simulation's port base is never matched."""
+    pids = set(descendants(root_pid))
+    if port_base is not None:
+        try:
+            pids |= {w["pid"] for w in windows() if port_base_of(w.get("cmd")) == port_base}
+        except Exception:                      # a listing that fails leaves the tree alone
+            pass
+    return pids
+
+
 def _scope(args, refuse):
     """THE WINDOWS OF ONE SIMULATION.  The manager's own Save and Restore are
     limited to its run's processes, but this command line was not: a save
