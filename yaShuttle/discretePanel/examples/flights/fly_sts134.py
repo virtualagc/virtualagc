@@ -1380,7 +1380,7 @@ class Flight:
             if t - st.get("t_y", -1e9) >= g("YAW_CYCLE_S", 1.0):
                 st["t_y"] = t
                 chi_cmd = -math.degrees(max(-0.05, min(0.05, Y / (g("LOOKAHEAD_S", 14.0) * max(gs, 100.0)))))
-                dy = max(-g("YAW_MAX", 0.5), min(g("YAW_MAX", 0.5), g("K_YAW", 0.15) * (chi_cmd - chi))) * g("YAW_SIGN", 1.0)
+                dy = max(-g("YAW_MAX", 0.5), min(g("YAW_MAX", 0.5), g("K_YAW", 0.1) * (chi_cmd - chi))) * g("YAW_SIGN", -1.0)
                 self.say("crew-lateral rollout: t %.0f X %+.0f Y %+.0f chi %+.2f chi_cmd %+.2f RHC yaw %+.2f gs %.0f ft/s" % (t, X, Y, chi, chi_cmd, dy, gs))
                 if abs(dy) >= 0.02:
                     self._crew_cmds.append("+0     rhc lh pedal %.2f %.2f\n" % (dy, g("YAW_CYCLE_S", 1.0) + 0.2))
