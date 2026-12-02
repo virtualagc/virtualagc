@@ -413,6 +413,15 @@ class Flight:
                    YAGPC_VEHDYN_ORBITER_KG=str(FL["orbiter_kg"]),
                    YAGPC_RNP="%d,%d" % tuple(FL["rnp"]), YAGPC_VEHDYN_STATELOG=os.environ.get("FLY_STATELOG", "5"),
                    PYTHONUNBUFFERED="1", **fenv)
+        if getattr(self.a, "no_mls", False) or os.environ.get("FLY_NO_MLS"):
+            src = env.get("YAGPC_NAVAIDS")
+            if src and os.path.exists(os.path.expanduser(src)):
+                dst = os.path.join(self.a.logs, "navaids-no-mls.txt")
+                os.makedirs(self.a.logs, exist_ok=True)
+                kept = [l for l in open(os.path.expanduser(src)) if not l.startswith("mls ")]
+                open(dst, "w").writelines(kept)
+                env["YAGPC_NAVAIDS"] = dst
+                self.say("no MLS: %d MLS beacon line(s) removed from %s" % (sum(1 for l in open(os.path.expanduser(src)) if l.startswith("mls ")), src))
         if os.environ.get("FLY_CREW_PITCH"):
             # the crew's pitch loop reads alpha from vehdyn's entry log; at the default 5 s its attitude estimate drifts and the
             # preflare porpoises in some runs (needs the vehdyn with YAGPC_ENTRY_LOG_S; older binaries ignore it)
@@ -1786,6 +1795,10 @@ def main():
                     help="ASCENT: on the first engine failure (YAGPC_SSME_FAIL), the crew's "
                          "ABORT MODE rotary and ABORT pb; RTLS and TAL then go from ET SEP "
                          "straight to LAND (give --land-time for the whole entry)")
+    ap.add_argument("--no-mls", action="store_true",
+                    help="switch the landing site's MLS off in the world (its beacons are removed from the YAGPC_NAVAIDS file the run "
+                         "uses): the TACAN-and-baro landing.  PASS's table still lists the MLS where the tape has one; it gets "
+                         "no valid MLS data, as at a site whose MLS is off.  FLY_NO_MLS=1 does the same")
     ap.add_argument("--abort-site", choices=sorted(TAL_SITES), type=str.upper,
                     help="with --abort TAL: the ground at this TAL site's runway height "
                          "(default %s, the site PASS flies on this tape; the crew's site "
