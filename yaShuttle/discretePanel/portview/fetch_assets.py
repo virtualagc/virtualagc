@@ -68,6 +68,7 @@ portview.py loads, and the download deleted unless --keep-downloads.
 """
 import argparse
 import os
+import shutil
 import ssl
 import sys
 import urllib.request
@@ -283,6 +284,51 @@ def prepare_watermask(keep):
     if not keep:
         os.remove(bath)
         os.remove(elev)
+
+
+WATERMASK_GEBCO = os.path.join(CACHE, "watermask_gebco.png")      # the mask as GEBCO's images gave it, kept so the fix below can be redone
+
+
+def fix_watermask_shelf(months=(7, 1, 5)):
+    """THE SHALLOW SHELVES ARE WATER, NOT LAND.  The bathymetry image the mask is made from is an 8-bit JPEG on which LAND IS 255 AND THE
+    SHALLOWEST WATER IS 254-255 TOO (its noise puts the rest at 255): a continental shelf comes out as land, out to 70 km off Florida's
+    east coast (the Gulf, the Bering, Sunda and North Sea shelves, the Mediterranean's -- some 300,000 of the mask's 33 million cells), and
+    the Sun's glint, which is the mask times Fresnel, stopped at that invisible 'coast' in a straight line (owner, 2026-12-02: the sun's
+    reflection cut off along straight lines and corners).  Blue Marble knows better: its ocean is near black (red 0-8) and its darkest
+    land is red >= ~20, so a mask cell whose Blue Marble pixels are ocean-dark is water -- but only within about 120 km (25 cells) of the
+    mask's own water, so no dark inland basin turns into sea.  Idempotent: it starts from the original GEBCO mask (kept beside it)."""
+    Image = _image()
+    src = WATERMASK_GEBCO if os.path.exists(WATERMASK_GEBCO) else WATERMASK
+    if not os.path.exists(src):
+        return
+    bm = next((bluemarble_path(m) for m in months if os.path.exists(bluemarble_path(m))), None)
+    if bm is None:
+        print("fix_watermask_shelf: no Blue Marble month yet; the shelves stay land")
+        return
+    Image.MAX_IMAGE_PIXELS = None
+    wm = np.asarray(Image.open(src).convert("L"), dtype=np.float32) / 255.0
+    mh, mw = wm.shape
+    red = np.asarray(Image.open(bm).convert("RGB").split()[0], dtype=np.float32)
+    if red.shape != (2 * mh, 2 * mw):
+        print("fix_watermask_shelf: Blue Marble %s is not twice the mask's size; skipped" % os.path.basename(bm))
+        return
+    dark = (red <= 8).astype(np.float32).reshape(mh, 2, mw, 2).mean(axis=(1, 3))
+    near = wm >= 0.5
+    d = near.copy()
+    for _ in range(25):                      # within 25 cells (~120 km) of the mask's own water, wrapping in longitude
+        n = d.copy()
+        n[1:] |= d[:-1]
+        n[:-1] |= d[1:]
+        n[:, 1:] |= d[:, :-1]
+        n[:, :-1] |= d[:, 1:]
+        n[:, 0] |= d[:, -1]
+        n[:, -1] |= d[:, 0]
+        d = n
+    new = np.where(d, np.maximum(wm, dark), wm)
+    if not os.path.exists(WATERMASK_GEBCO):
+        shutil.copyfile(WATERMASK, WATERMASK_GEBCO)
+    Image.fromarray(np.clip(new * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(WATERMASK)
+    print("fix_watermask_shelf: %d mask cells became water (Blue Marble %s)" % (int(((new - wm) > 0.5).sum()), os.path.basename(bm)))
 
 
 def ring_bounds(site, half_km):
@@ -1690,12 +1736,18 @@ def main():
                     help="only prepare these vehicles (portview/vehicles/; 'all' for every one)")
     ap.add_argument("--rebuild", action="store_true",
                     help="with --vehicles, prepare them again even if they are already")
+    ap.add_argument("--fix-watermask", action="store_true",
+                    help="only repair the prepared water mask's shallow shelves (no downloads): they came out as land, so "
+                         "the Sun's glint stopped off every coast")
     ap.add_argument("--rematch", action="store_true",
                     help="only match the prepared sites' ring colours again (no downloads)")
     args = ap.parse_args()
     if args.vehicles:
         prepare_vehicles(None if args.vehicles == 'all' else
                          [k.strip() for k in args.vehicles.split(",") if k.strip()], args.rebuild)
+        return
+    if args.fix_watermask:
+        fix_watermask_shelf()
         return
     if args.rematch:
         for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
@@ -1712,6 +1764,7 @@ def main():
     prepare_watermask(args.keep_downloads)
     for m in months:
         prepare_bluemarble(m, args.keep_downloads)
+    fix_watermask_shelf()
     for key in MODELS:
         prepare_model(key, args.keep_downloads)
     prepare_iss_visitors(args.keep_downloads)
