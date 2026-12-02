@@ -181,7 +181,7 @@ def window(sb, scale):
         y = track.top + int(sb.lever * track.height)
         pg.draw.rect(screen, (210, 150, 40), pg.Rect(track.left - int(10 * scale), y - int(12 * scale),
                                                      track.width + int(20 * scale), int(24 * scale)), border_radius=5)
-        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(26 * scale)))
+        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(44 * scale)))
         screen.blit(font.render("OPEN", True, (180, 180, 180)), (track.left, track.bottom + int(8 * scale)))
         pg.draw.rect(screen, (200, 60, 50) if sb.takeover() else (90, 40, 40), btn, border_radius=8)
         screen.blit(font.render("TAKEOVER", True, (250, 250, 250)), (btn.left + int(10 * scale), btn.centery - int(9 * scale)))
