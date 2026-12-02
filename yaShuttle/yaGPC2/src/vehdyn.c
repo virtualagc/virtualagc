@@ -731,6 +731,15 @@ static double geodetic_up_speed(const double r[3], const double vr[3]) {
 #define SND_MAX 400
 static int sndN = -1;
 static double sndZ[SND_MAX], sndLnP[SND_MAX], sndTv[SND_MAX], sndWE[SND_MAX], sndWN[SND_MAX];
+/* A SOUNDING IS ONE STATION'S AIR.  It is used within SND_RANGE_M of the station (the file's own longitude and latitude),
+ * and nowhere else: the launch day's balloon at Jacksonville is not the air over a TAL site 6,000 km away.  Until
+ * 2026-12-02 it was used everywhere, and its wind (3 m/s from 328 deg at the lowest levels) was a crosswind on Ben
+ * Guerir's runway 36 in a landing meant to have none: the vehicle crabbed 2 deg left and, once the wheels took hold,
+ * rolled out 110-190 ft left of where it touched down.  Outside the range: the reference atmosphere, no wind.
+ * 500 km takes in Cape Canaveral from Jacksonville (240 km) and every landing at the launch site. */
+#define SND_RANGE_M 500000.0
+static double sndStn[3];            /* the station, a unit vector in the Earth-fixed frame */
+static int sndStnKnown;
 static void sounding_load(void) {
     if (sndN >= 0) return;
     sndN = 0;
@@ -759,6 +768,14 @@ static void sounding_load(void) {
         char *e1, *e2, *e3;
         double p = strtod(f[3], &e1), zg = strtod(f[4], &e2), t = strtod(f[5], &e3);
         if (e1 == f[3] || e2 == f[4] || e3 == f[5]) continue;     /* the header, or a gap */
+        if (!sndStnKnown) {
+            char *ea, *eb;
+            double lon = strtod(f[1], &ea) * VD_PI / 180.0, lat = strtod(f[2], &eb) * VD_PI / 180.0;
+            if (ea != f[1] && eb != f[2]) {
+                sndStn[0] = cos(lat) * cos(lon); sndStn[1] = cos(lat) * sin(lon); sndStn[2] = sin(lat);
+                sndStnKnown = 1;
+            }
+        }
         char *e4;
         double w = strtod(f[10], &e4);
         if (e4 == f[10]) w = 0.0;
@@ -781,9 +798,25 @@ static void sounding_load(void) {
     fprintf(stderr, "vehdyn: sounding %s: %d levels to %.0f m\n", path, sndN,
             sndN ? sndZ[sndN - 1] : 0.0);
 }
+/* Is the vehicle within the sounding's range of its station?  (A file with no position is used everywhere, as before.) */
+static int sounding_in_range(void) {
+    static double tWas = -1e300;
+    static int was = 1;
+    if (!sndStnKnown) return 1;
+    if (st.t == tWas) return was;
+    double M[3][3], rn = sqrt(st.r[0] * st.r[0] + st.r[1] * st.r[1] + st.r[2] * st.r[2]), c = 0.0;
+    if (rn <= 0.0) return 1;
+    phys_inertial_to_earth(st.t, M);
+    for (int i = 0; i < 3; i++)
+        c += sndStn[i] * (M[i][0] * st.r[0] + M[i][1] * st.r[1] + M[i][2] * st.r[2]) / rn;
+    tWas = st.t;
+    was = acos(c > 1.0 ? 1.0 : c < -1.0 ? -1.0 : c) * 6371000.0 <= SND_RANGE_M;
+    return was;
+}
 static int sounding_seg(double h, double *f) {
     sounding_load();
     if (sndN < 2 || h >= sndZ[sndN - 1]) return -1;
+    if (!sounding_in_range()) return -1;
     if (h < sndZ[0]) h = sndZ[0];
     int i = 0;
     while (i < sndN - 2 && h > sndZ[i + 1]) i++;
