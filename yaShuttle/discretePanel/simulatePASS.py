@@ -1219,7 +1219,7 @@ def take_snapshot(staging, target, gpc, port_base, gpcs, crts=0, idps=(),
     try:
         n = windowLayout.save_layout(os.path.join(staging, "layout.json"),
                                      log=lambda _t: None,
-                                     only_pids=windowLayout.descendants(os.getpid()))
+                                     only_pids=windowLayout.run_pids(os.getpid(), getattr(args, 'port_base', None)))
         log("snapshot: %d window position(s) recorded" % n)
     except Exception as e:                      # wmctrl missing, X gone, ...
         log("snapshot: window positions not recorded (%s)" % e)
@@ -2988,8 +2988,10 @@ def main():
             log("placing this run's windows as %s says (%d new window(s) seen, "
                 "waited for %s)"
                 % (layout, len(mine), ", ".join(sorted(roles_wanted)) or "nothing"))
+            # THIS RUN'S WINDOWS: its process tree AND whatever was started with its --port-base beside it (a launcher's slider and pedals
+            # windows, sbtc.py and pedals.py): a layout naming them moved nothing until the Manager's Restore (owner, 2026-12-02)
             placed, missing, inexact = windowLayout.restore_layout(
-                layout, log=log, only_pids=windowLayout.descendants(os.getpid()))
+                layout, log=log, only_pids=windowLayout.run_pids(os.getpid(), args.port_base))
             # SAID WHERE IT CAN BE SEEN.  This used to go only to the
             # terminal, which is the one place a person driving the manager
             # window is not looking -- so "the windows did not move" and "the
