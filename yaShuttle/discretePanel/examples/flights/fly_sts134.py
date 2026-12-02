@@ -1326,6 +1326,19 @@ class Flight:
                "ZZA": (0.72716414928436279, -0.018216226249933243, 5.2363996505737305)}    # ZZA30
 
     def crew_lateral(self, tr, text):
+        """The crew's steering this step: roll (and pitch when FLY_CREW_PITCH) pulses go out as ONE script, because the panel plays one
+        script at a time and a new play stops the old one (separate roll and pitch scripts cut each other's pulses short)."""
+        self._crew_cmds = []
+        try:
+            self._crew_lateral_step(tr, text)
+        finally:
+            if self._crew_cmds:
+                path = os.path.join(self.a.logs, "crew-rhc.script")
+                with open(path, "w") as fh:
+                    fh.write("".join(self._crew_cmds))
+                crewscript.send_control("play %s" % path, self.base)
+
+    def _crew_lateral_step(self, tr, text):
         """One step of the crew's lateral steering; see CREW_RW's note.  In ROLL/YAW CSS the DAP holds the attitude it is
         left in, so a pulse of RHC roll changes the bank by G x deflection x seconds and then nothing moves it: the law
         is a pulse width -- the bank change wanted, over G, as a pulse of at most 0.5 deflection -- on a bank the steering
@@ -1365,9 +1378,13 @@ class Flight:
                 st["p_off"] = True                                      # PASS derotates and brakes the rollout in AUTO
                 self.play("+0     press pitch_auto_cdr\n", "pitch-auto")
                 self.say("crew: PITCH back to AUTO at main-gear touchdown")
+            if st.get("engaged") and not st.get("ry_off") and os.environ.get("FLY_CREW_RY_AUTO_AT_TD"):
+                st["ry_off"] = True                                     # DEVELOPMENT: PASS's rollout steering instead of an unsteered CSS
+                self.play("+0     press ry_auto_cdr\n", "ry-auto")
+                self.say("crew: ROLL/YAW back to AUTO at main-gear touchdown (FLY_CREW_RY_AUTO_AT_TD)")
             return          # no steering after touchdown: RHC yaw has no authority on the rollout in the sim (no nose-wheel steering)
         if os.environ.get("FLY_CREW_PITCH") and st["engaged"]:
-            self._crew_pitch(st, tr, wh, gs, vf, lat, lon, t)
+            self._crew_pitch(st, tr, wh, gs, vf, lat, lon, t, text)
         if gs < 150.0:
             return
         if not st["engaged"]:
@@ -1413,72 +1430,98 @@ class Flight:
         st["t_cmd"] = t
         if abs(u) < 0.08:
             return
-        dlt = math.copysign(min(0.5, max(0.15, abs(u) / g("PULSE_MAX_S", 2.0))), u)
+        # half throw at least: below about 0.3-0.4 the RHC is inside its soft stop in CSS and commands no rate (the early
+        # small pulses did nothing); the amount is the pulse's DURATION
+        dlt = math.copysign(min(1.0, max(0.5, abs(u) / g("PULSE_MAX_S", 2.0))), u)
         dur = min(g("PULSE_MAX_S", 2.0), abs(u) / abs(dlt))
         st["pulses"].append((t, t + dur, dlt * g("RHC_SIGN", 1.0)))
-        # no wait for the player: the panel takes this script at once, and a pulse is shorter than the cycle
-        path = os.path.join(self.a.logs, "crew-roll.script")
-        with open(path, "w") as fh:
-            fh.write("+0     rhc lh roll %.2f %.2f\n" % (dlt, dur))
-        crewscript.send_control("play %s" % path, self.base)
+        # no wait for the player; the line goes out with whatever else the crew does this step (crew_lateral's one script)
+        self._crew_cmds.append("+0     rhc lh roll %.2f %.2f\n" % (dlt, dur))
 
-    def _crew_pitch(self, st, tr, wh, gs, vf, lat, lon, t):
-        """EXPERIMENTAL, DOES NOT YET FLARE (best run: -6 deg path and 46 ft/s sink at touchdown; the path angle responds to attitude as an
-        integrator, so a pitch-attitude law is needed, not this path-angle one).
-        THE CREW'S PREFLARE AND FLARE (FLY_CREW_PITCH=1, with FLY_CREW_LATERAL=1) -- A DISPLAY AID.  In PITCH CSS the DAP holds
-        the attitude it is left in and PASS no longer flares, so the crew flies the path: the sink rate follows the outer
-        glideslope (19 deg) to 1,800 ft, a preflare to 12 ft/s at 300 ft, then an exponential flare to a 2.5 ft/s touchdown.
-        The path angle comes from the truth; the law is a pulse width on RHC pitch, as the roll's (G in deg per deflection-second)."""
+    # the sim's lift curve at the flare's Mach numbers (vehdyn-entry logs of landing runs): alpha (deg) -> CL
+    _CL_A = (2.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 18.0)
+    _CL_C = (0.22, 0.305, 0.386, 0.403, 0.442, 0.531, 0.673, 0.830, 1.027, 1.250)
+
+    def _crew_pitch(self, st, tr, wh, gs, vf, lat, lon, t, text):
+        """THE CREW'S PREFLARE AND FLARE (FLY_CREW_PITCH=1, with FLY_CREW_LATERAL=1) -- A DISPLAY AID, NOT PASS: flown by the crew model on the pitch axis.
+        Measured 2026-12-01, STS-81 TAL to Ben Guerir on TACAN, no GPS, full runs: 5 of 5 touched down at 169-198 kt, sink 1.0-5.9 ft/s.  In PITCH CSS
+        the DAP holds the pitch attitude it is left in and PASS no longer flares, so the crew flies the path.  The path follows
+        the attitude as an integrator -- gamma' = g (n - 1) / V, n - 1 = CLalpha (alpha - alpha_trim) q / (W/S) -- so the law is
+        a cascade: the path angle wanted (the outer glideslope of 19 deg to 1,800 ft, a preflare to a 12 ft/s sink at 300 ft, an
+        exponential flare to 2.5 ft/s) gives the path rate wanted, that gives the angle of attack above trim, that gives the
+        attitude, and RHC pitch pulses (pulse width, G deg per deflection-second) move the attitude there.  The attitude is
+        dead-reckoned: the newest logged alpha plus the path angle then, plus what the pulses since are worth."""
         g = lambda n, d: float(os.environ.get("FLY_CREW_" + n, d))
         U = [math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)]
         hdot = sum(x * y for x, y in zip(U, vf))                         # ft/s, + up
         gam = math.degrees(math.atan2(hdot, gs))
         hist = st.setdefault("ph", [])
         hist.append((t, gam))
-        st["ph"] = hist = [h for h in hist if t - h[0] <= 4.0]
+        st["ph"] = hist = [h for h in hist if t - h[0] <= 14.0]
         if not st.get("p_on"):
-            if wh < g("PITCH_ENGAGE_FT", 4500.0):
+            if wh < g("PITCH_ENGAGE_FT", 5200.0):
                 self.play("+0     press pitch_css_cdr\n", "pitch-css")
-                st["p_on"], st["t_p"] = True, t
+                st["p_on"], st["t_p"], st["pp"] = True, t, []
                 self.say("crew: PITCH to CSS for the preflare and flare (FLY_CREW_PITCH, a display aid) at %.0f ft, gamma %+.1f deg, hdot %+.0f ft/s"
                          % (wh, gam, hdot))
             return
         if t - st["t_p"] < g("CYCLE_P_S", 1.0):
             return
         st["t_p"] = t
-        gs_ft = max(gs, 150.0)
+        ta = aa = None
+        for l in reversed(text.splitlines()[-300:]):
+            if l.startswith("vehdyn-entry:"):
+                m = re.search(r"t=([0-9.]+).*?alpha=(-?[0-9.]+)", l)
+                if m:
+                    ta, aa = float(m.group(1)), float(m.group(2))
+                break
+        if ta is None or not hist:
+            return
+        ga = min(hist, key=lambda h: abs(h[0] - ta))[1]
+        G = g("G_P", 3.7)
+        th = ga + aa + G * sum(df * max(0.0, min(t, pe) - max(ta, ps)) for ps, pe, df in st["pp"] if pe > ta)
+        st["pp"] = [x for x in st["pp"] if x[1] > ta - 1.0]
+        alpha = th - gam
+        V = max(gs, 150.0)
+        gs_ft = V
+        alt_ft = wh + g("FIELD_MSL_FT", 1385.0)
+        rho = 0.002377 * (1.0 - 6.8756e-6 * alt_ft) ** 4.2559
+        q = 0.5 * rho * V * V
+        WS = g("WS_PSF", 80.0)
+        cl0 = WS * math.cos(math.radians(gam)) / q
+        A, C = self._CL_A, self._CL_C
+        a0 = A[-1] if cl0 >= C[-1] else A[0] if cl0 <= C[0] else next(
+            A[k] + (cl0 - C[k]) / (C[k + 1] - C[k]) * (A[k + 1] - A[k]) for k in range(len(A) - 1) if C[k] <= cl0 <= C[k + 1])
+        kk = math.degrees(32.174 * g("CLA", 0.07) * q / (WS * V))        # path rate per degree of alpha above trim, deg/s
         hd_gs = -gs_ft * math.tan(math.radians(g("GS_DEG", 19.0)))
-        hd_pf = -(g("PF_SINK", 12.0) + max(0.0, wh - g("PF_END_FT", 300.0)) / (g("PF_START_FT", 1800.0) - g("PF_END_FT", 300.0)) * (-hd_gs - g("PF_SINK", 12.0)))
+        pf0, pf1 = g("PF_START_FT", 2600.0), g("PF_END_FT", 300.0)
+        hd_pf = -(g("PF_SINK", 20.0) + max(0.0, wh - pf1) / (pf0 - pf1) * (-hd_gs - g("PF_SINK", 20.0)))
         hd_pf = max(hd_gs, hd_pf)
-        hd = max(hd_pf, -max(wh - 3.0, 0.0) / g("TAU_S", 4.5)) if wh < g("PF_END_FT", 300.0) else (hd_gs if wh > g("PF_START_FT", 1800.0) else hd_pf)
+        # the flare: the sink wanted falls linearly with height (TD_SINK at the ground, KF per second of height above) -- an
+        # exponential in height started too late for a plant that answers in about two seconds (tal70: -18 ft/s at 34 ft)
+        hd = max(hd_pf, -(g("TD_SINK", 2.5) + g("KF", 0.18) * wh)) if wh < pf1 else (hd_gs if wh > pf0 else hd_pf)
         hd = min(hd, -g("TD_SINK", 2.5))
         gam_cmd = math.degrees(math.atan2(hd, gs_ft))
-        rate = 0.0
-        if len(hist) >= 3 and hist[-1][0] - hist[0][0] >= 1.5:
-            rate = (hist[-1][1] - hist[0][1]) / (hist[-1][0] - hist[0][0])
-        # what the pulses already sent have yet to do: the path follows a pulse with a lag (about 3 s), so each earlier command
-        # still owes the part of its change that has not shown yet (a first-order lag)
-        G = g("G_P", 3.5)
-        tau = g("LAG_S", 2.5)
-        pend = 0.0
-        pl = st.setdefault("ppulses", [])
-        for (te, dth) in pl:
-            pend += dth * math.exp(-max(0.0, t - te) / tau)
-        st["ppulses"] = [x for x in pl if t - x[0] < 4.0 * tau]
-        gam_pred = gam + pend
-        u = g("K_P", 0.8) * (gam_cmd - gam_pred) / G * g("PITCH_SIGN", 1.0)       # deflection-seconds
-        u = max(-g("U_MAX", 1.2), min(g("U_MAX", 1.2), u))
-        self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (pending %+.2f, cmd %+.2f, rate %+.2f) RHC %+.2f s*u gs %.0f"
-                 % (t, wh, hdot, hd, gam, pend, gam_cmd, rate, u, gs))
+        low = wh < g("FLARE_FT", 150.0)             # the flare has its own, faster gains: the preflare's are gentle (a hot loop porpoised)
+        gdot_cmd = max(-g("GDOT_MAX", 2.5), min(g("GDOT_MAX", 2.5), (gam_cmd - gam) / (g("T_G_FLARE", 1.6) if low else g("T_G", 2.0))))
+        # near the ground a pilot never pushes the nose below the flare attitude: a balloon is held, not pushed over
+        a_cmd = max(g("A_MIN_FLARE", 5.0) if low else g("A_MIN", 1.0), min(g("A_MAX", 15.0), a0 + gdot_cmd / kk))
+        # and never far from trim: the path rate it can ask for is bounded, so an oscillation cannot grow into a stall (tal81)
+        a_cmd = max(a0 - g("A_BELOW", 2.5), min(a0 + g("A_ABOVE", 4.0), a_cmd))
+        # the path follows the attitude within about a second, so the attitude must run AHEAD of the path by the rate it is
+        # to turn at: a command referred to the present path angle alone lags a ramp by (rate x lag) -- tal65's preflare
+        th_cmd = gam + a_cmd + g("T_LEAD_S", 1.2) * gdot_cmd
+        u = (g("K_TH_FLARE", 0.8) if low else g("K_TH", 0.6)) * (th_cmd - th) / G
+        u = max(-(g("U_DOWN_FLARE", 0.45) if low else g("U_MAX", 0.5)), min(g("U_MAX", 0.5), u))      # nose-down pulses are limited in the flare
+        self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
+                 % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
         if abs(u) < 0.05:
             return
-        dlt = math.copysign(min(1.0, max(0.15, abs(u) / g("PULSE_P_S", 2.0))), u)
-        dur = min(g("PULSE_P_S", 2.0), abs(u) / abs(dlt))
-        st["ppulses"].append((t + dur, G * dlt * dur * g("PITCH_SIGN", 1.0)))
-        path = os.path.join(self.a.logs, "crew-pitch.script")
-        with open(path, "w") as fh:
-            fh.write("+0     rhc lh pitch %.2f %.2f\n" % (dlt, dur))
-        crewscript.send_control("play %s" % path, self.base)
+        # (no half-throw floor on pitch, unlike roll: small pitch pulses do move the attitude, and a floor made the loop porpoise)
+        dlt = math.copysign(min(1.0, max(0.15, abs(u) / g("PULSE_P_S", 1.0))), u)
+        dur = min(g("PULSE_P_S", 1.0), abs(u) / abs(dlt))
+        st["pp"].append((t, t + dur, dlt))
+        self._crew_cmds.append("+0     rhc lh pitch %.2f %.2f\n" % (dlt, dur))
 
     def crew_pitch_test(self, tr):
         """DEVELOPMENT: measure the pitch response of CSS to RHC pulses on final (FLY_CREW_PITCH_TEST=1): presses PITCH CSS
