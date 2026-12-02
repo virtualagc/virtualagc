@@ -3013,7 +3013,10 @@ void main() {
         vec3 hv = normalize(uSun - dirEF);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(-dirEF, hv), 0.0), 5.0);
         // Wave slopes ~0.1 rad (Blinn exponent ~200): a peak about as bright as land.
-        float spec = water * fres * pow(max(dot(n, hv), 0.0), 200.0) * 8.0 / PI * step(0.0, mus);
+        // NO HARD SWITCH AT THE HORIZON: the glint was cut by step(0, mus) where the Sun crosses the ground's horizon, but there `ts` (the
+        // Sun's light through the air, fading over the Sun's disk) is still 0.5 and the Fresnel reflection is at its brightest -- so a
+        // sunrise or sunset glint ended in a straight line (owner, 2026-12-02).  `ts` alone carries the fade.
+        float spec = water * fres * pow(max(dot(n, hv), 0.0), 200.0) * 8.0 / PI;
         // Moonlight, on the night side's scale with the city lights: the
         // ground lit by the Moon (its brightness by phase, Allen's lunar
         // magnitudes), and the Moon's glint on the sea.
@@ -3024,7 +3027,7 @@ void main() {
         vec3 tm = sunlight(RG, dot(normalize(o + tg * d), normalize(md * vec3(1.0, 1.0, K))));
         vec3 hm = normalize(md - dirEF);
         float fresm = 0.02 + 0.98 * pow(1.0 - max(dot(-dirEF, hm), 0.0), 5.0);
-        float specm = water * fresm * pow(max(dot(n, hm), 0.0), 200.0) * 8.0 / PI * step(0.0, mum);
+        float specm = water * fresm * pow(max(dot(n, hm), 0.0), 200.0) * 8.0 / PI;      // the Moon's: `tm` carries the fade, as the Sun's `ts`
         vec3 moonlit = (albedo / PI * max(mum, 0.0) + specm) * tm * phase * uMoonGain;
         // And a faint terrain by starlight and airglow, a fraction of an overhead full Moon's, so that a
         // moonless night still shows the coast, the fields and the runway rather than flat black.
