@@ -159,7 +159,7 @@ PANEL_ARGS = {
     # station: a THC direction held for SECONDS, or an RHC axis deflected by
     # a FRACTION of full throw (-1 to 1) for SECONDS.
     "thc": r"(fwd|aft)\s+[+-][xyz]\s+(\d+\.?\d*|\.\d+)",
-    "rhc": r"(lh|rh|aft)\s+(roll|pitch|yaw)\s+-?(1(\.0*)?|0?\.\d+|0)\s+(\d+\.?\d*|\.\d+)",
+    "rhc": r"(lh|rh|aft)\s+(roll|pitch|yaw|pedal)\s+-?(1(\.0*)?|0?\.\d+|0)\s+(\d+\.?\d*|\.\d+)",
 }
 PANEL_USAGE = {
     "gpc": "gpc 1-5", "power": "power on|off", "output": "output backup|normal|terminate",
@@ -184,7 +184,7 @@ PANEL_USAGE = {
     "lps": "lps hold|resume|recycle|go_auto|go_engine|gmtlo +S|gmtlo =S|bypass_a|bypass_b|pogo"
            "|code N [hex ...]",
     "thc": "thc fwd|aft +x|-x|+y|-y|+z|-z SECONDS",
-    "rhc": "rhc lh|rh|aft roll|pitch|yaw FRACTION SECONDS -- FRACTION of full throw, -1 to 1",
+    "rhc": "rhc lh|rh|aft roll|pitch|yaw|pedal FRACTION SECONDS -- FRACTION of full throw, -1 to 1",
 }
 PANEL_VERBS = tuple(PANEL_ARGS)
 TALKBACK_STATES = ("RUN", "IPL", "BP")

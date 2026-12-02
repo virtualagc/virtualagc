@@ -130,6 +130,11 @@ RHC_CHANNELS = {   # axis: [(MDM unit, AID card, channel)] for the 3 transducers
             "yaw": [(1, 1, 7), (2, 1, 7), (3, 1, 7)]},
 }
 
+# THE RUDDER PEDALS (the LH / RH RPTA, AID card 1 / 14 channel 3, CGBIH1.hal 579-586) are not a stick axis: a crew script's
+# `rhc lh pedal FRACTION SECONDS` holds them (PASS's rudder-pedal input, which steers the nose wheel in ROLL/YAW CSS, GCDAER.hal
+# 671-681).  Kept apart from RHC_AXES so the stick, the joystick and the window are untouched; sent only while a script holds them.
+PEDAL_CHANNELS = {"lh": [(1, 1, 3), (2, 1, 3), (3, 1, 3)], "rh": [(2, 14, 3), (3, 14, 3), (4, 14, 3)], "aft": []}
+
 DEFAULT_MAP = {
     "hat_x": ["-Y", "+Y"],        # hat value -1, +1
     "hat_y": ["+Z", "-Z"],        # SDL hat y: -1 is DOWN, +1 is UP
@@ -252,6 +257,13 @@ class RhcPublisher:
                 self.sock.sendto(struct.pack(">HHHHh", OP_VALUE, TYPE_AID,
                                              (card << 8) | ch, 1, v),
                                  (D.GROUP, D.PORT_BASE + MDM_IO_OFFSET + u - 1))
+        ped = int(self.counts.get("pedal", 0))
+        if ped != getattr(self, "pedal_sent", 0):
+            for u, card, ch in PEDAL_CHANNELS[self.which]:
+                self.sock.sendto(struct.pack(">HHHHh", OP_VALUE, TYPE_AID, (card << 8) | ch, 1,
+                                             max(-32767, min(32767, ped))),
+                                 (D.GROUP, D.PORT_BASE + MDM_IO_OFFSET + u - 1))
+            self.pedal_sent = ped
         out = dict((a, self.counts[a] != 0) for a in RHC_AXES)
         was = dict((a, (self.sent or {}).get(a, 0) != 0) for a in RHC_AXES)
         if out != was and not sys.stdout.isatty():
@@ -475,7 +487,7 @@ class ScriptInput:
                         self.thc[w[2].upper()] = now + float(w[3])
                     log("thc %s taken at vehicle %.3f s for %s s" % (w[2].upper(), now, w[3]))
                 elif len(w) == 5 and w[0] == "rhc" and w[1] == self.rhc_name \
-                        and w[2] in RHC_AXES:
+                        and (w[2] in RHC_AXES or w[2] == "pedal"):
                     with self.lock:
                         self.rhc[w[2]] = (max(-1.0, min(1.0, float(w[3]))),
                                           now + float(w[4]))

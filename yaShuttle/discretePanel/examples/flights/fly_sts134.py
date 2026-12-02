@@ -1373,6 +1373,17 @@ class Flight:
         gs = math.hypot(vx, vy)
         t = tr["t"]
         chi = math.degrees(math.atan2(vy, vx))                          # the ground track's angle off the runway, + right
+        if "MAIN gear TOUCHDOWN" in text and os.environ.get("FLY_CREW_ROLLOUT") and st["engaged"] and gs > g("YAW_STOP_FPS", 40.0):
+            # THE ROLLOUT (needs the nose-wheel steering model, FLY_NWS=1 and the vehdyn that has it): in ROLL/YAW CSS the crew's pedal
+            # input (the RPTA, `rhc lh pedal`) is PASS's DRLIM and steers the nose wheel (GCDAER.hal 671-681); the ground track goes onto the
+            # centreline with a proportional deflection held for the step
+            if t - st.get("t_y", -1e9) >= g("YAW_CYCLE_S", 1.0):
+                st["t_y"] = t
+                chi_cmd = -math.degrees(max(-0.05, min(0.05, Y / (g("LOOKAHEAD_S", 14.0) * max(gs, 100.0)))))
+                dy = max(-g("YAW_MAX", 0.5), min(g("YAW_MAX", 0.5), g("K_YAW", 0.15) * (chi_cmd - chi))) * g("YAW_SIGN", 1.0)
+                self.say("crew-lateral rollout: t %.0f X %+.0f Y %+.0f chi %+.2f chi_cmd %+.2f RHC yaw %+.2f gs %.0f ft/s" % (t, X, Y, chi, chi_cmd, dy, gs))
+                if abs(dy) >= 0.02:
+                    self._crew_cmds.append("+0     rhc lh pedal %.2f %.2f\n" % (dy, g("YAW_CYCLE_S", 1.0) + 0.2))
         if "MAIN gear TOUCHDOWN" in text:
             if st.get("p_on") and not st.get("p_off"):
                 st["p_off"] = True                                      # PASS derotates and brakes the rollout in AUTO
@@ -1648,6 +1659,12 @@ class Flight:
                 self.play("+0     press chute_arm\n+1     press chute_dpy\n", "chute"); done.add("chute")
                 self.script_done("chute", 30)                       # DPY is the +1 s line; the brakes play follows
                 self.say("crew: DRAG CHUTE ARM, DPY at main-gear touchdown, %.0f KGS" % kgs)
+            if os.environ.get("FLY_NWS_NOW") and "nws" not in done:          # DEVELOPMENT: select NWS 1 at once, to see its discretes
+                self.play_nowait("+0     switch nws 1\n", "nws-1"); done.add("nws"); self.say("crew: NWS 1 selected at once (FLY_NWS_NOW)")
+            if os.environ.get("FLY_NWS") and "nws" not in done and "NOSE gear TOUCHDOWN" in text:
+                # NOSE WHEEL STEERING 1 once the nose is down (L2 panel; PASS's NWS command, GCDAER.hal 629-700, needs the mode)
+                self.play_nowait("+0     switch nws 1\n", "nws-1"); done.add("nws")
+                self.say("crew: NOSE WHEEL STEERING 1 at nose-gear touchdown, %.0f KGS (FLY_NWS)" % kgs)
             if "brakes" not in done and "NOSE gear TOUCHDOWN" in text and kgs < self.BRAKES_KGS:
                 self.play("+0     press brakes_on\n", "brakes"); done.add("brakes")
                 self.say("crew: BRAKES at %.0f KGS" % kgs)
