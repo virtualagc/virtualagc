@@ -1658,9 +1658,12 @@ class Flight:
             if os.environ.get("FLY_CAPTURE_AT_WHEEL_FT") and "cap" not in done and wh < float(os.environ["FLY_CAPTURE_AT_WHEEL_FT"]):
                 done.add("cap")            # DEVELOPMENT: a capture on the way down, to resume a final approach from
                 self.snapshot("final")
-            if os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            pilot = getattr(self.a, "pilot", False) or bool(os.environ.get("FLY_PILOT"))
+            if pilot:
+                done.update(("arm", "dn", "chute", "brakes", "jett", "nws", "sbtc"))     # the person's, not the script's
+            if not pilot and os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
                 self.crew_pitch_test(tr)
-            if os.environ.get("FLY_CREW_LATERAL") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            if not pilot and os.environ.get("FLY_CREW_LATERAL") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
                 self.crew_lateral(tr, text)
             if "arm" not in done and wh < self.GEAR_ARM_FT * k:
                 (self.play_nowait if os.environ.get("FLY_CREW_LATERAL") else self.play)("+0     press gear_arm\n", "gear-arm"); done.add("arm")
@@ -1683,7 +1686,11 @@ class Flight:
                 self.play_nowait("+0     switch nws 1\n", "nws-1"); done.add("nws")
                 self.say("crew: NOSE WHEEL STEERING 1 at nose-gear touchdown, %.0f KGS (FLY_NWS)" % kgs)
             if "brakes" not in done and "NOSE gear TOUCHDOWN" in text and kgs < self.BRAKES_KGS:
-                self.play("+0     press brakes_on\n", "brakes"); done.add("brakes")
+                if os.environ.get("FLY_TOE_BRAKES"):      # the pedals' brakes (pedals.py), proportional: full on both for 60 s
+                    self.play_nowait("+0     brake both %s 60\n" % os.environ["FLY_TOE_BRAKES"], "brakes")
+                else:
+                    self.play("+0     press brakes_on\n", "brakes")
+                done.add("brakes")
                 self.say("crew: BRAKES at %.0f KGS" % kgs)
             if "jett" not in done and "chute" in done and kgs < self.CHUTE_JETT_KGS:
                 self.play("+0     press chute_jett\n", "chute-jett"); done.add("jett")
@@ -1795,6 +1802,11 @@ def main():
                     help="ASCENT: on the first engine failure (YAGPC_SSME_FAIL), the crew's "
                          "ABORT MODE rotary and ABORT pb; RTLS and TAL then go from ET SEP "
                          "straight to LAND (give --land-time for the whole entry)")
+    ap.add_argument("--pilot", action="store_true",
+                    help="a PERSON flies the landing: the scenario setup (TACAN, altimeter setting) stays automatic, but the crew's "
+                         "own actions in LAND -- CSS, landing gear, drag chute, brakes, nose-wheel steering, the speedbrake -- are "
+                         "left to you (the controls: handcontrollers.py, sbtc.py, pedals.py, the panels).  Ends when the wheels "
+                         "stop or --land-time is up.  FLY_PILOT=1 does the same")
     ap.add_argument("--no-mls", action="store_true",
                     help="switch the landing site's MLS off in the world (its beacons are removed from the YAGPC_NAVAIDS file the run "
                          "uses): the TACAN-and-baro landing.  PASS's table still lists the MLS where the tape has one; it gets "

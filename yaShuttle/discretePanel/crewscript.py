@@ -162,6 +162,8 @@ PANEL_ARGS = {
     "rhc": r"(lh|rh|aft)\s+(roll|pitch|yaw|pedal)\s+-?(1(\.0*)?|0?\.\d+|0)\s+(\d+\.?\d*|\.\d+)",
     # The speedbrake/thrust controller, through sbtc.py's window: the lever to FRACTION (0 closed, 1 open), or the takeover
     # contact held for SECONDS.
+    # The toe brakes, through pedals.py: left, right or both pressed to FRACTION (0..1) for SECONDS.
+    "brake": r"(left|right|both)\s+(1(\.0*)?|0?\.\d+|0)\s+(\d+\.?\d*|\.\d+)",
     "sbtc": r"(lh|rh)\s+(set\s+(1(\.0*)?|0?\.\d+|0)|takeover\s+(\d+\.?\d*|\.\d+))",
 }
 PANEL_USAGE = {
@@ -188,6 +190,7 @@ PANEL_USAGE = {
            "|code N [hex ...]",
     "thc": "thc fwd|aft +x|-x|+y|-y|+z|-z SECONDS",
     "rhc": "rhc lh|rh|aft roll|pitch|yaw|pedal FRACTION SECONDS -- FRACTION of full throw, -1 to 1",
+    "brake": "brake left|right|both FRACTION SECONDS -- the toe brakes, FRACTION 0 (released) to 1 (fully pressed)",
     "sbtc": "sbtc lh|rh set FRACTION | sbtc lh|rh takeover SECONDS -- FRACTION 0 (closed) to 1 (fully open)",
 }
 PANEL_VERBS = tuple(PANEL_ARGS)

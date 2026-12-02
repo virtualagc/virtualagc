@@ -5824,7 +5824,7 @@ def _run_script(panel, entries, quit_after_ms=None, source=None):
             # model takes it and sends it over the launch data bus when the
             # GPC next interrogates.
             crewscript.send_lps(" ".join(arg.split()), D.PORT_BASE)
-        elif verb in ("thc", "rhc", "sbtc"):
+        elif verb in ("thc", "rhc", "sbtc", "brake"):
             # THE HAND CONTROLLERS (and the SBTC slider, sbtc.py) BELONG TO handcontrollers.py, which sends
             # the RHC every 50 ms even at rest -- so the command goes to it
             # (base + 86) and it deflects its own stick, rather than this
