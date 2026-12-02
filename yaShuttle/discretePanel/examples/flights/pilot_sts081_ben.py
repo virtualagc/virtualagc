@@ -64,7 +64,14 @@ def main():
     ap.add_argument("--rate", type=float, default=None, help="simulation rate (no default: real time)")
     ap.add_argument("--size", type=int, default=384)
     ap.add_argument("--scale", type=float, default=0.8)
-    ap.add_argument("--layout", help="a window layout file for fly_sts134.py")
+    ap.add_argument("--layout", default="layouts/myScenario4.layout",
+                    help="the window layout (default the one the flight wizard's aborts use; '-' for none).  The speedbrake "
+                         "and pedals windows are not in it: place them once and Save a new layout from the Manager")
+    ap.add_argument("--no-portview", action="store_true", help="no out-the-window views (the wizard's abort default is ON)")
+    ap.add_argument("--views", default="front,up,left,right", help="the Orbiter windows (front, up, left, right, aft, cctv, rpop)")
+    ap.add_argument("--crts", type=int, default=2)
+    ap.add_argument("--starcore", default="0.1", help="star sharpness (the wizard's 1080p value 0.1)")
+    ap.add_argument("--stargain", default="0.7", help="star brightness (the wizard's 1080p value 0.7)")
     ap.add_argument("--no-sbtc", action="store_true")
     ap.add_argument("--no-pedals", action="store_true")
     a = ap.parse_args()
@@ -84,7 +91,8 @@ def main():
     json.dump(v, open(vp, "w"))
     env = dict(os.environ, NSTS_BUS_PORT_BASE=str(a.port_base), FLY_DURATION="60000", FLY_NO_GPS="1", FLY_TACAN="1", FLY_NWS="1",
                YAGPC_NAVAIDS=os.path.abspath(os.path.expanduser(a.navaids)), YAGPC_SSME_FAIL="2@290",
-               FLY_YAGPC=os.path.abspath(os.path.expanduser(a.yagpc)), NSTS_PORTVIEW_SIZE="368")
+               FLY_YAGPC=os.path.abspath(os.path.expanduser(a.yagpc)), NSTS_PORTVIEW_SIZE="368",
+               NSTS_STAR_CORE=a.starcore, NSTS_STAR_GAIN=a.stargain)
     if a.altm.lower() != "none":
         env["FLY_ALTM"] = a.altm
     if a.pilot and a.crew_model:
@@ -105,13 +113,15 @@ def main():
                                              "--scale", str(a.scale)], cwd=PANEL, env=env))
         cmd = [sys.executable, "-u", os.path.join(HERE, "fly_sts134.py"), "--flight", os.path.join(HERE, "sts081-flight.json"),
                "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", "COUNT", "--abort", "TAL",
-               "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", "2",
+               "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
                "--station", "fwd", "--input", "virtual"]
         if a.rate:
             cmd += ["--rate", str(a.rate)]
         if a.hold_start:
             cmd.append("--hold-start")
-        if a.layout:
+        if not a.no_portview:
+            cmd += ["--portview", "--portview-views", a.views]
+        if a.layout and a.layout != "-":
             cmd += ["--layout", a.layout]
         if a.pilot:
             cmd.append("--pilot")

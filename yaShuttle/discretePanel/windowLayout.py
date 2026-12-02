@@ -123,6 +123,9 @@ ROLE_PATTERNS = [
     # hc_aft_aft (aft), hc_rh (PLT, no THC).
     (re.compile(r"handcontrollers\.py(?=.*--rhc[ =](\w+))?"),
      lambda m: _hc_role(m.group(1))),
+    # The speedbrake/thrust controller slider (sbtc.py) and the rudder pedals / toe brakes window (pedals.py): a layout can place them.
+    (re.compile(r"sbtc\.py(?=.*--station[ =](\w+))?"), lambda m: "sbtc_" + (m.group(1) or "lh")),
+    (re.compile(r"pedals\.py"), lambda m: "pedals"),
     # truthball.py's window (simulatePASS --truth-ball).
     (re.compile(r"truthball\.py"), lambda m: "truthball"),
     # rpop.py, the aft-station PGSC's RPOP display.
