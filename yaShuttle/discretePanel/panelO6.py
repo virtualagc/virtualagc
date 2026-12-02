@@ -5824,8 +5824,8 @@ def _run_script(panel, entries, quit_after_ms=None, source=None):
             # model takes it and sends it over the launch data bus when the
             # GPC next interrogates.
             crewscript.send_lps(" ".join(arg.split()), D.PORT_BASE)
-        elif verb in ("thc", "rhc"):
-            # THE HAND CONTROLLERS BELONG TO handcontrollers.py, which sends
+        elif verb in ("thc", "rhc", "sbtc"):
+            # THE HAND CONTROLLERS (and the SBTC slider, sbtc.py) BELONG TO handcontrollers.py, which sends
             # the RHC every 50 ms even at rest -- so the command goes to it
             # (base + 86) and it deflects its own stick, rather than this
             # program writing contacts that program would overwrite.  It
@@ -5853,7 +5853,8 @@ def _run_script(panel, entries, quit_after_ms=None, source=None):
                 if not got:
                     log("script: '%s' moved nothing -- no hand-controller window "
                         "for that station is running (the manager's HAND "
-                        "CONTROLLERS buttons, or simulatePASS --rhc)" % text)
+                        "CONTROLLERS buttons, or simulatePASS --rhc; sbtc.py "
+                        "for `sbtc`)" % text)
             root.after(600, heard)
         elif verb == "kybdsel":
             side, val = arg.split()

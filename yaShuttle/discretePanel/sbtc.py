@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""THE SPEEDBRAKE/THRUST CONTROLLER (SBTC) as a slider.
+
+The Orbiter's SBTC is one lever, fore and aft, at each of the CDR's and PLT's stations.  In entry and landing it commands
+the speedbrake, forward closed and aft open; PASS flies the speedbrake in AUTO until the crew press TAKEOVER, then follows
+the lever until the F2 / F4 SPD BK/THROT AUTO/MAN pushbutton (panelO6, crew script `spdbk cdr|plt`) gives it back.  What
+PASS reads from it, so what this sends:
+
+    the lever     an analog word on the AID card: LH card 1 channel 4 (FF1, FF2, FF3), RH card 14 channel 4 (FF2, FF3, FF4),
+                  a signed halfword at 6400 counts a volt (CGBIH1.hal 2965-2984).  PASS makes the speedbrake command
+                  deflection = (counts * 12.146/6400 - 0.3644) * 1.64 degrees (GPHSBT.hal 66-71, GCEAER.hal 53, 470), limited
+                  to 0..98.6, so the lever's whole travel, 0 to 100 % speedbrake, is 0 to 31,863 counts (4.98 V).
+    TAKEOVER      a contact: LH forward DSCRT4 bit 14, DIL card 6 channel 0, mask 0x0004, on FF1-3 (the same word and cards as
+                  the forward THC's contacts, bits 8-13; CGBIH1.hal 2576); RH DSCRT12 bit 14, card 15 channel 0, which is the
+                  aft THC's card.  PASS notes a takeover when it is made (GPHSBT.hal 89-110) and goes to manual speedbrake on it
+                  (GCCAER.hal 690-720).  UNVERIFIED for RH: which MDMs carry its copies (taken to be those of its analog word).
+                  The LH side is the one the landing uses.
+
+Keys:  UP / DOWN or W / S   lever 5 % toward closed / open        HOME / END   closed / fully open
+       T or SPACE (held)     TAKEOVER                              mouse        drag the lever, click TAKEOVER
+Crew script (panelO6, `sbtc ...`):   sbtc lh set FRACTION       the lever to FRACTION (0 closed, 1 open) and leave it
+                                     sbtc lh takeover SECONDS   TAKEOVER held that long
+Like the hand controllers this sends every 50 ms, so it is the only writer of its channel.
+
+    sbtc.py [--station lh|rh] [--port-base N] [--scale S] [--no-window]
+"""
+import argparse
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+
+import discretes as D
+
+MDM_IO_OFFSET = 100
+TYPE_DIL, TYPE_AID = 1, 6
+OP_SET, OP_RESET, OP_VALUE = 1, 2, 4
+DSB_MAX_DEG = 98.6          # GCEAER.hal 54
+GDSBMAN = 1.64              # GCEAER.hal 53
+SCALE_DEG_PER_V = 12.146    # GPHSBT.hal 67
+BIAS_DEG = -0.3644          # GPHSBT.hal 66
+COUNTS_PER_V = 6400.0
+TO_MASK = 0x0004            # DSCRT4 / DSCRT12 bit 14: bit n is 1 << (16 - n)
+SEND_S = 0.05
+REPUBLISH_S = 0.25
+
+STATIONS = {   # AID card, channel, MDM units, takeover card, channel, units
+    "lh": dict(aid=(1, 4), aid_units=(1, 2, 3), to=(6, 0), to_units=(1, 2, 3)),
+    "rh": dict(aid=(14, 4), aid_units=(2, 3, 4), to=(15, 0), to_units=(2, 3, 4)),
+}
+
+
+def counts_for(fraction):
+    """The AID word that makes PASS command FRACTION of full speedbrake (0..1)."""
+    f = max(0.0, min(1.0, fraction))
+    return int(round((f * DSB_MAX_DEG / GDSBMAN - BIAS_DEG) / SCALE_DEG_PER_V * COUNTS_PER_V))
+
+
+def fraction_for(counts):
+    return ((counts / COUNTS_PER_V * SCALE_DEG_PER_V + BIAS_DEG) * GDSBMAN) / DSB_MAX_DEG
+
+
+def log(msg):
+    print("sbtc: %s" % msg, flush=True)
+
+
+class Sbtc:
+    def __init__(self, station):
+        self.station = station
+        self.w = STATIONS[station]
+        self.sock = D.sender()
+        self.lever = 0.0            # 0 closed .. 1 fully open
+        self.to_hold = 0.0          # takeover held until this monotonic time (a script or a click)
+        self.to_key = False         # takeover held by the key or the mouse button
+        self.sent_to = None
+        self.last_val = 0.0
+        self.last_to = 0.0
+        self.lock = threading.Lock()
+
+    def takeover(self):
+        return self.to_key or time.monotonic() < self.to_hold
+
+    def send(self):
+        now = time.monotonic()
+        if now - self.last_val >= SEND_S:
+            card, ch = self.w["aid"]
+            v = counts_for(self.lever)
+            for u in self.w["aid_units"]:
+                self.sock.sendto(struct.pack(">HHHHh", OP_VALUE, TYPE_AID, (card << 8) | ch, 1, v),
+                                 (D.GROUP, D.PORT_BASE + MDM_IO_OFFSET + u - 1))
+            self.last_val = now
+        to = self.takeover()
+        if to != self.sent_to or now - self.last_to >= REPUBLISH_S:
+            card, ch = self.w["to"]
+            for u in self.w["to_units"]:
+                self.sock.sendto(struct.pack(">HHHHH", OP_SET if to else OP_RESET, TYPE_DIL, (card << 8) | ch, 1, TO_MASK),
+                                 (D.GROUP, D.PORT_BASE + MDM_IO_OFFSET + u - 1))
+            if to != self.sent_to:
+                log("%s TAKEOVER %s, lever %.0f %%" % (self.station.upper(), "on" if to else "off", self.lever * 100))
+            self.sent_to, self.last_to = to, now
+
+
+def listen(sb):
+    """Crew-script commands, `sbtc lh set 0.5` and `sbtc lh takeover 1`, on the hand controllers' script port."""
+    import crewscript
+    try:
+        sock = crewscript.hc_receiver(D.PORT_BASE)
+    except OSError as e:
+        log("no crew-script listener (%s)" % e)
+        return
+
+    def run():
+        while True:
+            try:
+                data, _a = sock.recvfrom(4096)
+            except OSError:
+                return
+            w = data.decode("utf-8", errors="replace").lower().split()
+            if len(w) != 4 or w[0] != "sbtc" or w[1] != sb.station:
+                continue
+            try:
+                if w[2] == "set":
+                    sb.lever = max(0.0, min(1.0, float(w[3])))
+                elif w[2] == "takeover":
+                    sb.to_hold = time.monotonic() + float(w[3])
+                else:
+                    continue
+            except ValueError:
+                continue
+            log("crew script: %s" % " ".join(w))
+            crewscript.send_hc_ack("ok " + " ".join(w), D.PORT_BASE)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def window(sb, scale):
+    import pygame as pg
+    pg.init()
+    W, H = int(220 * scale), int(420 * scale)
+    screen = pg.display.set_mode((W, H))
+    pg.display.set_caption("SBTC %s" % sb.station.upper())
+    font = pg.font.SysFont("dejavusans", max(10, int(15 * scale)))
+    big = pg.font.SysFont("dejavusans", max(12, int(22 * scale)), bold=True)
+    track = pg.Rect(int(W * 0.18), int(50 * scale), int(26 * scale), int(290 * scale))
+    btn = pg.Rect(int(W * 0.50), int(120 * scale), int(W * 0.42), int(70 * scale))
+    clock = pg.time.Clock()
+    dragging = False
+    while True:
+        for e in pg.event.get():
+            if e.type == pg.QUIT:
+                return
+            if e.type == pg.MOUSEBUTTONDOWN and e.button == 1:
+                if btn.collidepoint(e.pos):
+                    sb.to_key = True
+                elif track.inflate(int(60 * scale), 20).collidepoint(e.pos):
+                    dragging = True
+            if e.type == pg.MOUSEBUTTONUP and e.button == 1:
+                dragging = False
+                sb.to_key = False
+            if e.type == pg.KEYDOWN:
+                if e.key in (pg.K_UP, pg.K_w):
+                    sb.lever = max(0.0, sb.lever - 0.05)
+                elif e.key in (pg.K_DOWN, pg.K_s):
+                    sb.lever = min(1.0, sb.lever + 0.05)
+                elif e.key == pg.K_HOME:
+                    sb.lever = 0.0
+                elif e.key == pg.K_END:
+                    sb.lever = 1.0
+                elif e.key in (pg.K_t, pg.K_SPACE):
+                    sb.to_key = True
+            if e.type == pg.KEYUP and e.key in (pg.K_t, pg.K_SPACE):
+                sb.to_key = False
+        if dragging:
+            y = pg.mouse.get_pos()[1]
+            sb.lever = max(0.0, min(1.0, (y - track.top) / float(track.height)))
+        sb.send()
+        screen.fill((24, 26, 30))
+        pg.draw.rect(screen, (60, 64, 72), track, border_radius=6)
+        y = track.top + int(sb.lever * track.height)
+        pg.draw.rect(screen, (210, 150, 40), pg.Rect(track.left - int(10 * scale), y - int(12 * scale),
+                                                     track.width + int(20 * scale), int(24 * scale)), border_radius=5)
+        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(26 * scale)))
+        screen.blit(font.render("OPEN", True, (180, 180, 180)), (track.left, track.bottom + int(8 * scale)))
+        pg.draw.rect(screen, (200, 60, 50) if sb.takeover() else (90, 40, 40), btn, border_radius=8)
+        screen.blit(font.render("TAKEOVER", True, (250, 250, 250)), (btn.left + int(10 * scale), btn.centery - int(9 * scale)))
+        screen.blit(big.render("%3.0f %%" % (sb.lever * 100), True, (240, 240, 240)), (btn.left, btn.bottom + int(20 * scale)))
+        screen.blit(font.render("SBTC " + sb.station.upper(), True, (150, 150, 160)), (int(10 * scale), int(10 * scale)))
+        pg.display.flip()
+        clock.tick(50)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="The speedbrake/thrust controller as a slider.")
+    ap.add_argument("--station", choices=sorted(STATIONS), default="lh")
+    ap.add_argument("--port-base", type=int)
+    ap.add_argument("--scale", type=float, default=0.8)
+    ap.add_argument("--no-window", action="store_true", help="script input only (headless)")
+    a = ap.parse_args()
+    if a.port_base is not None:
+        D.set_port_base(a.port_base)
+    sb = Sbtc(a.station)
+    listen(sb)
+    log("%s lever on AID card %d channel %d (MDMs %s), takeover on card %d channel %d, ports %d+"
+        % (a.station.upper(), sb.w["aid"][0], sb.w["aid"][1], ",".join(map(str, sb.w["aid_units"])),
+           sb.w["to"][0], sb.w["to"][1], D.PORT_BASE + MDM_IO_OFFSET))
+    if a.no_window:
+        while True:
+            sb.send()
+            time.sleep(SEND_S)
+    window(sb, a.scale)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

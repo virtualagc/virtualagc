@@ -1659,6 +1659,10 @@ class Flight:
                 self.play("+0     press chute_arm\n+1     press chute_dpy\n", "chute"); done.add("chute")
                 self.script_done("chute", 30)                       # DPY is the +1 s line; the brakes play follows
                 self.say("crew: DRAG CHUTE ARM, DPY at main-gear touchdown, %.0f KGS" % kgs)
+            if os.environ.get("FLY_SBTC_TEST") and "sbtc" not in done and wh < float(os.environ["FLY_SBTC_TEST"]):
+                # DEVELOPMENT: take over the speedbrake with the SBTC slider (sbtc.py), then hold the lever at 50 % / 80 %
+                self.play_nowait("+0     sbtc lh takeover 1.5\n+3     sbtc lh set 0.5\n+40    sbtc lh set 0.8\n", "sbtc"); done.add("sbtc")
+                self.say("crew: SBTC takeover, lever 50 %% then 80 %% (FLY_SBTC_TEST) at %.0f ft" % wh)
             if os.environ.get("FLY_NWS_NOW") and "nws" not in done:          # DEVELOPMENT: select NWS 1 at once, to see its discretes
                 self.play_nowait("+0     switch nws 1\n", "nws-1"); done.add("nws"); self.say("crew: NWS 1 selected at once (FLY_NWS_NOW)")
             if os.environ.get("FLY_NWS") and "nws" not in done and "NOSE gear TOUCHDOWN" in text:
