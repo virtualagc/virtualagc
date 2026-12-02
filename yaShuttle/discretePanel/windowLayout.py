@@ -1292,6 +1292,7 @@ def cmd_save(args):
 
 
 _NOMAX = set()
+_XERR_HANDLER = None        # no_maximize's X error handler (a reference must be kept or it is collected)
 
 
 def no_maximize(only_pids):
@@ -1319,6 +1320,15 @@ def no_maximize(only_pids):
     x11 = ctypes.CDLL(lib)
     x11.XOpenDisplay.restype = ctypes.c_void_p
     x11.XInternAtom.restype = ctypes.c_ulong
+    # A WINDOW THAT CLOSES BETWEEN BEING LISTED AND BEING WRITTEN TO MUST NOT END THE PROGRAM.  Xlib's default error handler prints
+    # "X Error ... BadWindow ... X_ChangeProperty" and calls exit(), which no Python except can catch: simulatePASS's display watcher
+    # (every 5 s, this function) did exactly that when the owner's Add to layout opened and closed its file dialog -- a window of
+    # the run for a moment -- and the whole simulation's driver died with it (2026-12-02: the vehicle sat on the pad at T+10 s).  An
+    # error handler that ignores the error turns it into "that window is gone".  Process-wide, and kept referenced.
+    global _XERR_HANDLER
+    if _XERR_HANDLER is None:
+        _XERR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda _d, _e: 0)
+        x11.XSetErrorHandler(_XERR_HANDLER)
     d = x11.XOpenDisplay(None)
     if not d:
         return 0

@@ -61,6 +61,12 @@ def main():
     ap.add_argument("--altm", default="30.12", help="the altimeter setting keyed at the start of LAND, inHg (default 30.12 for the "
                     "run's atmosphere; keep it for TACAN-only, leave it out with --altm none for an MLS landing)")
     ap.add_argument("--hold-start", action="store_true")
+    ap.add_argument("--attach", action="store_true",
+                    help="RECONNECT to a simulation already running on --port-base (its driver and helper windows died): starts the "
+                         "slider and pedals windows again and a new driver that --from COUNT carries on; no snapshot is copied (--logs is "
+                         "the running run's directory) and the vehicle is not restarted.  Untested beyond DEORBIT before 2026-12-02")
+    ap.add_argument("--from", dest="from_", default="COUNT", help="with --attach: the phase to carry on from (default COUNT; the "
+                    "driver redoes that phase's keystrokes, harmless where they were already sent)")
     ap.add_argument("--rate", type=float, default=None, help="simulation rate (no default: real time)")
     ap.add_argument("--size", type=int, default=384)
     ap.add_argument("--scale", type=float, default=0.8)
@@ -79,16 +85,20 @@ def main():
         if not os.path.exists(os.path.expanduser(path)):
             sys.exit("pilot_sts081_ben: the %s %s does not exist" % (what, path))
     logs = os.path.abspath(os.path.expanduser(a.logs))
-    os.makedirs(logs, exist_ok=True)
-    snap = os.path.join(logs, "sts081-imu")
-    if os.path.exists(snap):
-        sys.exit("pilot_sts081_ben: %s exists: use a fresh --logs directory (a rerun resumes from its own capture)" % snap)
-    shutil.copytree(os.path.expanduser(a.snapshot), snap)
-    vp = os.path.join(snap, "vehicle.json")
-    v = json.load(open(vp))
     tape = os.path.abspath(os.path.expanduser(a.tape))
-    v["tape"], v["tapeSha256"] = tape, sha256(tape)
-    json.dump(v, open(vp, "w"))
+    if a.attach:
+        if not os.path.isdir(os.path.join(logs, "logs")):
+            sys.exit("pilot_sts081_ben: --attach: %s is not a run's directory (no logs/ in it)" % logs)
+    else:
+        os.makedirs(logs, exist_ok=True)
+        snap = os.path.join(logs, "sts081-imu")
+        if os.path.exists(snap):
+            sys.exit("pilot_sts081_ben: %s exists: use a fresh --logs directory (a rerun resumes from its own capture)" % snap)
+        shutil.copytree(os.path.expanduser(a.snapshot), snap)
+        vp = os.path.join(snap, "vehicle.json")
+        v = json.load(open(vp))
+        v["tape"], v["tapeSha256"] = tape, sha256(tape)
+        json.dump(v, open(vp, "w"))
     env = dict(os.environ, NSTS_BUS_PORT_BASE=str(a.port_base), FLY_DURATION="60000", FLY_NO_GPS="1", FLY_TACAN="1", FLY_NWS="1",
                YAGPC_NAVAIDS=os.path.abspath(os.path.expanduser(a.navaids)), YAGPC_SSME_FAIL="2@290",
                FLY_YAGPC=os.path.abspath(os.path.expanduser(a.yagpc)), NSTS_PORTVIEW_SIZE="368",
@@ -112,12 +122,14 @@ def main():
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "pedals.py"), "--port-base", str(a.port_base),
                                              "--scale", str(a.scale)], cwd=PANEL, env=env))
         cmd = [sys.executable, "-u", os.path.join(HERE, "fly_sts134.py"), "--flight", os.path.join(HERE, "sts081-flight.json"),
-               "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", "COUNT", "--abort", "TAL",
+               "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", a.from_ if a.attach else "COUNT", "--abort", "TAL",
                "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
                "--station", "fwd", "--input", "virtual"]
         if a.rate:
             cmd += ["--rate", str(a.rate)]
-        if a.hold_start:
+        if a.attach:
+            cmd.append("--attach")
+        if a.hold_start and not a.attach:
             cmd.append("--hold-start")
         if not a.no_portview:
             cmd += ["--portview", "--portview-views", a.views]
