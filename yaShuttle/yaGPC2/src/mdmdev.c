@@ -735,6 +735,9 @@ static uint16_t crewIn[CREW_NUNIT + 1][CREW_NCARD][CREW_NCHAN];
  * the switches (bit 0 set: they are the panel's) and the pushbuttons held
  * now; vehdyn.h vehdyn_apds_panel has the bits. */
 #define CREW_TYPE_APDS 11
+/* THE WHEEL BRAKES' TOE PEDALS, left and right, proportional (the crew's feet; hydraulic brakes that no computer commands): op 4
+ * VALUE, type 12, two words 0 .. 32767 (0 released, 32767 fully pressed), to FF1.  vehdyn.c vehdyn_set_brakes. */
+#define CREW_TYPE_BRK 12
 #define CREW_AID_NCH 8
 static int16_t crewAid[CREW_NFF + 1][CREW_NCARD][CREW_AID_NCH];
 static bool crewAidHeard;
@@ -930,6 +933,14 @@ static void crew_apply(int k, const uint8_t *buf, int len) {
         if (op != CREW_OP_VALUE || cnt < 2 || len < 12) return;
         vehdyn_apds_panel((uint16_t)(((unsigned)buf[8] << 8) | buf[9]),
                           (uint16_t)(((unsigned)buf[10] << 8) | buf[11]));
+        crewHeard = true;
+        crewMsgs++;
+        return;
+    }
+    if (type == CREW_TYPE_BRK) {
+        if (op != CREW_OP_VALUE || cnt < 2 || len < 12) return;
+        int16_t l = (int16_t)(((unsigned)buf[8] << 8) | buf[9]), r = (int16_t)(((unsigned)buf[10] << 8) | buf[11]);
+        vehdyn_set_brakes(l <= 0 ? 0.0 : l / 32767.0, r <= 0 ? 0.0 : r / 32767.0);
         crewHeard = true;
         crewMsgs++;
         return;

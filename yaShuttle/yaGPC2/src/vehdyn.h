@@ -151,6 +151,8 @@ void vehdyn_navbase_ef(double rEf[3], double vEf[3], double Cbe[3][3]);
  * here).  And the gear: travel 0 stowed .. 1 down and locked; weight on the
  * left and right main gear and the nose gear (1 = weight). */
 void vehdyn_hardwired(unsigned w);
+/* The toe brakes, left and right, 0 (released) .. 1 (fully pressed); once used they replace the latched BRAKES ON/OFF button. */
+void vehdyn_set_brakes(double left, double right);
 void vehdyn_gear(double *pos, int wow[3]);
 /* The crew's landing indications: w[0] the gear and drag chute command relays
  * (ARM, DN; ARM, DPY, JETT), w[1] the gear position talkbacks (uplocked, down

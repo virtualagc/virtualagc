@@ -1210,6 +1210,18 @@ void vehdyn_set_nws(double deg) {
 }
 double vehdyn_nws(void) { return nwsDeg; }
 static bool brakesOn;
+/* THE TOE BRAKES: proportional, left and right (CREW_TYPE_BRK).  Until a pedal moves, the latched BRAKES ON button works as it
+ * did (both mains, full); once a toe brake has been pressed the pedals are in use and the button is ignored. */
+static double toeL, toeR;
+static bool toeUsed;
+void vehdyn_set_brakes(double left, double right) {
+    if (left < 0.0) left = 0.0;
+    if (right < 0.0) right = 0.0;
+    if (left > 1.0) left = 1.0;
+    if (right > 1.0) right = 1.0;
+    if (!toeUsed && (left > 0.0 || right > 0.0)) toeUsed = true;
+    toeL = left; toeR = right;
+}
 /* JETT pressed while ARM was latched but before the chute was out: its relay
  * latches (its lamps light, landing-indicators-findings.md) though there is
  * nothing to release.  Not saved in captures -- the rare case only. */
@@ -1480,7 +1492,8 @@ static void ground_forces_body(double f[3], double tau[3]) {
         double vl = 0.0, vs = 0.0;
         for (int i = 0; i < 3; i++) { vl += vr[i] * xh[i]; vs += vr[i] * yh[i]; }
         double sat = fabs(vl) < SLIP_MS ? vl / SLIP_MS : (vl > 0 ? 1.0 : -1.0);
-        double mu = (down ? MU_ROLL : 0.5) + ((brakesOn && g < 2 && down) ? MU_BRAKE : 0.0);
+        double brk = (g < 2 && down) ? (toeUsed ? (g == 0 ? toeL : toeR) : (brakesOn ? 1.0 : 0.0)) : 0.0;
+        double mu = (down ? MU_ROLL : 0.5) + MU_BRAKE * brk;
         double fRoll = -mu * fn * sat;
         double ss = vs / SLIP_MS;
         if (ss > 1.0) ss = 1.0;
