@@ -16,6 +16,11 @@ PASS reads from it, so what this sends:
                   (GCCAER.hal 690-720).  UNVERIFIED for RH: which MDMs carry its copies (taken to be those of its analog word).
                   The LH side is the one the landing uses.
 
+A USB THROTTLE LEVER (a game-controller throttle quadrant): `pedal_enum.py --kind throttle` writes ~/.config/nsts/throttle.json (the lever's two
+ends and a TAKEOVER button); with that file, or --profile, the lever you move sets the speedbrake lever here and the button is TAKEOVER.
+The device wins whenever it moves; the mouse and keys still work.  NOT TRIED ON A REAL DEVICE (2026-12-02): if the lever reads backwards or
+its range is off, run pedal_enum.py --kind throttle again and move ONE lever through its whole travel.
+
 Keys:  UP / DOWN or W / S   lever 5 % toward closed / open        HOME / END   closed / fully open
        T or SPACE (held)     TAKEOVER                              mouse        drag the lever, click TAKEOVER
 FROM THE HAND-CONTROLLER WINDOW (so the stick keeps keyboard focus): [ / ] lever toward closed / open (0.4 of its travel a second), \\ TAKEOVER
@@ -27,6 +32,7 @@ Like the hand controllers this sends every 50 ms, so it is the only writer of it
     sbtc.py [--station lh|rh] [--port-base N] [--scale S] [--no-window]
 """
 import argparse
+import json
 import os
 import socket
 import struct
@@ -70,6 +76,53 @@ def log(msg):
     print("sbtc: %s" % msg, flush=True)
 
 
+def lever_fraction(raw, closed, open_):
+    """The lever's position, 0 (closed) to 1 (open), from an axis reading and the two ends the profile recorded; right whichever way the
+    device reports it (closed may be the larger number)."""
+    if open_ == closed:
+        return 0.0
+    return max(0.0, min(1.0, (raw - closed) / (open_ - closed)))
+
+
+def load_throttle_profile(path):
+    try:
+        with open(os.path.expanduser(path)) as f:
+            prof = json.load(f)
+    except (OSError, ValueError):
+        return None
+    c = prof.get("controls", {})
+    if not (c.get("lever_closed", {}).get("axis") is not None and c.get("lever_open", {}).get("axis") is not None
+            and c["lever_closed"].get("value") is not None and c["lever_open"].get("value") is not None
+            and c["lever_closed"]["axis"] == c["lever_open"]["axis"]):
+        log("throttle profile %s does not name one axis with both ends: run pedal_enum.py --kind throttle" % path)
+        return None
+    return prof
+
+
+class ThrottleDevice:
+    """A throttle lever from a profile: poll() sets sb.lever when the lever has moved, and sb.to_dev from the TAKEOVER button."""
+    MOVED = 0.01          # a change this big (of the travel) is the device moving, not noise
+
+    def __init__(self, js, prof):
+        self.js, self.prof = js, prof
+        c = prof["controls"]
+        self.axis = c["lever_closed"]["axis"]
+        self.closed, self.open = c["lever_closed"]["value"], c["lever_open"]["value"]
+        self.button = c.get("takeover", {}).get("button")
+        self.last = None
+
+    def poll(self, sb):
+        import pygame as pg
+        pg.event.pump()
+        f = lever_fraction(self.js.get_axis(self.axis), self.closed, self.open)
+        if self.last is None or abs(f - self.last) > self.MOVED:
+            if self.last is not None:
+                sb.lever = f
+            self.last = f
+        if self.button is not None:
+            sb.to_dev = bool(self.js.get_button(self.button))
+
+
 class Sbtc:
     def __init__(self, station):
         self.station = station
@@ -78,6 +131,7 @@ class Sbtc:
         self.lever = 0.0            # 0 closed .. 1 fully open
         self.to_hold = 0.0          # takeover held until this monotonic time (a script or a click)
         self.to_key = False         # takeover held by the key or the mouse button
+        self.to_dev = False         # takeover held by the throttle device's button
         self.sent_to = None
         self.last_val = 0.0
         self.last_to = 0.0
@@ -89,7 +143,7 @@ class Sbtc:
         return self.ctl if time.monotonic() - self.ctl_t < CTL_HOLD_S else set()
 
     def takeover(self):
-        return self.to_key or time.monotonic() < self.to_hold or "sbtc_takeover" in self.held()
+        return self.to_key or self.to_dev or time.monotonic() < self.to_hold or "sbtc_takeover" in self.held()
 
     def send(self):
         now = time.monotonic()
@@ -153,7 +207,7 @@ def listen(sb):
     threading.Thread(target=run, daemon=True).start()
 
 
-def window(sb, scale):
+def window(sb, scale, dev=None):
     import pygame as pg
     pg.init()
     W, H = int(240 * scale), int(470 * scale)
@@ -190,6 +244,8 @@ def window(sb, scale):
                     sb.to_key = True
             if e.type == pg.KEYUP and e.key in (pg.K_t, pg.K_SPACE):
                 sb.to_key = False
+        if dev is not None:
+            dev.poll(sb)
         if dragging:
             y = pg.mouse.get_pos()[1]
             sb.lever = max(0.0, min(1.0, (y - track.top) / float(track.height)))
@@ -215,6 +271,8 @@ def main():
     ap.add_argument("--port-base", type=int)
     ap.add_argument("--scale", type=float, default=0.8)
     ap.add_argument("--no-window", action="store_true", help="script input only (headless)")
+    ap.add_argument("--profile", default="~/.config/nsts/throttle.json", help="a throttle lever's profile (pedal_enum.py --kind throttle)")
+    ap.add_argument("--joystick", type=int, help="the joystick index of the throttle (default: the one whose GUID the profile names)")
     a = ap.parse_args()
     if a.port_base is not None:
         D.set_port_base(a.port_base)
@@ -223,11 +281,26 @@ def main():
     log("%s lever on AID card %d channel %d (MDMs %s), takeover on card %d channel %d, ports %d+"
         % (a.station.upper(), sb.w["aid"][0], sb.w["aid"][1], ",".join(map(str, sb.w["aid_units"])),
            sb.w["to"][0], sb.w["to"][1], D.PORT_BASE + MDM_IO_OFFSET))
+    dev = None
+    prof = load_throttle_profile(a.profile)
+    if prof:
+        import pygame as pg
+        pg.init()
+        pg.joystick.init()
+        for i in range(pg.joystick.get_count()):
+            j = pg.joystick.Joystick(i)
+            if (a.joystick is None and prof.get("guid") == j.get_guid()) or a.joystick == i:
+                dev = ThrottleDevice(j, prof)
+                break
+        log("throttle profile %s: %s" % (a.profile, ("lever on %s axis %d" % (dev.js.get_name(), dev.axis)) if dev
+                                         else "device %s not found, using the window" % prof.get("device")))
     if a.no_window:
         while True:
+            if dev is not None:
+                dev.poll(sb)
             sb.send()
             time.sleep(SEND_S)
-    window(sb, a.scale)
+    window(sb, a.scale, dev)
     return 0
 
 
