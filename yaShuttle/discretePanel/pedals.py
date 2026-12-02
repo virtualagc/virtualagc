@@ -15,7 +15,10 @@ What the crew's feet do, and where it goes:
 
 A USB pedal set comes from the profile pedal_enum.py wrote (axis, rest and full value per control).  Without a profile or a
 pedal set the window works: A / D rudder left / right (spring back to centre on release), Z / X left / right toe brake, B both,
-or drag the three sliders.  Crew scripts (panelO6): `rhc lh pedal FRACTION SECONDS` (as before; added to what the feet do) and
+or drag the three sliders.  FROM THE HAND-CONTROLLER WINDOW (so the stick keeps keyboard focus): , and . rudder left / right (half deflection), z / x left /
+right toe brake, b both -- handcontrollers.py forwards its 'aux' keys ('ctl held ...'), see its DEFAULT_KEYS; this window's own keys
+need this window to have focus.
+Crew scripts (panelO6): `rhc lh pedal FRACTION SECONDS` (as before; added to what the feet do) and
 `brake left|right|both FRACTION SECONDS`.  Sends every 50 ms, so it is the only writer of these words; do not run it together
 with another process that sends the pedal word except through the script verb.
 """
@@ -34,6 +37,8 @@ TYPE_AID, TYPE_BRK = 6, 12
 OP_VALUE = 4
 FULL = 32000
 SEND_S = 0.05
+KEY_RUDDER = 0.5          # the rudder keys (the hand-controller window's , and .) deflect half: a key cannot be feathered
+CTL_HOLD_S = 0.6         # a forwarded key whose state stops arriving this long is let go
 CH = {"lh": dict(card=1, ch=3, units=(1, 2, 3)), "rh": dict(card=14, ch=3, units=(2, 3, 4))}
 
 
@@ -62,6 +67,7 @@ class Pedals:
         self.rudder = 0.0                # -1 left .. +1 right (the feet or the window)
         self.bl = self.br = 0.0          # toe brakes 0..1
         self.script = {"rudder": (0.0, 0.0), "bl": (0.0, 0.0), "br": (0.0, 0.0)}    # value, ends (monotonic)
+        self.ctl, self.ctl_t = set(), 0.0       # keys held in the hand-controller window (handcontrollers.py 'ctl held ...')
         self.last = None
         self.last_t = 0.0
 
@@ -71,9 +77,12 @@ class Pedals:
 
     def send(self):
         now = time.monotonic()
-        rud = max(-1.0, min(1.0, self.rudder + self.scripted("rudder", 0.0)))
-        bl = max(0.0, min(1.0, max(self.bl, self.scripted("bl", 0.0))))
-        br = max(0.0, min(1.0, max(self.br, self.scripted("br", 0.0))))
+        held = self.ctl if now - self.ctl_t < CTL_HOLD_S else set()
+        kr = KEY_RUDDER * (("rudder_right" in held) - ("rudder_left" in held))
+        kl, kb = ("brake_left" in held or "brake_both" in held), ("brake_right" in held or "brake_both" in held)
+        rud = max(-1.0, min(1.0, self.rudder + kr + self.scripted("rudder", 0.0)))
+        bl = max(0.0, min(1.0, max(self.bl, 1.0 if kl else 0.0, self.scripted("bl", 0.0))))
+        br = max(0.0, min(1.0, max(self.br, 1.0 if kb else 0.0, self.scripted("br", 0.0))))
         cur = (round(rud * FULL), round(bl * 32767), round(br * 32767))
         if cur == self.last and now - self.last_t < SEND_S * 5:
             return
@@ -105,6 +114,9 @@ def listen(p, station):
                 return
             w = data.decode("utf-8", errors="replace").lower().split()
             try:
+                if len(w) >= 2 and w[0] == "ctl" and w[1] == "held":
+                    p.ctl, p.ctl_t = set(w[2:]), time.monotonic()
+                    continue
                 if len(w) == 5 and w[0] == "rhc" and w[1] == station and w[2] == "pedal":
                     # the verb's FRACTION is in AID counts' sense (handcontrollers.py sends +FRACTION as +counts); here + is pedal RIGHT = -counts
                     p.script["rudder"] = (-max(-1.0, min(1.0, float(w[3]))), time.monotonic() + float(w[4]))

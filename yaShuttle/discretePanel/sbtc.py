@@ -18,6 +18,8 @@ PASS reads from it, so what this sends:
 
 Keys:  UP / DOWN or W / S   lever 5 % toward closed / open        HOME / END   closed / fully open
        T or SPACE (held)     TAKEOVER                              mouse        drag the lever, click TAKEOVER
+FROM THE HAND-CONTROLLER WINDOW (so the stick keeps keyboard focus): [ / ] lever toward closed / open (0.4 of its travel a second), \\ TAKEOVER
+(handcontrollers.py forwards its 'aux' keys; this window's own keys need this window to have focus).
 Crew script (panelO6, `sbtc ...`):   sbtc lh set FRACTION       the lever to FRACTION (0 closed, 1 open) and leave it
                                      sbtc lh takeover SECONDS   TAKEOVER held that long
 Like the hand controllers this sends every 50 ms, so it is the only writer of its channel.
@@ -44,6 +46,8 @@ BIAS_DEG = -0.3644          # GPHSBT.hal 66
 COUNTS_PER_V = 6400.0
 TO_MASK = 0x0004            # DSCRT4 / DSCRT12 bit 14: bit n is 1 << (16 - n)
 SEND_S = 0.05
+KEY_RATE = 0.4           # lever travel per second under the hand-controller window's [ and ] keys
+CTL_HOLD_S = 0.6         # a forwarded key whose state stops arriving this long is let go
 REPUBLISH_S = 0.25
 
 STATIONS = {   # AID card, channel, MDM units, takeover card, channel, units
@@ -78,12 +82,23 @@ class Sbtc:
         self.last_val = 0.0
         self.last_to = 0.0
         self.lock = threading.Lock()
+        self.ctl, self.ctl_t = set(), 0.0      # keys held in the hand-controller window (handcontrollers.py 'ctl held ...')
+        self.t_prev = time.monotonic()
+
+    def held(self):
+        return self.ctl if time.monotonic() - self.ctl_t < CTL_HOLD_S else set()
 
     def takeover(self):
-        return self.to_key or time.monotonic() < self.to_hold
+        return self.to_key or time.monotonic() < self.to_hold or "sbtc_takeover" in self.held()
 
     def send(self):
         now = time.monotonic()
+        dt, self.t_prev = min(0.2, now - self.t_prev), now
+        h = self.held()
+        if "sbtc_open" in h and "sbtc_close" not in h:
+            self.lever = min(1.0, self.lever + KEY_RATE * dt)
+        elif "sbtc_close" in h and "sbtc_open" not in h:
+            self.lever = max(0.0, self.lever - KEY_RATE * dt)
         if now - self.last_val >= SEND_S:
             card, ch = self.w["aid"]
             v = counts_for(self.lever)
@@ -118,6 +133,9 @@ def listen(sb):
             except OSError:
                 return
             w = data.decode("utf-8", errors="replace").lower().split()
+            if len(w) >= 2 and w[0] == "ctl" and w[1] == "held":
+                sb.ctl, sb.ctl_t = set(w[2:]), time.monotonic()
+                continue
             if len(w) != 4 or w[0] != "sbtc" or w[1] != sb.station:
                 continue
             try:

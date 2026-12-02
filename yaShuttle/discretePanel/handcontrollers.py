@@ -200,6 +200,26 @@ def log(msg):
     print("handcontrollers: %s" % msg, flush=True)
 
 
+class AuxSender:
+    """The aux keys held, to pedals.py and sbtc.py: 'ctl held ACTION ...' on the crew-script port, on a change and every 0.25 s
+    (UDP; the receivers let go of a key whose state stops arriving for 0.6 s, so a lost datagram cannot leave a brake on)."""
+    def __init__(self):
+        self.last, self.t = None, 0.0
+
+    def send(self, held):
+        now = time.monotonic()
+        if held == self.last and now - self.t < 0.25:
+            return
+        try:
+            import crewscript
+            crewscript.send_hc("ctl held " + " ".join(sorted(held)), D.PORT_BASE)
+        except OSError:
+            pass
+        if held != self.last and not sys.stdout.isatty():
+            log("aux keys: %s" % (" ".join(sorted(held)) or "none"))
+        self.last, self.t = set(held), now
+
+
 class Publisher:
     """The THC's contacts; station None (the PLT's, who has no THC) sends
     nothing."""
@@ -385,6 +405,11 @@ DEFAULT_KEYS = {
             "-Z": ["r", "space"], "+Z": ["f", "c"]},
     "rhc": {"pitch+": ["down"], "pitch-": ["up"], "yaw+": ["right"],
             "yaw-": ["left"], "roll+": ["e"], "roll-": ["q"]},
+    # THE REST OF THE CREW'S CONTROLS, from THIS window so that the stick never loses keyboard focus (a person flying cannot click
+    # another window to brake): forwarded to pedals.py (rudder, toe brakes) and sbtc.py (the speedbrake lever and its takeover),
+    # which act on them.  Keys chosen clear of the THC's (w a s d r f c space) and the RHC's (arrows q e).
+    "aux": {"rudder_left": [","], "rudder_right": ["."], "brake_left": ["z"], "brake_right": ["x"], "brake_both": ["b"],
+            "sbtc_close": ["["], "sbtc_open": ["]"], "sbtc_takeover": ["\\"]},
 }
 THC_ORDER = ("+X", "-X", "+Y", "-Y", "-Z", "+Z")
 
@@ -549,6 +574,7 @@ class VirtualControls:
         self.keys = keys or merge_keys()
         self.rhc_codes = dict((a, self._codes(pg, n)) for a, n in self.keys["rhc"].items())
         self.thc_codes = dict((a, self._codes(pg, n)) for a, n in self.keys["thc"].items())
+        self.aux_codes = dict((a, self._codes(pg, n)) for a, n in self.keys["aux"].items())
         self.style = style
         self.scale = scale
         self.rhc_name, self.thc_name = rhc_name, thc_name
@@ -714,6 +740,13 @@ class VirtualControls:
                     self.ptr["yaw"] = _clip(self.ptr["yaw"] + dx / full)
             elif self.style == "split" and "mouse" in self.fingers:
                 self._finger_move(None, self._px(e.pos))
+
+    def aux_held(self):
+        """The aux actions (rudder, brakes, speedbrake lever) whose keys are down now, while this window has the keyboard."""
+        if not getattr(self, "focused", True):
+            return set()
+        keys = self.pg.key.get_pressed()
+        return set(a for a, codes in self.aux_codes.items() if any(keys[c] for c in codes))
 
     def sync_focus(self):
         """Keyboard focus as SDL has it now; losing it releases a drag."""
@@ -988,6 +1021,7 @@ def run_virtual(pg, args, pub, rp, status, script=None, physical=None):
     log("virtual hand controllers, style %s, window '%s'"
         % (style, window_title(args.thc, args.rhc)))
     clock = pg.time.Clock()
+    aux = AuxSender()
     # THE EVENT LOOP MUST NOT DIE.  pygame 2.6.1 (SDL 2.28.4) once raised
     # "KeyError: 0" out of event.get() -- seemingly converting a joystick
     # hot-plug event for a device it had no record of -- and the window went
@@ -1036,6 +1070,7 @@ def run_virtual(pg, args, pub, rp, status, script=None, physical=None):
             defl = dict((a, rp.counts[a] / float(RHC_FULL)) for a in RHC_AXES)
         pub.send()
         rp.send()
+        aux.send(vc.aux_held())
         status.show(rp.counts, pub.bits)
         vc.draw(defl, pub.bits)
         clock.tick(50)
