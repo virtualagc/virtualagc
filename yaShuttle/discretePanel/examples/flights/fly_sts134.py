@@ -413,6 +413,10 @@ class Flight:
                    YAGPC_VEHDYN_ORBITER_KG=str(FL["orbiter_kg"]),
                    YAGPC_RNP="%d,%d" % tuple(FL["rnp"]), YAGPC_VEHDYN_STATELOG=os.environ.get("FLY_STATELOG", "5"),
                    PYTHONUNBUFFERED="1", **fenv)
+        if os.environ.get("FLY_CREW_PITCH"):
+            # the crew's pitch loop reads alpha from vehdyn's entry log; at the default 5 s its attitude estimate drifts and the
+            # preflare porpoises in some runs (needs the vehdyn with YAGPC_ENTRY_LOG_S; older binaries ignore it)
+            env.setdefault("YAGPC_ENTRY_LOG_S", "0.5")
         if getattr(self.a, "abort", None) == "ATO":
             env["NSTS_ANNOUNCE_ROWS"] = "all"     # the MNVR pages' TIG, for EXEC
         cmd = [sys.executable, "-u", os.path.join(PANEL, "simulatePASS.py"), "--gpcs", "1",
@@ -1431,9 +1435,9 @@ class Flight:
         st["phi"] = ba + G * sum(df * max(0.0, min(t, pe) - max(ta, ps)) for ps, pe, df in st.setdefault("pulses", []) if pe > ta)
         st["pulses"] = [pl for pl in st["pulses"] if pl[1] > ta - 1.0]
         fade = min(1.0, wh / g("FADE_FT", 60.0))                       # wings level by the ground
-        chi_cmd = -math.degrees(max(-0.12, min(0.12, Y / (g("LOOKAHEAD_S", 14.0) * gs)))) * fade
-        pm = g("PHI_MAX", 6.0) if wh > 600.0 else g("PHI_LOW", 4.0)     # little bank while PASS flares (a hard, fast touchdown in 1 of 6 runs)
-        phi_cmd = max(-pm, min(pm, g("K_CHI", 1.8) * (chi_cmd - chi)))
+        chi_cmd = -math.degrees(max(-0.12, min(0.12, Y / (g("LOOKAHEAD_S", 8.0) * gs)))) * fade
+        pm = g("PHI_MAX", 8.0) if wh > 600.0 else g("PHI_LOW", 4.0)     # little bank while PASS flares (a hard, fast touchdown in 1 of 6 runs)
+        phi_cmd = max(-pm, min(pm, g("K_CHI", 3.0) * (chi_cmd - chi)))
         u = (phi_cmd - st["phi"]) / G * g("RHC_SIGN", 1.0)              # deflection-seconds wanted
         st["n"] += 1
         self.say("crew-lateral %d: t %.0f X %+.0f Y %+.0f chi %+.2f chi_cmd %+.2f phi %+.1f (track %s) phi_cmd %+.1f RHC %+.2f s*u wh %.0f"
@@ -1505,7 +1509,7 @@ class Flight:
             A[k] + (cl0 - C[k]) / (C[k + 1] - C[k]) * (A[k + 1] - A[k]) for k in range(len(A) - 1) if C[k] <= cl0 <= C[k + 1])
         kk = math.degrees(32.174 * g("CLA", 0.07) * q / (WS * V))        # path rate per degree of alpha above trim, deg/s
         hd_gs = -gs_ft * math.tan(math.radians(g("GS_DEG", 19.0)))
-        pf0, pf1 = g("PF_START_FT", 2600.0), g("PF_END_FT", 300.0)
+        pf0, pf1 = g("PF_START_FT", 3000.0), g("PF_END_FT", 300.0)
         hd_pf = -(g("PF_SINK", 20.0) + max(0.0, wh - pf1) / (pf0 - pf1) * (-hd_gs - g("PF_SINK", 20.0)))
         hd_pf = max(hd_gs, hd_pf)
         # the flare: the sink wanted falls linearly with height (TD_SINK at the ground, KF per second of height above) -- an
@@ -1513,7 +1517,7 @@ class Flight:
         hd = max(hd_pf, -(g("TD_SINK", 2.5) + g("KF", 0.18) * wh)) if wh < pf1 else (hd_gs if wh > pf0 else hd_pf)
         hd = min(hd, -g("TD_SINK", 2.5))
         gam_cmd = math.degrees(math.atan2(hd, gs_ft))
-        low = wh < g("FLARE_FT", 150.0)             # the flare has its own, faster gains: the preflare's are gentle (a hot loop porpoised)
+        low = wh < g("FLARE_FT", 190.0)             # the flare has its own, faster gains: the preflare's are gentle (a hot loop porpoised)
         gdot_cmd = max(-g("GDOT_MAX", 2.5), min(g("GDOT_MAX", 2.5), (gam_cmd - gam) / (g("T_G_FLARE", 1.6) if low else g("T_G", 2.0))))
         # near the ground a pilot never pushes the nose below the flare attitude: a balloon is held, not pushed over
         a_cmd = max(g("A_MIN_FLARE", 5.0) if low else g("A_MIN", 1.0), min(g("A_MAX", 15.0), a0 + gdot_cmd / kk))
