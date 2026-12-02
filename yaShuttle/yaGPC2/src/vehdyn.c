@@ -1703,7 +1703,14 @@ static double bank_deg(void) {
 static void entry_log(void) {
     static double last = -1e9;
     double hFt = geodetic_h_ft(st.r) - (groundFt < -1e8 ? 8.3 : groundFt);
-    if (!aeroOn || st.t - last < (hFt < 400.0 ? 0.25 : 5.0)) return;   /* the flare and touchdown at 4 Hz */
+    /* YAGPC_ENTRY_LOG_S: the spacing above 400 ft (default 5 s).  A crew model that flies the pitch axis from this log
+     * needs fresher alpha than 5 s: with 5 s its attitude estimate drifts and the preflare porpoises in some runs. */
+    static double every = -1.0;
+    if (every < 0.0) {
+        const char *e = yagpc_getenv("YAGPC_ENTRY_LOG_S");
+        every = (e != NULL && atof(e) >= 0.25) ? atof(e) : 5.0;
+    }
+    if (!aeroOn || st.t - last < (hFt < 400.0 ? 0.25 : every)) return;   /* the flare and touchdown at 4 Hz */
     last = st.t;
     double r = aeroAl / (180.0 / VD_PI);
     double cl = eaCN * cos(r) - eaCA * sin(r), cd = eaCN * sin(r) + eaCA * cos(r);
