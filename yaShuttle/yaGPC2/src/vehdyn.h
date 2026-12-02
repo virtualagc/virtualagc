@@ -159,6 +159,9 @@ void vehdyn_landing_status(uint16_t w[2]);
 /* The lower main wheel's height above the runway (ft) and the ground speed
  * (kt) -- the crew's cues for the gear, the chute and the brakes. */
 void vehdyn_ground_state(double *wheelFt, double *gsKt);
+/* NOSE WHEEL STEERING angle, deg, + right (PASS's CGCV_DNWC), +/-10: turns the nose gear's rolling direction */
+void vehdyn_set_nws(double deg);
+double vehdyn_nws(void);
 /* The point the state (r, v) describes: the CURRENT centre of mass, as an
  * offset from the orbiter's dry CG (Xo 1100, Yo 0, Zo 375) in body metres
  * (+X forward = -Xo, +Y right, +Z down = -Zo).  It moves with propellant,

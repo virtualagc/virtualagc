@@ -1165,6 +1165,17 @@ static bool gearArmed, gearDeploying, chuteArmed, chuteOut, chuteGone;
 static double gearPos;         /* 0 stowed .. 1 down and locked */
 static double chuteOutT = -1.0;
 static int wowMain[2], wowNose; /* weight on the left/right main gear, the nose gear */
+/* NOSE WHEEL STEERING: the angle PASS commands (CGCV_DNWC, GCDAER.hal 629-700, limited to +/-CGCS_DNWC_LIM 10 deg), set by the
+ * FF MDM model (mdmdev.c) from the command's analog output.  + steers the nose wheel to the RIGHT (the sense of + yaw rate).  It
+ * turns the nose gear's rolling direction about the ground normal, so the tyre's side force -- which resists slip ACROSS the
+ * wheel -- yaws the Orbiter; before this every wheel rolled along the body's X axis and the rollout was steered by nothing. */
+static double nwsDeg = 0.0;
+void vehdyn_set_nws(double deg) {
+    if (deg > 10.0) deg = 10.0;
+    if (deg < -10.0) deg = -10.0;
+    nwsDeg = deg;
+}
+double vehdyn_nws(void) { return nwsDeg; }
 static bool brakesOn;
 /* JETT pressed while ARM was latched but before the chute was out: its relay
  * latches (its lamps light, landing-indicators-findings.md) though there is
@@ -1428,6 +1439,11 @@ static void ground_forces_body(double f[3], double tau[3]) {
         xn = sqrt(xn);
         for (int i = 0; i < 3; i++) xh[i] /= xn;
         double yh[3] = { n[1] * xh[2] - n[2] * xh[1], n[2] * xh[0] - n[0] * xh[2], n[0] * xh[1] - n[1] * xh[0] };
+        if (g == GEAR_N - 1 && nwsDeg != 0.0) {                  /* the nose wheel turned: yh is to the LEFT (n up, xh forward) */
+            double d = nwsDeg * VD_PI / 180.0, c = cos(d), sn = sin(d), x2[3], y2[3];
+            for (int i = 0; i < 3; i++) { x2[i] = c * xh[i] - sn * yh[i]; y2[i] = c * yh[i] + sn * xh[i]; }
+            for (int i = 0; i < 3; i++) { xh[i] = x2[i]; yh[i] = y2[i]; }
+        }
         double vl = 0.0, vs = 0.0;
         for (int i = 0; i < 3; i++) { vl += vr[i] * xh[i]; vs += vr[i] * yh[i]; }
         double sat = fabs(vl) < SLIP_MS ? vl / SLIP_MS : (vl > 0 ? 1.0 : -1.0);

@@ -69,6 +69,8 @@ bool mdmdev_enabled(void) {
 #define NCARD 16
 #define NCHAN 16
 static uint16_t ffOut[5][NCARD][NCHAN];    /* [unit 1-4][card][channel] */
+static void crew_dscrt(int k, uint16_t d[13]);
+static int16_t ffAod8[5][NCHAN];          /* FF AOD card 8 (analog outputs): the nose wheel command's channels (NWS below) */
 static uint16_t faOut[5][NCARD][NCHAN];
 static bool ffOutSeen[5][NCARD][NCHAN];
 
@@ -1373,6 +1375,34 @@ static const struct { unsigned card, ch; double sf, bi; } SURF_CMD[6] = {
     { 0, 8, 0.181, 0.0 },       /* rudder */
 };
 
+/* ---------------------------------------------------------------------
+ * NOSE WHEEL STEERING (GCDAER.hal 629-700; CGBOBF.hal 2040-2050).  PASS computes the nose wheel command CGCV_DNWC (deg, limited to
+ * +/-CGCS_DNWC_LIM = 10) and outputs it, scaled and biased, as CGBV_DNW_1 and _2: counts = DNWC x CGCS_CCNW_SCALE (0.444 V/deg x
+ * 6400 counts/V = 2841.6) + CGCS_KCNW_BIAS (0).  Each is the one analog output of FF2 and FF3 on AOD card 8 channel 7 (SEG2 has
+ * one element per FF: element 1, FF1's, is the speedbrake position command).  The steering takes the command only when the crew has
+ * selected a system: NWS 1 (the panel's L2 switch: FF2 DSCRT1 bit 0x0008 -- found by selecting it and watching the contacts) takes
+ * DNW_1, NWS 2 (FF3 DSCRT10 bit 0x4000, panelcontrols.py) DNW_2.  vehdyn.c turns the nose gear's rolling direction by the angle.
+ * ------------------------------------------------------------------- */
+#define NWS_COUNTS_PER_DEG (0.444 * 6400.0)
+static void push_nws(void) {
+    if (!vehdyn_enabled()) return;
+    uint16_t d2[13] = { 0 }, d3[13] = { 0 };
+    crew_dscrt(2, d2);
+    crew_dscrt(3, d3);
+    bool sel1 = (d2[0] & 0x0008u) != 0, sel2 = (d3[9] & 0x4000u) != 0;
+    double a1 = ((double)ffAod8[2][7] + 0.5) / NWS_COUNTS_PER_DEG, a2 = ((double)ffAod8[3][7] + 0.5) / NWS_COUNTS_PER_DEG;
+    double deg = sel1 ? a1 : sel2 ? a2 : 0.0;
+    vehdyn_set_nws(deg);
+    if (yagpc_getenv("YAGPC_NWS_LOG")) {
+        static double last = -1e9;
+        double t = vehdyn_state()->t;
+        if (t - last >= 0.5) {
+            last = t;
+            fprintf(stderr, "nws: t=%.2f NWS1 %d NWS2 %d  DNW_1 %.3f DNW_2 %.3f deg  applied %.3f\n", t, sel1, sel2, a1, a2, deg);
+        }
+    }
+}
+
 static void push_aerosurf(void) {
     if (!vehdyn_enabled()) return;
     double cmd[6];
@@ -2132,6 +2162,11 @@ void mdmdev_output(int busID, uint32_t cmd, const uint16_t *words, int n,
             return;
         }
         if (CMD_MODE(cmd) == 8u) {
+            if (CMD_CARD(cmd) == 8u && u <= 3) {                 /* analog values, not discrete bits: kept as written */
+                unsigned c0 = CMD_CHAN(cmd) & 0x0fu;
+                for (int i = 0; i < n && c0 + (unsigned)i < NCHAN; i++) ffAod8[u][c0 + (unsigned)i] = (int16_t)words[i];
+                if (u >= 2 && c0 <= 7u && 7u < c0 + (unsigned)n) push_nws();
+            }
             discrete_write(ffOut, ffOutSeen, u, cmd, words, n);
             crew_publish_out(u, cmd, n);
             if (CMD_CARD(cmd) == 13u) { pc_track(); push_fire(sharedUs); }
