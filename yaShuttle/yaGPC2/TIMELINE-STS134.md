@@ -527,6 +527,16 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   and more than 7 raises the message.  The driver keyed AUTO at Mach 5, after the crossing; it now keys it at Mach 10 and the
   message does not appear (tw2).  Driver: `FLY_YAGPC_EXTRA` passes yaGPC2 options.  Where the DASS and HALSTAT listings differ, the
   DASS one wins (`CGNV_SENSOR_EDIT` is BA9E in DASS, CA50 in HALSTAT).
+- **Why the abort landings are as fast as they are** (2026-12-03): weight, and the sim's weight is right.  The sim TAL lands at 227.7 klb:
+  the STS-81 liftoff weight (the `tal24` lineage logs 113,474 kg, dry 99,147 + propellant 14,327; the Mission Report's A-6 is 113,478 kg),
+  minus the propellant PASS itself consumes (OMS L/R 1,461.5 kg left each after 206 s of burning each, about 7 t, the TAL OMS assist and dump as
+  PASS flies it; a little RCS).  SCOM (USA007587 Rev A, 7.4-16/17): touchdown target 195 KEAS below 222 klb, 205 KEAS above, +5/-10 kt.
+  Flown at 227-235 klb: STS-78 208.0, STS-80 203.4, STS-121 196.9, STS-83 (235 klb) 197.2 KEAS; STS-81 itself 194.4 KEAS at 214.9 klb,
+  STS-134 190.6 KEAS at 204.5 klb.  Sim, Ben Guerir autonomous: q 128.6 psf = 195 KEAS (202 kt ground); crew-model runs 209 KEAS (217-220 kt
+  ground).  Zaragoza, with the sounding applied only within 500 km of its station (16f72b9ef) so the Cape's headwind is not carried there:
+  208.7-210.4 kt ground, about 205 KEAS (an estimate, field elevation not measured), the SCOM heavyweight target; the old 190 kt had the Cape
+  headwind.  Certified abort landing weight 248 klb (TAL), EOM 233 klb.  Not checked: whether PASS's OMS use matches a real TAL, and the
+  touchdown alpha (sim 8.0-8.6 deg), CL and wing area, none of which is in the local documents.
 
 ## Derived data and how it was obtained
 
