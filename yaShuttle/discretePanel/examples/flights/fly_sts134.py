@@ -458,6 +458,8 @@ class Flight:
             cmd += ["--layout", os.path.abspath(os.path.expanduser(self.a.layout))]
         if os.environ.get("FLY_YAGPC"):          # another build, for bisecting
             cmd += ["--yagpc", os.environ["FLY_YAGPC"]]
+        if os.environ.get("FLY_YAGPC_EXTRA"):    # extra yaGPC2 options, e.g. "--watch 6f89 --watch-log" (log: WATCHPOINT lines in yaGPC2.log)
+            cmd += ["--yagpc-extra", os.environ["FLY_YAGPC_EXTRA"]]
         os.makedirs(self.a.logs, exist_ok=True)
         # a fresh output file, so that an earlier run's lines are never taken
         # for this one's (a run still up on the port refuses to start)
