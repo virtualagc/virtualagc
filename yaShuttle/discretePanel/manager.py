@@ -23,7 +23,7 @@ WHAT IT DOES.
              size, colours -- is saved with it.
     Caption  Start the caption box (subtitles.py) with the look the layout
              file holds, or Stop the one this window started.
-    Speed    0.25x to 4x simulated time per wall second, changed while the
+    Speed    0x (pause) and 0.25x to 4x simulated time per wall second, changed while the
              vehicle runs -- fast through long quiet stretches (about 4x is
              what a 2026 host manages; more asks for what it can do).
     Hand     Start the hand controllers (handcontrollers.py) for one
@@ -73,7 +73,7 @@ C_NOTE = "#b0c4de"
 C_STATUS = "#c0c0c0"
 # The space around a button, used again between rows of them.
 BUTTON_GAP = 2
-RATES = (0.25, 0.5, 1, 2, 3, 4)        # the SPEED buttons: simulated seconds per wall second
+RATES = (0, 0.25, 0.5, 1, 2, 3, 4)     # the SPEED buttons: simulated seconds per wall second; 0 holds the run (a pause)
 # macOS COUNTS IN POINTS, two physical pixels each on a Retina screen, where
 # Linux Tk counts physical pixels -- so every margin and gap below, written in
 # Linux's pixels, came out twice as big there.  pad() halves them on macOS.
@@ -385,7 +385,7 @@ class Manager(object):
         row = self._row()
         self._rate_buttons = {}
         for x in RATES:
-            self._rate_buttons[x] = self._button(row, "%gx" % x, lambda x=x: self.set_rate(x), width=5)
+            self._rate_buttons[x] = self._button(row, "%gx" % x, lambda x=x: self.set_rate(x), width=4)
         self._rate_shown = None
         self.root.after(200, self._rate_poll)
 
@@ -1330,7 +1330,8 @@ class Manager(object):
 
     def set_rate(self, x):
         if self._session("rate %g" % x):
-            self.say("Speed %gx asked for: simulated seconds per wall second" % x)
+            self.say("PAUSED (0x): the simulation is held; any other speed resumes it" if x == 0 else
+                     "Speed %gx asked for: simulated seconds per wall second" % x)
 
     def _rate_poll(self):
         """Mark the button of the rate in force (twice a second): the value in simulatePASS's rate file, which is what the pacer reads, so a rate

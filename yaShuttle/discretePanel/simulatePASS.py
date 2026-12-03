@@ -569,7 +569,7 @@ def session_listener(port_base, stop_event):
             # through quiet stretches, 1 where there is something to watch.
             try:
                 v = float(rest)
-                if not v > 0.0:
+                if not v >= 0.0:            # 0 HOLDS THE MACHINE (rtpacer.c: a pause; any positive rate carries on from the same instant)
                     raise ValueError
                 with open(SESSION["ratefile"], "w") as fh:
                     fh.write("%g\n" % v)
