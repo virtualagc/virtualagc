@@ -556,6 +556,21 @@ Branch `review/pad-choice` (worktree `~/work/wt-pad`; commits 2205ee7b1, e652cbd
 - **Mir's lights (portview).**  The running lights' lobe was widened (full within 70 deg, visible to 99 deg) and NAV_GLOW raised to 5 after the owner saw them vanish; by day they
   are not expected to show.  Orbiter lighting at night (ambient floor) remains deferred.
 
+### 2026-11-29: Fly-around pointing and Mir's lights (from CLAUDE_LOG)
+
+- STS-81 fly-around, Mir in view for both laps (the owner's own run, cb190ae2e et al., `und2/rndz-check.log` from 12:39): bay-to-Mir
+  (-Z to Mir) mean 0.9 deg over 188 readings, 1 above 21 (a single-sample target-feed spike, 131 deg at Ti +7314), the last two
+  readings 14-16 deg; RCS 640 lb (headless fa25: 646 lb, mean 1.1).  Cause of the earlier 12-deg means: the legs' +-15 deg angular
+  slack swept Mir's LOS at up to 0.27 deg/s against the 0.130 deg/s pitch (`UNDOCK_FA_SLACK=1` restores it).  Continuous stepping
+  (`UNDOCK_FA_P_STEP`) and RHC bursts (`UNDOCK_FA_RHC`; DAP INRTL + pitch DISC RATE, 0.35 throw; full throw is ACCEL) were no
+  better: fa18-fa24, 814-1940 lb.
+- portview: Mir's flashing lights from the owner's STS-63 video (Kvant-1 1.30 s/45%, core 0.78 s/22%, docking end 0.84 s/40%),
+  discs not points, a constant-brightness streamlight as a labelled display aid (the real 1 Mcd lamp is invisible against the
+  1,270 lux ambient floor, which stays).
+- portview running lights are drawn at any range (they were only drawn inside 600 m, so the 2,500 ft approach showed none until
+  close); each is a disc of a physical size (Controls slider, default 0.75 m, flashers x1.8, DISPLAY AID) so it shrinks with Mir;
+  floor 2 px with flux-conserving dimming.  The owner is to report size-versus-range preferences.
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS

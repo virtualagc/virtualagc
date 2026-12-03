@@ -511,6 +511,23 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   OMS MNVR EXEC: ILLEGAL ENTRY), then MSG RESET.
 
 
+### STS-81 TAL to Ben Guerir, no GPS (2026-12-02/03)
+
+- Autonomous TACAN+MLS landing (tal132): 200 kt, 1.6 ft/s, Y +1 ft.  Crew-model TACAN-only (tal130): 206 kt, 3.4 ft/s, Y -14 ft.
+  PASS alone, TACAN-only, lands short (tal129, tal133).  Era data from Flight Maps and Charts Rev B (1991): BEN-118X at the field,
+  CBA-116X, MLS 36 ch 6; STS-134's table has MAK-80X/CBA-116X and no MLS.  `tools/make_sts081_ben_tacan.py` and
+  `make_sts081_ben_mls.py` build the navaid tables (station positions ASSUMED); `fly_sts134 --no-mls` drops the MLS.
+- The crew landing model (`fly_sts134` `FLY_CREW_*`) is a display aid, off by default.  Nose-wheel steering and
+  `YAGPC_ENTRY_LOG_S` are C on branch `nws-steering` (`~/work/sts081/nws-wt`), peer gate pending.  A weather sounding now applies
+  only within 500 km of its station (the Florida wind had become a Ben Guerir crosswind).
+- `sbtc.py` (speedbrake lever and takeover, crew script `sbtc`) and `pedal_enum.py` (pedal axis identification; its consumer is
+  written, the pedals are on order).
+- `NAV EDIT TAC` (2026-12-03): found with `yaGPC2 --watch` on the OPS-3 (DASS_G3, phase 6) addresses.  The TACAN data-good flags set
+  at Mach 8.4 (158 kft); with TACAN still INHIBIT the edit codes stay 2 (not processed) and `N_SEQ_TAC` counts from about 136 kft,
+  and more than 7 raises the message.  The driver keyed AUTO at Mach 5, after the crossing; it now keys it at Mach 10 and the
+  message does not appear (tw2).  Driver: `FLY_YAGPC_EXTRA` passes yaGPC2 options.  Where the DASS and HALSTAT listings differ, the
+  DASS one wins (`CGNV_SENSOR_EDIT` is BA9E in DASS, CA50 in HALSTAT).
+
 ## Derived data and how it was obtained
 
 | Data | How | Where |
