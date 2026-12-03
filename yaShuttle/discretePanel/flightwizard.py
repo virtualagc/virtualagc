@@ -95,7 +95,7 @@ OPTIONS = {
     "engine":   ("failing main engine (1-3)", int, 2),
     "failat":   ("seconds after liftoff at which it fails", float, 150.0),
     "runway":   ("runway at KSC (15 or 33)", int, 15),
-    "pilot":    ("who flies the landing: auto (the flight software's autoland), app (the piloting app) or manual (you)", str, "auto"),
+    "pilot":    ("who flies it: auto (the flight software's autoland), app (the piloting app) or manual (you, with the hand controllers)", str, "auto"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
     "when":     ("GMT (DDD/HH:MM:SS) or MET (DDD/HH:MM:SS with a leading M, e.g. M001/12:00:00) to be at", str, ""),
@@ -145,6 +145,7 @@ STARTS = {
 # WHO FLIES (pilotmode.py): the choices a scenario offers for what a crew would fly by hand.  A landing has the flight software's own
 # autoland as well as the piloting app and a person; rendezvous, docking and undocking (PASS does not do those) have no "auto".
 LANDING_MODES = ("auto", "app", "manual")
+PROXOPS_MODES = ("app", "manual")
 
 
 def duration_text(secs):
@@ -191,8 +192,11 @@ def scenario_table():
     t["rendezvous"] = dict(
         title="Rendezvous with the ISS and docking, from the ground uplink on flight day 3 to the hard mate",
         need="orbit", snap="ST4-rndz-dock-T1no136/sts134r-uplink", capture="sts134r-uplink", driver="fly_return.py",
-        args=["--from", "RNDZNAV", "--targets", TARGETS], stop=("--to", ["DOCK"], "DOCK"), logsfx="", opts=COMMON + ["predictor"],
-        crts_default=4, views_default="front,up,left,right,cctv,rpop", note="About 4.6 hours of flight time.")
+        args=["--from", "RNDZNAV", "--targets", TARGETS], stop=("--to", ["DOCK"], "DOCK"), logsfx="", opts=COMMON + ["predictor", "pilot"],
+        modes=PROXOPS_MODES, pilot_default="app", crts_default=4, views_default="front,up,left,right,cctv,rpop",
+        note="About 4.6 hours of flight time.  'pilot' chooses who flies the close-in legs (R-bar, the pitch maneuver, the fly-around, the V-bar, "
+             "the hold and the final approach to the hard mate) with the hand controllers: the piloting app, or you (the burns and trims before "
+             "them, and the cue-card keystrokes, stay the program's).")
     t["undock"] = dict(
         title="Undocking and fly-around, from the hatch closed to the separation burn SEP3",
         need="orbit", snap="ST3b-undock-return/sts134r-start", capture="sts134r-start", driver="fly_undock.py",
@@ -588,7 +592,7 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         argv += ["--layout", os.path.join(HERE, o["layout"])]
     if scn_id == "rtls":
         argv += ["--rtls-runway", str(o["runway"])]
-    if o.get("pilot") and o["pilot"] != "auto" and "pilot" in sc["opts"]:        # who flies it (pilotmode.py); autoland is what no option means
+    if o.get("pilot") and o["pilot"] != sc.get("pilot_default", "auto") and "pilot" in sc["opts"]:   # who flies it (pilotmode.py); the default is what no option means
         argv += ["--pilot-mode", o["pilot"]]
     if scn_id == "landing" and "runway" in sc["opts"] and str(o.get("runway")) == "33":
         env["FLY_LANDING_RUNWAY"] = "33"

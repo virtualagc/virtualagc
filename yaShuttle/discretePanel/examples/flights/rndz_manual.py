@@ -54,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rndz_instruments as ins  # noqa: E402
 import fly_sts134  # noqa: E402 -- PANEL_LOCK
+import pilotmode  # noqa: E402 -- who flies: the app or a person (--pilot-mode)
 
 FT = 0.3048
 PULSE_FPS = 0.10                 # DAP A7 PRI TRAN PLS (p. 6-2)
@@ -394,6 +395,16 @@ class ManualPhase(object):
         st0 = self.rel(point)
         t0 = st0["t"]
         last_log = -1e9
+        manual = pilotmode.is_manual()
+        if manual:
+            # A PERSON FLIES THE LEG (--pilot-mode manual, STICK ONLY): no scripted pulse is sent, the hand controllers are the user's;
+            # the loop only watches -- it logs the same errors and ends the leg by the same test as the app's would -- and the leg's
+            # time limit is a person's, not the app's (FLY_MANUAL_LEG_S, default 90 min), after which the next leg starts from wherever
+            # the vehicle is.  The cue-card keystrokes and switch changes between legs stay the program's.
+            limit = float(os.environ["FLY_MANUAL_LEG_S"]) if os.environ.get("FLY_MANUAL_LEG_S") else max(limit, 5400.0)
+            self.say("%s: MANUAL -- you fly this leg with the hand controllers; nothing is sent to them.  Goal at the start: "
+                     "X %+.1f Y %+.1f Z %+.1f ft (%s); the leg ends when its own test is met or after %.0f min"
+                     % (label, *goal(0.0)[0], "ODS ring from PMA-2" if point == "ods" else "CG from the ISS's", limit / 60.0))
         stats = []
         fired = None                     # (LVLH dv commanded, the truth's v then)
         wrong = 0
@@ -449,7 +460,7 @@ class ManualPhase(object):
                 return stats
             # no firing for less than most of a pulse: a pulse is ~0.15
             # ft/s, and a deadband under it limit-cycles (manual-run2's R-bar)
-            if max(abs(x) for x in dv) >= max(dead, 0.6 * min(self.pulse_est.values())):
+            if not manual and max(abs(x) for x in dv) >= max(dead, 0.6 * min(self.pulse_est.values())):
                 flown = self.thc_pulses(dv, st["axes"], st["tru"]["q"], label.lower(), nmax)
                 if any(flown):
                     fired = (dv, list(truth["v"]), flown, st["axes"], st["tru"]["q"])

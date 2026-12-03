@@ -121,5 +121,58 @@ for scn in ("rtls", "tal", "landing"):
 for scn in ("launch", "prelaunch", "ipl", "coast", "return"):
     check("pilot" not in W.SCENARIOS[scn]["opts"], "%s offers no choice of who flies" % scn)
 
+# ---------------------------------------------------------------- the rendezvous pilot's control loop (rndz_manual.ManualPhase.fly)
+sc = W.SCENARIOS["rendezvous"]
+check(sc.get("modes") == ("app", "manual") and W.defaults_for(sc)["pilot"] == "app", "rendezvous offers app and manual, app by default")
+for m in ("app", "manual"):
+    o = W.defaults_for(sc)
+    o.update(pilot=m, layout="")
+    argv = W.build("rendezvous", dict(sc), o, "/t/T1.mmv", "/r", 40000, {}, [], {})[0]
+    check(("--pilot-mode" in argv) == (m == "manual"), "rendezvous %s: --pilot-mode only when it is not the default" % m)
+
+import rndz_manual as RM  # noqa: E402
+
+
+class FakePhase(RM.ManualPhase):
+    """ManualPhase.fly with a synthetic relative state, counting what would have been sent to the THC."""
+
+    def __init__(self):
+        self.a = types.SimpleNamespace(rate=1000.0)
+        self.pulse_est = {"x": 0.1, "y": 0.1, "z": 0.1}
+        self.pulses = {}
+        self.sent = 0
+        self.said = []
+        self.n = 0
+
+    def say(self, m):
+        self.said.append(m)
+
+    def rel(self, point="cg", noisy=True):
+        self.n += 1
+        return {"t": self.n * 10.0, "r": [500.0, 0.0, 0.0], "v": [0.0, 0.0, 0.0], "axes": ([1, 0, 0], [0, 1, 0], [0, 0, 1]),
+                "tru": {"q": [1.0, 0.0, 0.0, 0.0]}}
+
+    def readings(self):
+        return ""
+
+    def thc_pulses(self, dv, axes, q, label, nmax=4):
+        self.sent += 1
+        return [1.0, 0.0, 0.0]
+
+
+def run_leg(mode):
+    clean()
+    os.environ["FLY_PILOT_MODE"] = mode
+    ph = FakePhase()
+    ph.fly("TESTLEG", lambda t: ([100.0, 0.0, 0.0], [0.0, 0.0, 0.0]), lambda t, st, err: t > 100.0, every=0.01, log_every=1e9)
+    clean()
+    return ph
+
+
+app, man = run_leg("app"), run_leg("manual")
+check(app.sent > 0, "app: the leg sends pulses (%d)" % app.sent)
+check(man.sent == 0, "manual: the leg sends none")
+check(any("MANUAL" in m for m in man.said) and not any("MANUAL" in m for m in app.said), "manual says whose leg it is, once")
+
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)

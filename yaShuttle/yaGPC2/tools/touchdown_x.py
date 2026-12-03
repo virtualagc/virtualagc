@@ -13,7 +13,7 @@ METHOD (written by Mac-integrate, 2026-11-05, reproduces its run5c 2,756 ft; the
     touchdown time t from driver.out;
   - M50 -> Earth-fixed: fd13_propagator.pass_rnp(2011, 136) (env TD_RNP_YEAR / TD_RNP_DAY for another flight: 1997 12 for STS-81) (vehdyn.c's own matrix), then Rz(PASS_EARTH_RATE * (gmt - 136*86400));
   - touchdown point: cubic Hermite between the two 10 s samples that bracket t, in Earth-fixed position and velocity;
-  - runway: the lat/lon/azimuth of KSC15 and KSC33 in tools/sites/ksc-navaids.txt, WGS-84 ECEF, local East/North.
+  - runway: the lat/lon/azimuth of KSC15 and KSC33 in tools/sites/ksc-navaids.txt (or, with TD_NAVAIDS=FILE, every runway of another site's navaids file: ZZA30/ZZA12, BEN36...), WGS-84 ECEF, local East/North.
 A crude gmst + fixed 0.70 deg rotation (deorbit_target.to_earth) is NOT good enough: it put P1's stop 36 kft off the runway.
 Cross-check: Win11 run5b, Mac run5c and Linux P1 all come out within 20 ft of the centerline (Y).
 """
@@ -42,6 +42,11 @@ def enu(lat,lon,d):
     e=[-math.sin(lon),math.cos(lon),0]; n=[-math.sin(lat)*math.cos(lon),-math.sin(lat)*math.sin(lon),math.cos(lat)]
     return sum(a*b for a,b in zip(e,d)),sum(a*b for a,b in zip(n,d))
 RW={'KSC15':(0.49973583221435547,-1.4085865020751953,8.3,2.6178817749023438),'KSC33':(0.49911224842071533,-1.4081783294677734,8.3,5.7594738006591797)}
+if os.environ.get("TD_NAVAIDS"):    # another site: the 'runway SLOT ID lat lon alt azimuth' lines of a navaids file (tools/sites/*-navaids.txt), e.g. TD_NAVAIDS=tools/sites/zza-navaids.txt for the Zaragoza TAL
+    RW={}
+    for _l in open(os.path.expanduser(os.environ["TD_NAVAIDS"])):
+        _p=_l.split()
+        if len(_p)>=7 and _p[0]=="runway": RW[_p[2]]=(float(_p[3]),float(_p[4]),float(_p[5]),float(_p[6]))
 def where(p):
     out={}
     for n,(lat,lon,h,az) in RW.items():

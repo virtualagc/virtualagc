@@ -1544,6 +1544,8 @@ class Flight:
                 m = re.search(r"t=([0-9.]+).*?alpha=(-?[0-9.]+)", l)
                 if m:
                     ta, aa = float(m.group(1)), float(m.group(2))
+                    mc = re.search(r"q=([0-9.]+) psf CL=(-?[0-9.]+)", l)
+                    st["q_log"], st["cl_log"] = (float(mc.group(1)), float(mc.group(2))) if mc else (None, None)
                     me = re.search(r"elev=(-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)", l)
                     st["elev_max"] = max(float(x) for x in me.groups()) if me else 0.0
                 break
@@ -1559,11 +1561,27 @@ class Flight:
         alt_ft = wh + g("FIELD_MSL_FT", 1385.0)
         rho = 0.002377 * (1.0 - 6.8756e-6 * alt_ft) ** 4.2559
         q = 0.5 * rho * V * V
-        WS = g("WS_PSF", 80.0)
+        # THE WEIGHT AND THE LIFT CURVE ARE THE VEHICLE'S, NOT BEN'S.  The wing loading is the truth's mass over the wing (2,690 ft2), and the
+        # trim alpha -- the one that gives the lift this path needs -- is anchored to the lift coefficient vehdyn logs for the alpha it
+        # logs, so a speedbrake still open, a different Mach or a different weight moves it with the vehicle (the BEN table alone put
+        # the RTLS's trim 2 deg low: the app never pulled out, 240 kt and 26 ft/s at the runway's foot).  FLY_CREW_WS_PSF /
+        # FLY_CREW_NO_ANCHOR restore the old fixed 80 psf and the table's own curve.
+        WS = g("WS_PSF", 0.0) or st.get("ws") or 80.0
+        if not g("WS_PSF", 0.0) and not st.get("ws_t") or t - st.get("ws_t", -1e9) > 30.0:
+            mm = re.findall(r"^vehdyn-state: .* mass_kg=([\d.]+)", self.log_text()[-20000:], re.M)
+            if mm:
+                st["ws"], st["ws_t"] = float(mm[-1]) * 2.2046226 / 2690.0, t
+                WS = g("WS_PSF", 0.0) or st["ws"]
+        if os.environ.get("FLY_CREW_QLOG", "1") != "0" and st.get("q_log"):
+            q = st["q_log"]                                              # the truth's own dynamic pressure (psf), not the standard-day estimate
         cl0 = WS * math.cos(math.radians(gam)) / q
         A, C = self._CL_A, self._CL_C
         a0 = A[-1] if cl0 >= C[-1] else A[0] if cl0 <= C[0] else next(
             A[k] + (cl0 - C[k]) / (C[k + 1] - C[k]) * (A[k + 1] - A[k]) for k in range(len(A) - 1) if C[k] <= cl0 <= C[k + 1])
+        if not os.environ.get("FLY_CREW_NO_ANCHOR") and st.get("cl_log") is not None and aa is not None:
+            k0 = max(range(len(A) - 1), key=lambda k: 0.0 if not (A[k] <= aa <= A[k + 1]) else 1.0)
+            slope = (C[k0 + 1] - C[k0]) / (A[k0 + 1] - A[k0])          # CL per degree where the vehicle is
+            a0 = max(1.0, min(14.0, aa + (cl0 - st["cl_log"]) / max(slope, 0.03)))
         kk = math.degrees(32.174 * g("CLA", 0.07) * q / (WS * V))        # path rate per degree of alpha above trim, deg/s
         hd_gs = -gs_ft * math.tan(math.radians(g("GS_DEG", 19.0)))
         pf0, pf1 = g("PF_START_FT", 3000.0), g("PF_END_FT", 300.0)
