@@ -2149,7 +2149,7 @@ class Resources(object):
                                "uMoonEF", "uCTop", "uCGround", "uSiteOn", "uCamEnu", "uEfToEnu",
                                "uRingNear", "uRingFar", "uRing0", "uRing1", "uRing2", "uRing3",
                                "uPatchCount", "uPatch", "uPatch0", "uPatch1", "uPatch2",
-                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH",
+                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uRwyA", "uRwyB",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
                                "uBm0", "uBm1", "uBm2", "uBm3", "uBm4", "uBm5", "uBm6", "uBm7", "uBmMask")
@@ -2722,6 +2722,9 @@ uniform vec3 uSiteEF;           // the site, Earth-fixed (float: ring 2's placin
 uniform float uSiteH;           // the site's height above sea level, m
 uniform vec2 uInvR;             // 1 / (2 x the radii of curvature east and north), at the site
 uniform float uHgtMax;          // the highest ground, m from the site's height
+// The runway's pavement where the site has no aerial photograph (a TAL site on Sentinel-2's 10 m pixels): drawn from PASS's own thresholds.
+uniform vec4 uRwyA;             // centre east, north (m from the site); the unit vector along the runway, east, north
+uniform vec4 uRwyB;             // half length of the pavement incl. overruns, half width, shoulder width, half the threshold-to-threshold length (0: none)
 const float PI = 3.14159265358979;
 const float R_SUN = 6.957e8, R_MOON = 1.7374e6, AU = 1.495978707e11;
 // The fraction of a disk of angular radius a uncovered by a disk of radius b,
@@ -2818,6 +2821,44 @@ vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
 // Rings 1-3 are Sentinel-2's 2016 mosaic, whose open sea is blotched by its
 // cloud masking: over water they give way to Blue Marble's plain ocean (the
 // NAIP of ring 0 and the patches is kept; its shore water is good).
+// A white stripe: 1 where |x - c| < w/2, antialiased over the pixel's footprint pix.
+float stripe(float x, float c, float w, float pix) {
+    return smoothstep(0.5 * w + pix, 0.5 * w - pix, abs(x - c));
+}
+
+// THE RUNWAY, crisp.  The satellite's pixels are 10 m; at a rollout's eye height they are blurry blotches that do not even join up (owner,
+// 2026-12-02).  Asphalt and shoulders, the white edge lines and centreline, and the threshold bars, over whatever the imagery shows.
+vec3 runwaySurface(vec3 albedo, vec3 enu) {
+    if (uRwyB.x <= 0.0) return albedo;
+    vec2 d = enu.xy - uRwyA.xy;
+    vec2 u = uRwyA.zw;
+    float al = dot(d, u), cr = dot(d, vec2(-u.y, u.x));
+    vec2 gx = vec2(dFdx(al), dFdx(cr)), gy = vec2(dFdy(al), dFdy(cr));
+    float pix = max(0.04, 0.7 * max(length(gx), length(gy)));       // the pixel's footprint on the ground, m
+    float hl = uRwyB.x, hw = uRwyB.y, sh = uRwyB.z, th = uRwyB.w;
+    float inL = smoothstep(hl + pix, hl - pix, abs(al));
+    float pave = inL * smoothstep(hw + pix, hw - pix, abs(cr));
+    float shld = inL * smoothstep(hw + sh + pix, hw + sh - pix, abs(cr)) * (1.0 - pave);
+    float fade = 1.0 - smoothstep(30.0, 150.0, pix);               // from high up the imagery is truer than a stripe 0.5 m wide
+    vec3 asphalt = vec3(0.060, 0.060, 0.064);
+    vec3 shoulder = vec3(0.150, 0.140, 0.120);
+    vec3 c = mix(albedo, shoulder, shld * 0.8);
+    c = mix(c, asphalt, pave * mix(0.55, 1.0, fade));
+    // markings only between the thresholds (the overruns carry none)
+    float between = smoothstep(th + pix, th - pix, abs(al));
+    float ac = abs(cr), mark = 0.0;
+    mark = max(mark, stripe(ac, hw - 1.6, 0.45, pix));                                           // the edge lines
+    float period = 50.0;                                                                          // a 30 m dash, a 20 m gap
+    float f = mod(al + 0.5 * period, period);
+    mark = max(mark, stripe(cr, 0.0, 0.9, pix) * smoothstep(-pix, pix, 30.0 - f) * smoothstep(-pix, pix, f));
+    float fromThr = th - abs(al);                                                                 // metres in from the nearer threshold
+    float bars = smoothstep(6.0 - pix, 6.0 + pix, fromThr) * smoothstep(36.0 + pix, 36.0 - pix, fromThr)
+               * step(ac, hw - 3.0) * smoothstep(0.5 + pix / 3.6, 0.5 - pix / 3.6, fract(ac / 3.6));      // 1.8 m bars, 1.8 m gaps
+    mark = max(mark, bars);
+    mark *= pave * between * fade;
+    return mix(c, vec3(0.62, 0.62, 0.60), mark);
+}
+
 vec3 siteImagery(vec3 albedo, float lon, float lat, vec3 enu, float water) {
     float land = 1.0 - water;
     if (uSiteOn == 0) return albedo;
@@ -2844,7 +2885,7 @@ vec3 siteImagery(vec3 albedo, float lon, float lat, vec3 enu, float water) {
         vec2 uvP = uPatch[2].xy + vec2(enu.x * uPatch[2].z, -enu.y * uPatch[2].w);
         c = ringSample(uPatch2, uvP, ringWeight(uvP), c);
     }
-    return c;
+    return runwaySurface(c, enu);
 }
 
 // The ground's height at a point (east, north, up from the site; m from the
@@ -2884,11 +2925,15 @@ bool terrainHit(vec3 dE, float tFar, out float tHit, out vec2 slope) {
     tHit = 0.0;
     slope = vec2(0.0);
     vec3 p = uCamEnu;
-    if (rayHeight(p) - terrain(p) < 0.0) return false;   // below it (map error): ignore it
+    // BELOW THE MAP BY A LITTLE (a rollout's wheels on a ground the elevation data draws a metre or three too high): LIFT the camera onto it
+    // rather than drop the terrain, which drew the ground at sea level and put the Orbiter "a few hundred feet in the air looking down at
+    // the end of the runway" (owner, 2026-12-02).  Really below it (more than 40 m): a map error, ignored as before.
+    float lift = max(0.0, terrain(p) - rayHeight(p) + 2.0);
+    if (lift > 40.0) return false;
     bool hit = false;
     for (int i = 0; i < 200; i++) {
         p = uCamEnu + t * dE;
-        float hr = rayHeight(p), gap = hr - terrain(p);
+        float hr = rayHeight(p), gap = hr - (terrain(p) - lift);
         if (gap < 0.0) { hit = true; break; }
         float dU = dE.z + 2.0 * (p.x * dE.x * uInvR.x + p.y * dE.y * uInvR.y);
         if ((hr > uHgtMax && dU >= 0.0) || t > tFar) return false;
@@ -2900,7 +2945,7 @@ bool terrainHit(vec3 dE, float tFar, out float tHit, out vec2 slope) {
     for (int i = 0; i < 8; i++) {
         float mid = 0.5 * (lo + hi);
         vec3 q = uCamEnu + mid * dE;
-        if (rayHeight(q) - terrain(q) < 0.0) hi = mid; else lo = mid;
+        if (rayHeight(q) - (terrain(q) - lift) < 0.0) hi = mid; else lo = mid;
     }
     tHit = 0.5 * (lo + hi);
     vec3 q = uCamEnu + tHit * dE;
@@ -3103,6 +3148,17 @@ def gmst_matrix(unix):
     return R @ J2000_TO_M50.T
 
 
+# THE PAVEMENT OF THE TAL SITES that have no aerial photograph (portview draws it over the satellite's blur; see runwaySurface in the ground
+# shader): PASS's own two thresholds (sts134-abort-navaids-tacan.txt, radians), the paved width, the shoulder and the overrun beyond each
+# threshold, m.  Ben Guerir: 200 ft wide with 25 ft shoulders and 1,000 ft concrete overruns (Flight Maps and Charts BEN-1 and the owner); the other
+# two 150 ft, nothing else known.
+PAVEMENT = {
+    'ben': (0.56036454439163208, -0.13747072219848633, 0.56099367141723633, -0.13752233982086182, 30.48, 7.62, 304.8),
+    'mrn': (0.6490897536277771, -0.09789806604385376, 0.64855778217315674, -0.098137855529785156, 22.86, 0.0, 0.0),
+    'zza': (0.72716414928436279, -0.018216226249933243, 0.72745633125305176, -0.018890902400016785, 22.86, 0.0, 0.0),
+}
+
+
 class Site(object):
     """A landing site's ring imagery (portview/fetch_assets.py) and its place:
     the centre on PASS's ellipsoid at the runway's height, the east-north-up
@@ -3144,6 +3200,20 @@ class Site(object):
         patches = patches[:3]
         self.patches = np.array([near_map(p['bounds']) for p in patches]).reshape(-1, 4)
         self.inv_r = (0.5 / (Nr + h), 0.5 / (Mr + h))
+        # the pavement, if this site has no photograph of its own: ENU of PASS's thresholds
+        self.rwy = np.zeros((2, 4))
+        pv = PAVEMENT.get(meta.get('site'))
+        if pv is not None and not meta.get('fine'):
+            def enu_of(la, lo):
+                s_, c_, so_, co_ = math.sin(la), math.cos(la), math.sin(lo), math.cos(lo)
+                N_ = EARTH_A / math.sqrt(1.0 - e2 * s_ * s_)
+                return self.ef_to_enu @ (np.array([(N_ + h) * c_ * co_, (N_ + h) * c_ * so_, (N_ * (1.0 - e2) + h) * s_]) - self.ef)
+            a, b = enu_of(pv[0], pv[1]), enu_of(pv[2], pv[3])
+            d = (b - a)[:2]
+            L = float(np.hypot(*d))
+            u = d / L
+            c = 0.5 * (a + b)
+            self.rwy = np.array([[c[0], c[1], u[0], u[1]], [0.5 * L + pv[6], pv[4], pv[5], 0.5 * L]])
         # How far from the site its imagery matters: the outer ring's half extent on the ground, and a margin.
         # Beyond it the ground is Blue Marble anyway, so another site's imagery may take the GPU's memory.
         lon0, lat0, lon1, lat1 = meta['rings'][3]['bounds']
@@ -3467,6 +3537,8 @@ class EarthLayer(object):
             GL.glUniform1i(U["uHgtOn"], 1 if terrain else 0)
             GL.glUniform3fv(U["uSiteEF"], 1, site.ef.astype(f32))
             GL.glUniform1f(U["uSiteH"], site.height)
+            GL.glUniform4f(U["uRwyA"], *[float(v) for v in site.rwy[0]])
+            GL.glUniform4f(U["uRwyB"], *[float(v) for v in site.rwy[1]])
             GL.glUniform2f(U["uInvR"], *site.inv_r)
             GL.glUniform1f(U["uHgtMax"], res.hgtMax)
             GL.glUniform1iv(U["uPatchHgt"], 3, np.array(res.patchHgtLayer, np.int32))
@@ -3492,6 +3564,7 @@ class EarthLayer(object):
                 GL.glUniform1i(U["uPatch%d" % k], 3)
             GL.glUniform1i(U["uPatchCount"], 0)
         if site is None:
+            GL.glUniform4f(U["uRwyB"], 0.0, 0.0, 0.0, 0.0)
             GL.glUniform1i(U["uHgtOn"], 0)
         GL.glActiveTexture(GL.GL_TEXTURE11)
         GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, res.hgtTex)

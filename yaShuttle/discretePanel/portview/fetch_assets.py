@@ -125,13 +125,13 @@ SITES = {
     # ring_px: a ring's pixels, from its source's resolution (RING_PX where
     # not given).
     'zza': dict(name="Zaragoza AB (TAL, prime)", lat=41.67180, lon=-1.06305, alt_ft=913.0,
-                delh_ft=65.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
+                ground_ft=927.0, delh_ft=65.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
                 runways=((41.6634, -1.0437, 41.6802, -1.0824, 45.0),)),
     'mrn': dict(name="Moron AB (TAL)", lat=37.17485, lon=-5.61600, alt_ft=333.5,
-                delh_ft=57.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
+                ground_ft=326.0, delh_ft=57.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
                 runways=((37.1901, -5.6091, 37.1596, -5.6229, 45.0),)),
     'ben': dict(name="Ben Guerir AB (TAL)", lat=32.12455, lon=-7.87795, alt_ft=1471.5,
-                delh_ft=64.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
+                ground_ft=1449.0, delh_ft=64.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
                 runways=((32.1065, -7.8765, 32.1426, -7.8794, 45.0),)),
 }
 RINGS = ((4.0, 'naip'), (40.0, 's2'), (400.0, 's2'), (2000.0, 's2'))   # half-size, km
@@ -1692,6 +1692,62 @@ def prepare_site_heights(key):
             pa['height'] = f
     with open(meta_path, "w") as fp:
         json.dump(meta, fp, indent=1)
+    flatten_runway_heights(key)
+
+
+FLAT_HALF_M, FLAT_BLEND_M, RUNWAY_EXTEND_M = 300.0, 1500.0, 500.0
+
+
+def flatten_runway_heights(key):
+    """THE GROUND AROUND A RUNWAY IS THE FLAT PLANE THE SIMULATION ROLLS ON.  yaGPC2's ground at a TAL site is one height (SITES' ground_ft: PASS's
+    runway-end height, the same as fly_sts134's TAL_SITES); the 30 m world elevation data it was drawn from is not flat -- along Ben Guerir's
+    runway it ripples some 37 ft peak to peak (rms 9 ft, SRTM's noise over desert) and rises 0.43% -- so the Orbiter rolled through hills,
+    and where the drawn ground stood above the camera portview dropped the terrain altogether (owner, 2026-12-02: 'a few hundred feet in the air
+    looking down at the end of the runway').  Within FLAT_HALF_M of the runway (extended RUNWAY_EXTEND_M past each end) the heights are the plane,
+    blended back to the elevation data by FLAT_BLEND_M.  Only sites with the 'world' DEM and a ground_ft (KSC, Edwards and White Sands have 3DEP's
+    lidar, accurate to a foot).  Idempotent: starts from the original heights, kept beside them as heightN_dem.npy."""
+    import json
+    site = SITES[key]
+    if site.get('dem') != 'world' or 'ground_ft' not in site or not site.get('runways'):
+        return
+    d = os.path.join(CACHE, "sites", key)
+    meta_path = os.path.join(d, "ring.json")
+    if not os.path.exists(meta_path):
+        return
+    meta = json.load(open(meta_path))
+    plane = site['ground_ft'] * 0.3048
+    lat0, lon0 = site['lat'], site['lon']
+    mlat, mlon = 110574.0, 111320.0 * np.cos(np.radians(lat0))
+    segs = []
+    for (la, lo, lb, lc, _w) in site['runways']:
+        a = np.array([(lo - lon0) * mlon, (la - lat0) * mlat])
+        b = np.array([(lc - lon0) * mlon, (lb - lat0) * mlat])
+        u = (b - a) / np.hypot(*(b - a))
+        segs.append((a - u * RUNWAY_EXTEND_M, b + u * RUNWAY_EXTEND_M))
+    for k, f in enumerate(meta.get('heights', [])):
+        path = os.path.join(d, f)
+        orig = path[:-4] + "_dem.npy"
+        if not os.path.exists(path):
+            continue
+        if not os.path.exists(orig):
+            shutil.copyfile(path, orig)
+        h = np.load(orig)
+        n = h.shape[0]
+        lon_a, lat_a, lon_b, lat_b = meta['rings'][k]['bounds']
+        xs = (lon_a + (lon_b - lon_a) * (np.arange(n) + 0.5) / n - lon0) * mlon
+        ys = (lat_b - (lat_b - lat_a) * (np.arange(n) + 0.5) / n - lat0) * mlat
+        X, Y = np.meshgrid(xs, ys)
+        dist = np.full(h.shape, 1e9, np.float32)
+        for a, b in segs:
+            ab = b - a
+            t = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / (ab @ ab), 0.0, 1.0)
+            dist = np.minimum(dist, np.hypot(X - (a[0] + t * ab[0]), Y - (a[1] + t * ab[1])).astype(np.float32))
+        w = np.clip((dist - FLAT_HALF_M) / (FLAT_BLEND_M - FLAT_HALF_M), 0.0, 1.0)
+        w = 1.0 - w * w * (3.0 - 2.0 * w)                      # smoothstep, 1 on the runway
+        out = (h * (1.0 - w) + plane * w).astype(np.float32)
+        np.save(path, out)
+        print("site %s heights %d: flattened to %.1f m (%.0f ft) around %d runway(s); largest change %.1f m"
+              % (key, k, plane, site['ground_ft'], len(segs), float(np.abs(out - h).max())))
 
 
 def rematch_site(key):
@@ -1736,6 +1792,8 @@ def main():
                     help="only prepare these vehicles (portview/vehicles/; 'all' for every one)")
     ap.add_argument("--rebuild", action="store_true",
                     help="with --vehicles, prepare them again even if they are already")
+    ap.add_argument("--flatten-runways", action="store_true",
+                    help="only flatten the prepared sites' ground around their runways to the simulation's plane (no downloads)")
     ap.add_argument("--fix-watermask", action="store_true",
                     help="only repair the prepared water mask's shallow shelves (no downloads): they came out as land, so "
                          "the Sun's glint stopped off every coast")
@@ -1748,6 +1806,10 @@ def main():
         return
     if args.fix_watermask:
         fix_watermask_shelf()
+        return
+    if args.flatten_runways:
+        for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
+            flatten_runway_heights(key)
         return
     if args.rematch:
         for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
