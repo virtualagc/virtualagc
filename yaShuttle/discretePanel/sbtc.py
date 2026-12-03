@@ -240,8 +240,8 @@ def window(sb, scale, dev=None):
     pg.display.set_caption("SBTC %s" % sb.station.upper())
     font = pg.font.SysFont("dejavusans", max(12, int(19 * scale)))
     big = pg.font.SysFont("dejavusans", max(14, int(26 * scale)), bold=True)
-    track = pg.Rect(int(W * 0.18), int(88 * scale), int(26 * scale), int(290 * scale))
-    btn = pg.Rect(int(W * 0.46), int(150 * scale), int(W * 0.48), int(70 * scale))
+    track = pg.Rect(int(W * 0.30), int(88 * scale), int(26 * scale), int(290 * scale))
+    btn = pg.Rect(int(W * 0.54), int(150 * scale), int(W * 0.43), int(70 * scale))
     clock = pg.time.Clock()
     dragging = False
     while True:
@@ -281,11 +281,13 @@ def window(sb, scale, dev=None):
         if sb.pass_sb is not None:                       # PASS's own speedbrake: the lever to this mark before TAKEOVER, or it jumps
             ty = track.top + int(sb.pass_sb * track.height)
             pg.draw.rect(screen, (90, 200, 120), pg.Rect(track.left - int(18 * scale), ty - 1, track.width + int(36 * scale), 3))
-            screen.blit(font.render("PASS", True, (90, 200, 120)), (track.right + int(24 * scale), ty - int(9 * scale)))
+            lab = font.render("PASS", True, (90, 200, 120))           # left of the track, clear of the button and the % reading on the right
+            screen.blit(lab, (track.left - int(22 * scale) - lab.get_width(), ty - lab.get_height() // 2))
         pg.draw.rect(screen, (210, 150, 40), pg.Rect(track.left - int(10 * scale), y - int(12 * scale),
                                                      track.width + int(20 * scale), int(24 * scale)), border_radius=5)
-        screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(34 * scale)))
-        screen.blit(font.render("OPEN", True, (180, 180, 180)), (track.left, track.bottom + int(12 * scale)))
+        for word, ly in (("CLOSED", track.top - int(34 * scale)), ("OPEN", track.bottom + int(12 * scale))):
+            lab = font.render(word, True, (180, 180, 180))
+            screen.blit(lab, (track.centerx - lab.get_width() // 2, ly))      # centred over / under the track
         pg.draw.rect(screen, (200, 60, 50) if sb.takeover() else (90, 40, 40), btn, border_radius=8)
         screen.blit(font.render("TAKEOVER", True, (250, 250, 250)), (btn.left + int(10 * scale), btn.centery - int(12 * scale)))
         screen.blit(big.render("%3.0f %%" % (sb.lever * 100), True, (240, 240, 240)), (btn.left, btn.bottom + int(24 * scale)))
