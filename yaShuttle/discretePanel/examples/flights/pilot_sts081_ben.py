@@ -61,6 +61,9 @@ def main():
     ap.add_argument("--altm", default="30.12", help="the altimeter setting keyed at the start of LAND, inHg (default 30.12 for the "
                     "run's atmosphere; keep it for TACAN-only, leave it out with --altm none for an MLS landing)")
     ap.add_argument("--hold-start", action="store_true")
+    ap.add_argument("--faultwatch", action="store_true",
+                    help="write every fault message the displays show, with its whole frame, to LOGS/faults.txt (faultwatch.py; sets NSTS_ANNOUNCE_ROWS=all): "
+                         "for chasing a message such as NAV EDIT TAC; the frames only go over the multicast, nothing slows the run")
     ap.add_argument("--attach", action="store_true",
                     help="RECONNECT to a simulation already running on --port-base (its driver and helper windows died): starts the "
                          "slider and pedals windows again and a new driver that --from COUNT carries on; no snapshot is copied (--logs is "
@@ -125,8 +128,13 @@ def main():
             env["FLY_TOE_BRAKES"] = "1.0"
         print("pilot_sts081_ben: the piloting app (crew model) flies the landing: a display aid, steering from the simulator's own "
               "position and speed", flush=True)
+    if a.faultwatch:
+        env["NSTS_ANNOUNCE_ROWS"] = "all"
     helpers = []
     try:
+        if a.faultwatch:
+            helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "faultwatch.py"), str(a.port_base), "--out",
+                                             os.path.join(logs, "faults.txt")], cwd=PANEL, env=env))
         if not a.no_sbtc:
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "sbtc.py"), "--port-base", str(a.port_base),
                                              "--scale", str(a.scale), "--log", os.path.join(logs, "logs", "yaGPC2.log")], cwd=PANEL, env=env))
