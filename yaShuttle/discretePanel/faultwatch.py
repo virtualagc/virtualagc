@@ -12,7 +12,7 @@ import argparse, socket, struct, sys, time
 ap = argparse.ArgumentParser()
 ap.add_argument("port_base", type=int)
 ap.add_argument("--out", default="faults.txt")
-ap.add_argument("--words", default="SAT,EDIT,FAULT")
+ap.add_argument("--words", default="SAT,EDIT,FAULT,TAC,RESID")
 a = ap.parse_args()
 words = [w for w in a.words.split(",") if w]
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
