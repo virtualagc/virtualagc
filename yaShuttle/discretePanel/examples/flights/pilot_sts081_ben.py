@@ -119,7 +119,7 @@ def main():
     try:
         if not a.no_sbtc:
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "sbtc.py"), "--port-base", str(a.port_base),
-                                             "--scale", str(a.scale)], cwd=PANEL, env=env))
+                                             "--scale", str(a.scale), "--log", os.path.join(logs, "logs", "yaGPC2.log")], cwd=PANEL, env=env))
         if not a.no_pedals:
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "pedals.py"), "--port-base", str(a.port_base),
                                              "--scale", str(a.scale)], cwd=PANEL, env=env))

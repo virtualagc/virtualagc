@@ -34,6 +34,7 @@ Like the hand controllers this sends every 50 ms, so it is the only writer of it
 import argparse
 import json
 import os
+import re
 import socket
 import struct
 import sys
@@ -123,6 +124,25 @@ class ThrottleDevice:
             sb.to_dev = bool(self.js.get_button(self.button))
 
 
+def speedbrake_from_log(path):
+    """The Orbiter's actual speedbrake, 0..1, from the last vehdyn-entry line of the simulator's log (sb= is degrees, 98.6 open), or None.  PASS's command is in
+    its memory and goes only to the actuators; the position that follows it is what the cockpit display shows too."""
+    try:
+        with open(os.path.expanduser(path), "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 120000))
+            tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    for line in reversed(tail.splitlines()):
+        if line.startswith("vehdyn-entry:"):
+            m = re.search(r"\bsb=(-?[0-9.]+)", line)
+            if m:
+                return max(0.0, min(1.0, float(m.group(1)) / DSB_MAX_DEG))
+            return None
+    return None
+
+
 class Sbtc:
     def __init__(self, station):
         self.station = station
@@ -138,6 +158,8 @@ class Sbtc:
         self.lock = threading.Lock()
         self.ctl, self.ctl_t = set(), 0.0      # keys held in the hand-controller window (handcontrollers.py 'ctl held ...')
         self.t_prev = time.monotonic()
+        self.pass_sb = None           # PASS's speedbrake now, 0..1: the tick drawn beside the lever (match it before TAKEOVER)
+        self.log_path, self.log_t = None, 0.0
 
     def held(self):
         return self.ctl if time.monotonic() - self.ctl_t < CTL_HOLD_S else set()
@@ -147,6 +169,9 @@ class Sbtc:
 
     def send(self):
         now = time.monotonic()
+        if self.log_path and now - self.log_t >= 0.5:
+            self.log_t = now
+            self.pass_sb = speedbrake_from_log(self.log_path)
         dt, self.t_prev = min(0.2, now - self.t_prev), now
         h = self.held()
         if "sbtc_open" in h and "sbtc_close" not in h:
@@ -253,6 +278,10 @@ def window(sb, scale, dev=None):
         screen.fill((24, 26, 30))
         pg.draw.rect(screen, (60, 64, 72), track, border_radius=6)
         y = track.top + int(sb.lever * track.height)
+        if sb.pass_sb is not None:                       # PASS's own speedbrake: the lever to this mark before TAKEOVER, or it jumps
+            ty = track.top + int(sb.pass_sb * track.height)
+            pg.draw.rect(screen, (90, 200, 120), pg.Rect(track.left - int(18 * scale), ty - 1, track.width + int(36 * scale), 3))
+            screen.blit(font.render("PASS", True, (90, 200, 120)), (track.right + int(24 * scale), ty - int(9 * scale)))
         pg.draw.rect(screen, (210, 150, 40), pg.Rect(track.left - int(10 * scale), y - int(12 * scale),
                                                      track.width + int(20 * scale), int(24 * scale)), border_radius=5)
         screen.blit(font.render("CLOSED", True, (180, 180, 180)), (track.left - 4, track.top - int(34 * scale)))
@@ -271,12 +300,14 @@ def main():
     ap.add_argument("--port-base", type=int)
     ap.add_argument("--scale", type=float, default=0.8)
     ap.add_argument("--no-window", action="store_true", help="script input only (headless)")
+    ap.add_argument("--log", help="the simulator's log (logs/yaGPC2.log of the run): draws PASS's speedbrake as a green tick beside the lever")
     ap.add_argument("--profile", default="~/.config/nsts/throttle.json", help="a throttle lever's profile (pedal_enum.py --kind throttle)")
     ap.add_argument("--joystick", type=int, help="the joystick index of the throttle (default: the one whose GUID the profile names)")
     a = ap.parse_args()
     if a.port_base is not None:
         D.set_port_base(a.port_base)
     sb = Sbtc(a.station)
+    sb.log_path = a.log
     listen(sb)
     log("%s lever on AID card %d channel %d (MDMs %s), takeover on card %d channel %d, ports %d+"
         % (a.station.upper(), sb.w["aid"][0], sb.w["aid"][1], ",".join(map(str, sb.w["aid_units"])),

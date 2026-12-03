@@ -1219,7 +1219,7 @@ def take_snapshot(staging, target, gpc, port_base, gpcs, crts=0, idps=(),
     try:
         n = windowLayout.save_layout(os.path.join(staging, "layout.json"),
                                      log=lambda _t: None,
-                                     only_pids=windowLayout.run_pids(os.getpid(), getattr(args, 'port_base', None)))
+                                     only_pids=windowLayout.run_pids(os.getpid(), port_base))
         log("snapshot: %d window position(s) recorded" % n)
     except Exception as e:                      # wmctrl missing, X gone, ...
         log("snapshot: window positions not recorded (%s)" % e)

@@ -1498,6 +1498,8 @@ class Flight:
                 m = re.search(r"t=([0-9.]+).*?alpha=(-?[0-9.]+)", l)
                 if m:
                     ta, aa = float(m.group(1)), float(m.group(2))
+                    me = re.search(r"elev=(-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+)", l)
+                    st["elev_max"] = max(float(x) for x in me.groups()) if me else 0.0
                 break
         if ta is None or not hist:
             return
@@ -1537,6 +1539,10 @@ class Flight:
         th_cmd = gam + a_cmd + g("T_LEAD_S", 1.2) * gdot_cmd
         u = (g("K_TH_FLARE", 0.8) if low else g("K_TH", 0.6)) * (th_cmd - th) / G
         u = max(-(g("U_DOWN_FLARE", 0.45) if low else g("U_MAX", 0.5)), min(g("U_MAX", 0.5), u))      # nose-down pulses are limited in the flare
+        # NO NOSE-UP PULSE WHILE AN ELEVON IS NEAR ITS LIMIT CHECK: PASS annunciates FCS SAT POS when an elevon's feedback passes +12 deg while the
+        # Orbiter is in the air (GACLIM.hal); PASS's own flares stay under 9, this app's reached 12-14 (owner's demo-manual6, 2026-12-02)
+        if u > 0.0 and st.get("elev_max", 0.0) >= g("ELEV_CAP", 11.0):
+            u = 0.0
         self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
                  % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
         if wh < g("HOLD_FT", 10.0):
@@ -1598,7 +1604,8 @@ class Flight:
             # a TACAN vehicle (OV-104, STS-81): an abort's entry skips entry_ei, where TACAN is put to AUTO (SPEC 50 ITEM 19;
             # INHIBIT is PASS's default), so without this an abort landing flew on inertial navigation alone (STS-81 TAL
             # runs, 2026-11-30: 13,900-41,000 ft short at the TAL site)
-            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 1 9 EXEC\n+8     keys RESUME\n", "tacan-auto-land")
+            item = "2 1" if os.environ.get("FLY_TACAN", "").lower() == "force" else "1 9"       # SPEC 50 item 21 FORCE, 19 AUTO
+            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM %s EXEC\n+8     keys RESUME\n" % item, "tacan-auto-land")
             self.script_done("tacan-auto-land", 60)
             self.say("crew: TACAN to AUTO (SPEC 50 ITEM 19) at the start of LAND")
         if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
