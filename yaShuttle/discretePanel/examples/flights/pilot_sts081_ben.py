@@ -68,6 +68,9 @@ def main():
     ap.add_argument("--from", dest="from_", default="COUNT", help="with --attach: the phase to carry on from (default COUNT; the "
                     "driver redoes that phase's keystrokes, harmless where they were already sent)")
     ap.add_argument("--rate", type=float, default=None, help="simulation rate (no default: real time)")
+    ap.add_argument("--resume-entry", metavar="DIR", default=None,
+                    help="start from a snapshot taken during ENTRY (a Manager Save, OPS 3, e.g. discretePanel/snapshots/test) instead of the countdown: "
+                         "it is copied to LOGS/sts081-entry and the driver carries on from LAND (the landing phase); for testing the landing quickly")
     ap.add_argument("--size", type=int, default=384)
     ap.add_argument("--scale", type=float, default=0.8)
     ap.add_argument("--layout", default="layouts/myScenario4.layout",
@@ -99,6 +102,13 @@ def main():
         v = json.load(open(vp))
         v["tape"], v["tapeSha256"] = tape, sha256(tape)
         json.dump(v, open(vp, "w"))
+        if a.resume_entry:
+            ent = os.path.join(logs, "sts081-entry")
+            shutil.copytree(os.path.expanduser(a.resume_entry), ent)
+            vp = os.path.join(ent, "vehicle.json")
+            v = json.load(open(vp))
+            v["tape"], v["tapeSha256"] = tape, sha256(tape)
+            json.dump(v, open(vp, "w"))
     env = dict(os.environ, NSTS_BUS_PORT_BASE=str(a.port_base), FLY_DURATION="60000", FLY_NO_GPS="1", FLY_TACAN="1", FLY_NWS="1",
                YAGPC_NAVAIDS=os.path.abspath(os.path.expanduser(a.navaids)), YAGPC_SSME_FAIL="2@290",
                FLY_YAGPC=os.path.abspath(os.path.expanduser(a.yagpc)), NSTS_PORTVIEW_SIZE="368",
@@ -124,7 +134,7 @@ def main():
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "pedals.py"), "--port-base", str(a.port_base),
                                              "--scale", str(a.scale)], cwd=PANEL, env=env))
         cmd = [sys.executable, "-u", os.path.join(HERE, "fly_sts134.py"), "--flight", os.path.join(HERE, "sts081-flight.json"),
-               "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", a.from_ if a.attach else "COUNT", "--abort", "TAL",
+               "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", a.from_ if a.attach else ("LAND" if a.resume_entry else "COUNT"), "--abort", "TAL",
                "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
                "--station", "fwd", "--input", "virtual"]
         if a.rate:

@@ -1541,8 +1541,12 @@ class Flight:
         u = max(-(g("U_DOWN_FLARE", 0.45) if low else g("U_MAX", 0.5)), min(g("U_MAX", 0.5), u))      # nose-down pulses are limited in the flare
         # NO NOSE-UP PULSE WHILE AN ELEVON IS NEAR ITS LIMIT CHECK: PASS annunciates FCS SAT POS when an elevon's feedback passes +12 deg while the
         # Orbiter is in the air (GACLIM.hal); PASS's own flares stay under 9, this app's reached 12-14 (owner's demo-manual6, 2026-12-02)
-        if u > 0.0 and st.get("elev_max", 0.0) >= g("ELEV_CAP", 11.0):
+        # (positive elevon is trailing-edge DOWN, i.e. nose-down: t1b's spikes to 14-16 deg came with NOSE-DOWN pulses, u < 0 -- the first version of this
+        # cap blocked u > 0 and did nothing)
+        if u < 0.0 and st.get("elev_max", 0.0) >= g("ELEV_CAP", 9.0):
             u = 0.0
+        elif u < 0.0 and low:
+            u = max(u, -g("U_DOWN_CAPPED", 0.3))
         self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
                  % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
         if wh < g("HOLD_FT", 10.0):
