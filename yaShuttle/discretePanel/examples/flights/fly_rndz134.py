@@ -139,6 +139,7 @@ sys.path.insert(0, PANEL)
 sys.path.insert(0, HERE)
 import downlist      # noqa: E402
 import fly_sts134    # noqa: E402
+import pilotmode      # noqa: E402
 import groundstation  # noqa: E402
 from rndz_manual import ManualPhase  # noqa: E402
 import rndz_manual  # noqa: E402
@@ -3612,7 +3613,9 @@ def main():
                          "--stop-at-100 there undoes it)")
     ap.add_argument("--check-every", type=float, default=30.0,
                     help="seconds of vehicle time between rndz-check.log comparisons (default 30)")
+    pilotmode.add_argument(ap)
     a = ap.parse_args()
+    pilotmode.apply(a)        # who flies what a crew would fly by hand (the landing, the stick): see pilotmode.py
     if a.from_fd13:
         if a.from_:
             ap.error("--from-fd13 cannot be combined with --from")

@@ -30,6 +30,8 @@ import subprocess
 import sys
 import time
 
+import landing_controls
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PANEL = os.path.dirname(os.path.dirname(HERE))
 GPC2 = os.path.join(os.path.dirname(PANEL), "yaGPC2")
@@ -135,12 +137,7 @@ def main():
         if a.faultwatch:
             helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "faultwatch.py"), str(a.port_base), "--out",
                                              os.path.join(logs, "faults.txt")], cwd=PANEL, env=env))
-        if not a.no_sbtc:
-            helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "sbtc.py"), "--port-base", str(a.port_base),
-                                             "--scale", str(a.scale), "--log", os.path.join(logs, "logs", "yaGPC2.log")], cwd=PANEL, env=env))
-        if not a.no_pedals:
-            helpers.append(subprocess.Popen([sys.executable, "-u", os.path.join(PANEL, "pedals.py"), "--port-base", str(a.port_base),
-                                             "--scale", str(a.scale)], cwd=PANEL, env=env))
+        helpers += landing_controls.start(a.port_base, logs, scale=a.scale, sbtc=not a.no_sbtc, pedals=not a.no_pedals, env=env)
         cmd = [sys.executable, "-u", os.path.join(HERE, "fly_sts134.py"), "--flight", os.path.join(HERE, "sts081-flight.json"),
                "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", a.from_ if a.attach else ("LAND" if a.resume_entry else "COUNT"), "--abort", "TAL",
                "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
@@ -162,12 +159,7 @@ def main():
         print("pilot_sts081_ben: %s" % " ".join(cmd), flush=True)
         return subprocess.call(cmd, cwd=PANEL, env=env)
     finally:
-        for h in helpers:
-            try:
-                h.send_signal(signal.SIGTERM)
-            except OSError:
-                pass
-        time.sleep(0.5)
+        landing_controls.stop(helpers)
 
 
 if __name__ == "__main__":

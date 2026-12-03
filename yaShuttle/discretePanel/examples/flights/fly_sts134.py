@@ -83,6 +83,7 @@ PANEL = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, PANEL)
 import crewscript    # noqa: E402
 import groundstation  # noqa: E402
+import pilotmode      # noqa: E402
 
 EPOCH = "2011-05-16T11:30:00"
 # THE GROUND'S "GMT OF PREDICTED LIFTOFF" IS NOT T-0.  PASS's RSLS starts the
@@ -1340,6 +1341,39 @@ class Flight:
                "MRN": (0.6490897536277771, -0.09789806604385376, 3.4877996444702148),      # MRN20
                "ZZA": (0.72716414928436279, -0.018216226249933243, 5.2363996505737305)}    # ZZA30
 
+    def _crew_runway(self):
+        """(latitude, longitude, azimuth (rad), height above the ellipsoid (ft)) of the runway PASS lands on, which the piloting app
+        steers to.  From the run's own navaids file (YAGPC_NAVAIDS: the 'runway SLOT ID lat lon alt azimuth' lines the simulator's world
+        and PASS's tables are written from, tools/landing_sites.py), so any site and either runway: a TAL's site (--abort-site), else
+        KSC, runway 33 when FLY_LANDING_RUNWAY or --rtls-runway says so, else 15.  A file with no such runway falls back to CREW_RW."""
+        sites = os.path.join(os.path.dirname(PANEL), "yaGPC2", "tools", "sites")
+        paths = [os.path.expanduser(os.environ["YAGPC_NAVAIDS"])] if os.environ.get("YAGPC_NAVAIDS") else []
+        paths.append(os.path.join(sites, "ksc-navaids.txt"))
+        tal = getattr(self.a, "abort", None) == "TAL"
+        want = (getattr(self.a, "abort_site", None) or TAL_DEFAULT).upper() if tal else "KSC"
+        rw = os.environ.get("FLY_LANDING_RUNWAY") or getattr(self.a, "rtls_runway", None) or "15"
+        for path in paths:
+            try:
+                rows = []
+                for l in open(path):
+                    p = l.split()
+                    if len(p) >= 7 and p[0] == "runway" and p[2].upper().startswith(want):
+                        rows.append((int(p[1]), p[2], float(p[3]), float(p[4]), float(p[5]), float(p[6])))
+            except (OSError, ValueError):
+                continue
+            if want == "KSC":
+                rows = [r for r in rows if r[1].upper().endswith(rw)]
+            if rows:
+                slot, name, lat, lon, hft, az = min(rows)
+                self.say("crew: the piloting app steers to %s (slot %d of %s): lat %.6f lon %.6f az %.2f deg, %.0f ft"
+                         % (name, slot, os.path.basename(path), math.degrees(lat), math.degrees(lon), math.degrees(az), hft))
+                return lat, lon, az, hft
+        if want in self.CREW_RW:
+            lat, lon, az = self.CREW_RW[want]
+            self.say("crew: no %s runway in the navaids file; the piloting app uses its built-in one" % want)
+            return lat, lon, az, TAL_SITES.get(want, 0.0)
+        raise SystemExit("fly_sts134: the piloting app found no runway %s%s in %s" % (want, rw if want == "KSC" else "", ", ".join(paths)))
+
     def crew_lateral(self, tr, text):
         """The crew's steering this step: roll (and pitch when FLY_CREW_PITCH) pulses go out as ONE script, because the panel plays one
         script at a time and a new play stops the old one (separate roll and pitch scripts cut each other's pulses short)."""
@@ -1362,11 +1396,11 @@ class Flight:
         st = getattr(self, "_crew", None)
         if st is None:
             import fd13_propagator as P
-            site = getattr(self.a, "abort_site", None) or TAL_DEFAULT
-            lat, lon, az = self.CREW_RW[site.upper()]
+            lat, lon, az, hft = self._crew_runway()
             st = self._crew = dict(rnp=P.pass_rnp(*FL["rnp"]), W=P.PASS_EARTH_RATE, day=FL["rnp"][1], lat=lat, lon=lon, az=az,
                                    engaged=False, t_cmd=0.0, n=0, hist=[], phi=0.0, t_last=None,
-                                   o=self._crew_ecef(lat, lon, TAL_SITES.get(site.upper(), 0.0)))
+                                   o=self._crew_ecef(lat, lon, hft))
+            os.environ.setdefault("FLY_CREW_FIELD_MSL_FT", "%g" % hft)       # the pitch law's air density: the field's own height
         wh, kgs = self.wheels_and_speed(tr)
         a = st["W"] * (tr["gmt"] - st["day"] * 86400.0)
         c, s = math.cos(a), math.sin(a)
@@ -1685,7 +1719,7 @@ class Flight:
                 done.update(("arm", "dn", "chute", "brakes", "jett", "nws", "sbtc"))     # the person's, not the script's
             if not pilot and os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
                 self.crew_pitch_test(tr)
-            if not pilot and os.environ.get("FLY_CREW_LATERAL") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            if not pilot and os.environ.get("FLY_CREW_LATERAL"):          # the piloting app (pilotmode.py): any landing, abort or not
                 self.crew_lateral(tr, text)
             if "arm" not in done and wh < self.GEAR_ARM_FT * k:
                 (self.play_nowait if os.environ.get("FLY_CREW_LATERAL") else self.play)("+0     press gear_arm\n", "gear-arm"); done.add("arm")
@@ -1829,6 +1863,7 @@ def main():
                          "own actions in LAND -- CSS, landing gear, drag chute, brakes, nose-wheel steering, the speedbrake -- are "
                          "left to you (the controls: handcontrollers.py, sbtc.py, pedals.py, the panels).  Ends when the wheels "
                          "stop or --land-time is up.  FLY_PILOT=1 does the same")
+    pilotmode.add_argument(ap)
     ap.add_argument("--no-mls", action="store_true",
                     help="switch the landing site's MLS off in the world (its beacons are removed from the YAGPC_NAVAIDS file the run "
                          "uses): the TACAN-and-baro landing.  PASS's table still lists the MLS where the tape has one; it gets "
@@ -1867,6 +1902,7 @@ def main():
                     help="with --abort: simulated seconds from the failure to the ABORT pb")
     ap.add_argument("--flight", help="a JSON file of another flight's constants (default STS-134)")
     a = ap.parse_args()
+    pilotmode.apply(a)                      # who flies the landing: auto, the piloting app or a person
     if a.abort == "TAL":                    # vehdyn's ground at the TAL runway
         site = a.abort_site or TAL_DEFAULT
         # portview takes the sites in turn as the eye moves (--site ksc,zza): the launch's at KSC, the landing's here;

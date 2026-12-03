@@ -95,6 +95,7 @@ OPTIONS = {
     "engine":   ("failing main engine (1-3)", int, 2),
     "failat":   ("seconds after liftoff at which it fails", float, 150.0),
     "runway":   ("runway at KSC (15 or 33)", int, 15),
+    "pilot":    ("who flies the landing: auto (the flight software's autoland), app (the piloting app) or manual (you)", str, "auto"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
     "when":     ("GMT (DDD/HH:MM:SS) or MET (DDD/HH:MM:SS with a leading M, e.g. M001/12:00:00) to be at", str, ""),
@@ -141,6 +142,11 @@ STARTS = {
 }
 
 
+# WHO FLIES (pilotmode.py): the choices a scenario offers for what a crew would fly by hand.  A landing has the flight software's own
+# autoland as well as the piloting app and a person; rendezvous, docking and undocking (PASS does not do those) have no "auto".
+LANDING_MODES = ("auto", "app", "manual")
+
+
 def duration_text(secs):
     """'45 minutes', '1 hour 15 minutes', '4.6 hours', '42 hours'."""
     if secs < 5400:
@@ -173,14 +179,15 @@ def scenario_table():
         title="Return to launch site: a main engine fails during ascent, the crew aborts, and lands at KSC",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
         args=["--from", "COUNT", "--abort", "RTLS", "--land-time", "1800"], stop=("--to", ["LAND"], "LAND"), logsfx="",
-        opts=COMMON + ["engine", "failat", "runway"], env_sites="ksc-navaids.txt",
+        opts=COMMON + ["engine", "failat", "runway", "pilot"], modes=LANDING_MODES, env_sites="ksc-navaids.txt",
         note="Fly the whole abort, from the count to the wheels stopped.")
     t["tal"] = dict(
         title="Transoceanic abort landing at Zaragoza: a main engine fails, the crew aborts, and lands in Spain",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
         args=["--from", "COUNT", "--abort", "TAL", "--abort-site", "ZZA", "--land-time", "1800", "--incorporate-at-land",
-              "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat"],
-        env_sites="zza-navaids.txt", failat_default=290.0, note="Fly the whole abort, from the count to the wheels stopped.")
+              "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "pilot"],
+        env_sites="zza-navaids.txt", failat_default=290.0, modes=LANDING_MODES,
+        note="Fly the whole abort, from the count to the wheels stopped.")
     t["rendezvous"] = dict(
         title="Rendezvous with the ISS and docking, from the ground uplink on flight day 3 to the hard mate",
         need="orbit", snap="ST4-rndz-dock-T1no136/sts134r-uplink", capture="sts134r-uplink", driver="fly_return.py",
@@ -203,7 +210,8 @@ def scenario_table():
         title="Deorbit, entry and landing at KSC, from OPS 301 (TIG minus 75 minutes) to the wheels stopped",
         need="landing", snap="ST5-deorbit-prep/sts134r-pre-ops301", capture="sts134r-pre-ops301", driver="fly_return.py",
         args=["--from", "DEORBIT", "--targets", TARGETS_UNDOCK], stop=("--to", ["EXEC", "ENTRY", "LAND"], "LAND"), logsfx="",
-        opts=COMMON + ["runway"], also=[("ST5-deorbit-prep/sts134r-orbit", "sts134r-orbit")], resume_env="RETURN_RESUME_FROM",
+        opts=COMMON + ["runway", "pilot"], modes=LANDING_MODES, also=[("ST5-deorbit-prep/sts134r-orbit", "sts134r-orbit")],
+        resume_env="RETURN_RESUME_FROM",
         note="About 2.3 hours of flight time.")
     t["coast"] = dict(
         title="Coast on orbit: start at a time you name (flown from the nearest snapshot before it; the wait is shown once you name the time)",
@@ -580,6 +588,8 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         argv += ["--layout", os.path.join(HERE, o["layout"])]
     if scn_id == "rtls":
         argv += ["--rtls-runway", str(o["runway"])]
+    if o.get("pilot") and o["pilot"] != "auto" and "pilot" in sc["opts"]:        # who flies it (pilotmode.py); autoland is what no option means
+        argv += ["--pilot-mode", o["pilot"]]
     if scn_id == "landing" and "runway" in sc["opts"] and str(o.get("runway")) == "33":
         env["FLY_LANDING_RUNWAY"] = "33"
     if "engine" in o:
@@ -774,10 +784,17 @@ def main():
                     continue
                 if k == "when":
                     mine[k] = asker.ask(q, mine.get(k) or "", str)
+                elif k == "pilot":
+                    mine[k] = asker.ask(q + " (%s)" % ", ".join(sc["modes"]), mine[k], str, sc["modes"])
                 else:
                     mine[k] = asker.ask(q, mine[k], kind, clearable=k in CLEARABLE)
             if "stop" in visible(sc, mine):
                 mine["stop"] = asker.ask("%s (%s)" % (OPTIONS["stop"][0], ", ".join(sc["stop"][1])), mine["stop"], str, sc["stop"][1])
+    if "pilot" in mine and mine["pilot"] not in sc.get("modes", ("auto",)):
+        sys.exit("flightwizard: pilot=%s is not offered for %s (here: %s)" % (mine["pilot"], scn_id, ", ".join(sc.get("modes", ("auto",)))))
+    if mine.get("pilot") == "manual" and mine.get("input") == "none":
+        print("(flying by hand needs the hand controllers: input virtual instead of none)")
+        mine["input"] = "virtual"
     if mine.get("keys") and not os.path.isfile(os.path.join(HERE, mine["keys"])):
         sys.exit("flightwizard: no hotkey file %s (relative to %s; - at the prompt for the built-in keys)" % (mine["keys"], HERE))
     if mine.get("layout") and not os.path.isfile(os.path.join(HERE, mine["layout"])):
@@ -846,15 +863,31 @@ def main():
     env.update({k: v for k, v in venv.items()})
 
     shown = "cd %s && %s%s" % (shlex.quote(cwd), (env_prefix(env) + " ") if env_prefix(env) else "", " ".join(map(shlex.quote, argv)))
+    manual_landing = mine.get("pilot") == "manual" and sc.get("modes") == LANDING_MODES
     if mode in ("print", "both"):
         print("\n%s\n" % shown)
+        if manual_landing:
+            print("(flying the landing by hand: also run the speedbrake lever and the pedals on this run's port base, "
+                  "in their own terminals:\n  python3 sbtc.py --port-base %d --scale 0.8 --log %s\n  python3 pedals.py --port-base %d --scale 0.8\n"
+                  "  -- a run started here with run/both does this for you)\n" % (base, os.path.join(run, "logs", "yaGPC2.log"), base))
         if "YAGPC_TAPE_PASSWORD" in env:
             print("(the volume is encrypted: export YAGPC_TAPE_PASSWORD, or you will be asked for it)\n")
     if mode in ("run", "both"):
         child = dict(os.environ)
         child.update(env)
         print("Run directory: %s\n" % run)
-        sys.exit(subprocess.call(argv, cwd=cwd, env=child))
+        helpers = []
+        if manual_landing:                          # the lever and the pedals (landing_controls.py), closed with the run
+            sys.path.insert(0, FLIGHTS)
+            import landing_controls
+            helpers = landing_controls.start(base, run, scale=0.8, env=child)
+            print("Speedbrake lever (sbtc.py) and pedals (pedals.py) started on port base %d.\n" % base)
+        try:
+            rc = subprocess.call(argv, cwd=cwd, env=child)
+        finally:
+            if helpers:
+                landing_controls.stop(helpers)
+        sys.exit(rc)
 
 
 if __name__ == "__main__":

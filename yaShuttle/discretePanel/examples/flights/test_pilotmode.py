@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Tests for the one switch that says who flies a landing, the stick (pilotmode.py), the piloting app's runway lookup
+(fly_sts134.py _crew_runway) and the flight wizard's "who flies" choice.  No simulation, no tape, no snapshot: it checks what the
+code decides, not what a run does.
+
+    python3 test_pilotmode.py
+"""
+import os
+import sys
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PANEL = os.path.dirname(os.path.dirname(HERE))
+for d in (HERE, PANEL, os.path.dirname(HERE)):
+    sys.path.insert(0, d)
+
+import pilotmode  # noqa: E402
+
+FAILED = []
+
+
+def check(ok, what):
+    print("%s  %s" % ("ok  " if ok else "FAIL", what))
+    if not ok:
+        FAILED.append(what)
+
+
+KEYS = ("FLY_PILOT_MODE", "FLY_PILOT", "FLY_CREW_LATERAL", "FLY_CREW_PITCH", "FLY_CREW_ROLLOUT", "FLY_NWS", "FLY_TOE_BRAKES",
+        "YAGPC_ENTRY_LOG_S", "YAGPC_NAVAIDS", "FLY_LANDING_RUNWAY")
+
+
+def clean():
+    for k in KEYS:
+        os.environ.pop(k, None)
+
+
+def args(**kw):
+    return types.SimpleNamespace(**kw)
+
+
+# ---------------------------------------------------------------- pilotmode.apply
+clean()
+check(pilotmode.apply(args(pilot_mode=None, pilot=False)) == "default" and pilotmode.current() == "default", "nothing chosen: default")
+check(pilotmode.is_app() and not pilotmode.is_manual(), "default: the scripted pilots fly (rendezvous, docking, undocking), no person")
+
+clean()
+a = args(pilot_mode="manual", pilot=False)
+check(pilotmode.apply(a) == "manual" and os.environ.get("FLY_PILOT") == "1" and a.pilot is True, "manual: FLY_PILOT=1 and --pilot")
+check(pilotmode.is_manual() and not pilotmode.is_app(), "manual: no scripted pilot")
+
+clean()
+check(pilotmode.apply(args(pilot_mode="app", pilot=False)) == "app", "app")
+check(all(os.environ.get(k) for k in ("FLY_CREW_LATERAL", "FLY_CREW_PITCH", "FLY_CREW_ROLLOUT", "FLY_NWS")), "app: the crew model and NWS on")
+check("FLY_TOE_BRAKES" not in os.environ, "app: no proportional toe brakes (they need the pedals window)")
+check(os.environ.get("YAGPC_ENTRY_LOG_S") == "0.5" and "FLY_PILOT" not in os.environ, "app: fresh alpha log, no person")
+
+clean()
+os.environ["FLY_CREW_LATERAL"] = "1"
+check(pilotmode.apply(args(pilot_mode=None, pilot=False)) == "app", "the old FLY_CREW_LATERAL=1 is app")
+clean()
+check(pilotmode.apply(args(pilot_mode=None, pilot=True)) == "manual", "the old --pilot is manual")
+clean()
+os.environ["FLY_PILOT"] = "1"
+check(pilotmode.apply(args(pilot_mode=None, pilot=False)) == "manual", "the old FLY_PILOT=1 is manual")
+
+clean()
+os.environ.update(FLY_CREW_LATERAL="1", FLY_CREW_PITCH="1", FLY_PILOT="1")
+check(pilotmode.apply(args(pilot_mode="auto", pilot=False)) == "auto" and not any(os.environ.get(k) for k in (
+    "FLY_PILOT", "FLY_CREW_LATERAL", "FLY_CREW_PITCH")), "auto clears the crew model and the person")
+
+clean()
+os.environ["FLY_PILOT_MODE"] = "app"
+check(pilotmode.apply(args(pilot_mode=None, pilot=False)) == "app", "FLY_PILOT_MODE is read when there is no option")
+os.environ["FLY_PILOT_MODE"] = "bogus"
+try:
+    pilotmode.apply(args(pilot_mode=None, pilot=False))
+    check(False, "a bad mode is refused")
+except SystemExit:
+    check(True, "a bad mode is refused")
+clean()
+
+# ---------------------------------------------------------------- the piloting app's runway
+import fly_sts134 as F  # noqa: E402
+
+cls = next(v for v in vars(F).values() if isinstance(v, type) and hasattr(v, "_crew_runway"))
+SITES = os.path.join(os.path.dirname(PANEL), "yaGPC2", "tools", "sites")
+
+
+def runway(env=None, **kw):
+    clean()
+    os.environ.update(env or {})
+    me = types.SimpleNamespace(a=args(**kw), say=lambda m: None, CREW_RW=cls.CREW_RW)
+    return cls._crew_runway(me)
+
+
+for site, navaids in (("BEN", "sts134-abort-navaids.txt"), ("MRN", "sts134-abort-navaids.txt"), ("ZZA", "zza-navaids.txt"),
+                      ("ZZA", "sts134-abort-navaids.txt")):
+    r = runway({"YAGPC_NAVAIDS": os.path.join(SITES, navaids)}, abort="TAL", abort_site=site)
+    old = cls.CREW_RW[site]
+    check(all(abs(x - y) < 1e-9 for x, y in zip(r[:3], old)) and r[3] == F.TAL_SITES[site],
+          "%s from %s: the same runway the built-in table had" % (site, navaids))
+k15 = runway(abort="RTLS", rtls_runway="15")
+k33 = runway(abort="RTLS", rtls_runway="33")
+check(abs(k15[2] - 2.6178817749) < 1e-6 and abs(k33[2] - 5.7594738007) < 1e-6, "KSC 15 and 33 (RTLS)")
+check(runway(abort=None)[2] == k15[2], "a nominal landing: KSC 15 by default")
+check(runway({"FLY_LANDING_RUNWAY": "33"}, abort=None)[2] == k33[2], "a nominal landing on 33 (FLY_LANDING_RUNWAY)")
+clean()
+
+# ---------------------------------------------------------------- the wizard's choice
+import flightwizard as W  # noqa: E402
+
+for scn in ("rtls", "tal", "landing"):
+    sc = W.SCENARIOS[scn]
+    check(sc.get("modes") == ("auto", "app", "manual") and "pilot" in sc["opts"], "%s offers auto, app and manual" % scn)
+    for m in ("auto", "app", "manual"):
+        o = W.defaults_for(sc)
+        o.update(pilot=m, layout="", runway=15)
+        argv = W.build(scn, dict(sc), o, "/t/T1.mmv", "/r", 40000, {}, [], {})[0]
+        got = argv[argv.index("--pilot-mode") + 1] if "--pilot-mode" in argv else None
+        check(got == (None if m == "auto" else m), "%s %s: --pilot-mode %s" % (scn, m, got))
+for scn in ("launch", "prelaunch", "ipl", "coast", "return"):
+    check("pilot" not in W.SCENARIOS[scn]["opts"], "%s offers no choice of who flies" % scn)
+
+print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
+sys.exit(1 if FAILED else 0)
