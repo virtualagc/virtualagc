@@ -190,17 +190,35 @@ static void rate_poll(RTPacer *p) {
     double v = 0.0;
     int ok = fscanf(f, "%lf", &v);
     fclose(f);
-    if (ok != 1 || !(v > 0.0) || v == p->factor) return;
+    if (ok != 1 || v < 0.0) return;
+    if (v == 0.0) {                         /* PAUSE: hold the machine; nothing re-origins until a positive rate arrives */
+        if (!p->paused) {
+            p->paused = true;
+            fprintf(stderr, "rtpacer: gpc=%d PAUSED at sim t=%.3f s\n", p->gpcId, p->cpu->elapsedTimeUs / 1e6);
+        }
+        return;
+    }
+    if (v == p->factor && !p->paused) return;
+    bool wasPaused = p->paused;
+    p->paused = false;
     p->wallStartSeconds = now;
     p->simStartUs = p->cpu->elapsedTimeUs;
     p->idleStartWallSeconds = now;
     p->idleStartSimUs = p->simStartUs;
-    fprintf(stderr, "rtpacer: gpc=%d rate %g -> %g at sim t=%.3f s\n", p->gpcId, p->factor, v,
+    fprintf(stderr, "rtpacer: gpc=%d %s %g -> %g at sim t=%.3f s\n", p->gpcId, wasPaused ? "RESUMED, rate" : "rate", p->factor, v,
             p->cpu->elapsedTimeUs / 1e6);
     p->factor = v;
 }
 
+bool rtpacer_paused(const RTPacer *p) { return p->paused; }
+
+void rtpacer_pause_poll(RTPacer *p) {
+    p->rateCheckSeconds = 0.0;              /* the half-second throttle off: a resume should not wait for it */
+    rate_poll(p);
+}
+
 double rtpacer_ahead_ms(const RTPacer *p) {
+    if (p->paused || !(p->factor > 0.0)) return 0.0;    /* held: neither ahead nor behind */
     double simMs = (p->cpu->elapsedTimeUs - p->simStartUs) / 1000.0 / p->factor;
     double wallMs = (yagpc_monotonic_seconds() - p->wallStartSeconds) * 1000.0;
     return simMs - wallMs;
@@ -209,6 +227,7 @@ double rtpacer_ahead_ms(const RTPacer *p) {
 void rtpacer_pace(RTPacer *p) {
     rate_poll(p);
     rtpacer_report(p);
+    if (p->paused) return;
     double ahead = rtpacer_ahead_ms(p);
     if (ahead > p->minSleepMs) {
         double t0 = yagpc_monotonic_seconds();
@@ -287,6 +306,11 @@ void rtpacer_enter_idle(RTPacer *p) {
 RTPaceResult rtpacer_advance_idle(RTPacer *p) {
     rate_poll(p);
     rtpacer_report(p);
+    if (p->paused) {                        /* held: no time passes, and a long pause is not an idle timeout */
+        p->idleStartWallSeconds = yagpc_monotonic_seconds();
+        p->idleStartSimUs = p->cpu->elapsedTimeUs;
+        return RTPACE_WAITING;
+    }
     double statT0 = yagpc_monotonic_seconds();
     p->statIdleCalls++;
     if (psw_get_wait_state(&p->cpu->psw)) {

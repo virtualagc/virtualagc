@@ -3893,7 +3893,16 @@ static void batchrunner_pace(BatchRunner *r) {
     if (r->realTime) {
         /* Only every 256th step: the check is a clock read, and paying
          * for one per instruction would itself distort the pacing. */
-        if ((r->step & 255) == 0) rtpacer_pace(&r->rtPacer);
+        if ((r->step & 255) == 0) {
+            rtpacer_pace(&r->rtPacer);
+            /* HELD (a rate of 0): execute nothing, but keep the bus and the snapshot machinery serviced, as the wait-state loop does */
+            while (rtpacer_paused(&r->rtPacer) && !g_sigint_received) {
+                batchrunner_pause_point(r);
+                if (r->bceFramer) bcenet_framer_flush_tick(r->bceFramer);
+                yagpc_sleep_seconds(0.02);
+                rtpacer_pause_poll(&r->rtPacer);
+            }
+        }
         return;
     }
     if (r->pacingMode == PACING_SIGNAL) {

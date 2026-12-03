@@ -42,6 +42,7 @@ typedef struct {
     struct CPU *cpu;
     double factor;          /* speed multiplier; 2.0 = twice real speed */
     double rateCheckSeconds; /* when YAGPC_RATE_FILE was last read (wall) */
+    bool paused;             /* the rate file says 0: the machine is held, no clock moves (see rate_poll) */
     double idleTimeoutMs;   /* give up on a wait after this much wall time */
     double minSleepMs;      /* sleep off a lead only past this (--rt-min-sleep-ms) */
     double idlePollSeconds; /* sleep between wait passes (--rt-idle-poll-ms) */
@@ -94,6 +95,13 @@ void rtpacer_init(RTPacer *p, struct CPU *cpu, double factor, double idleTimeout
 
 /* Milliseconds of wall time the simulation is ahead of the wall clock
  * (negative when the simulation is behind). */
+/* PAUSE: a rate of 0 in the rate file holds the machine -- no simulated time passes and nothing is written off, so the computer's clock,
+ * the vehicle's physics and its time of day all stand still, and any positive rate carries on from the same instant.  The run loop asks
+ * rtpacer_paused() and, while it is true, keeps the bus and the snapshot machinery serviced instead of executing; rtpacer_pause_poll()
+ * reads the rate file at once (rather than twice a second) so that a resume is prompt. */
+bool rtpacer_paused(const RTPacer *p);
+void rtpacer_pause_poll(RTPacer *p);
+
 double rtpacer_ahead_ms(const RTPacer *p);
 
 /* Called between instruction chunks: sleep off any lead over real time. */
