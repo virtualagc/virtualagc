@@ -1341,6 +1341,15 @@ class Flight:
                "MRN": (0.6490897536277771, -0.09789806604385376, 3.4877996444702148),      # MRN20
                "ZZA": (0.72716414928436279, -0.018216226249933243, 5.2363996505737305)}    # ZZA30
 
+    def _crew_epoch(self):
+        """(year, day of year) of the flight's RNP epoch, which the piloting app turns the truth's M50 position into the Earth's frame
+        with.  The rendezvous-family drivers (fly_return.py, fly_undock.py, fly_rndz134.py: FL name 'sts134r') carry their own, set by a
+        --mission file (STS-81: 1997, 12); the others take the flight's (FL['rnp'])."""
+        R = sys.modules.get("fly_rndz134")
+        if R is not None and FL.get("name") == "sts134r" and getattr(R, "RNP", None):
+            return tuple(R.RNP)
+        return tuple(FL["rnp"])
+
     def _crew_runway(self):
         """(latitude, longitude, azimuth (rad), height above the ellipsoid (ft)) of the runway PASS lands on, which the piloting app
         steers to.  From the run's own navaids file (YAGPC_NAVAIDS: the 'runway SLOT ID lat lon alt azimuth' lines the simulator's world
@@ -1397,7 +1406,8 @@ class Flight:
         if st is None:
             import fd13_propagator as P
             lat, lon, az, hft = self._crew_runway()
-            st = self._crew = dict(rnp=P.pass_rnp(*FL["rnp"]), W=P.PASS_EARTH_RATE, day=FL["rnp"][1], lat=lat, lon=lon, az=az,
+            ry, rd = self._crew_epoch()
+            st = self._crew = dict(rnp=P.pass_rnp(ry, rd), W=P.PASS_EARTH_RATE, day=rd, lat=lat, lon=lon, az=az,
                                    engaged=False, t_cmd=0.0, n=0, hist=[], phi=0.0, t_last=None,
                                    o=self._crew_ecef(lat, lon, hft))
             os.environ.setdefault("FLY_CREW_FIELD_MSL_FT", "%g" % hft)       # the pitch law's air density: the field's own height
