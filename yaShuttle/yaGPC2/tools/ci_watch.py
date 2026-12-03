@@ -9,7 +9,7 @@ Waits --delay seconds after the push (the run has to be queued and some jobs fin
     --failed`, wait again, up to --attempts runs in all;
   * a job FAILED (a step failed: the code, a test, a build)          -> prints CODE FAILURE with the failing logs' tail, exit 2;
   * still cancelled after --attempts                                  -> prints PERSISTENT FLAKE, exit 3.
-Exit 4: no CI run was found for the commit.  Needs `gh` logged in.  Every external call is bounded by a timeout.
+No CI run for the commit (a Python/docs-only push: ci.yml is path-filtered to C/C++/cmake) -> exit 0, nothing to check.  Needs `gh` logged in.  Every external call is bounded by a timeout.
 Why: 2026-12-03, a run of "cancelled Mac job" notices (six in 40 runs, every one a runner that never ran the code); the owner wants
 to hear only about the second or third failure or a real code failure."""
 import argparse
@@ -57,8 +57,9 @@ def main():
     time.sleep(a.delay)
     run = find_run(sha, 600)
     if run is None:
-        print("NO CI RUN FOUND for %s" % sha[:9])
-        return 4
+        # ci.yml runs only for pushes that touch C, C++, cmake or the workflow itself: a Python/docs push has no run, and that is fine
+        print("NO CI RUN for %s (the workflow is path-filtered to C/C++/cmake pushes): nothing to check" % sha[:9])
+        return 0
     for attempt in range(1, a.attempts + 1):
         j = settle(run, a.timeout)
         if j is None:
