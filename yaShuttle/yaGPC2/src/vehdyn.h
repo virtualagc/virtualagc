@@ -151,6 +151,8 @@ void vehdyn_navbase_ef(double rEf[3], double vEf[3], double Cbe[3][3]);
  * here).  And the gear: travel 0 stowed .. 1 down and locked; weight on the
  * left and right main gear and the nose gear (1 = weight). */
 void vehdyn_hardwired(unsigned w);
+/* The toe brakes, left and right, 0 (released) .. 1 (fully pressed); once used they replace the latched BRAKES ON/OFF button. */
+void vehdyn_set_brakes(double left, double right);
 void vehdyn_gear(double *pos, int wow[3]);
 /* The crew's landing indications: w[0] the gear and drag chute command relays
  * (ARM, DN; ARM, DPY, JETT), w[1] the gear position talkbacks (uplocked, down
@@ -159,6 +161,9 @@ void vehdyn_landing_status(uint16_t w[2]);
 /* The lower main wheel's height above the runway (ft) and the ground speed
  * (kt) -- the crew's cues for the gear, the chute and the brakes. */
 void vehdyn_ground_state(double *wheelFt, double *gsKt);
+/* NOSE WHEEL STEERING angle, deg, + right (PASS's CGCV_DNWC), +/-10: turns the nose gear's rolling direction */
+void vehdyn_set_nws(double deg);
+double vehdyn_nws(void);
 /* The point the state (r, v) describes: the CURRENT centre of mass, as an
  * offset from the orbiter's dry CG (Xo 1100, Yo 0, Zo 375) in body metres
  * (+X forward = -Xo, +Y right, +Z down = -Zo).  It moves with propellant,

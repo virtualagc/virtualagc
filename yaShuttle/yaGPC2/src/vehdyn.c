@@ -731,6 +731,15 @@ static double geodetic_up_speed(const double r[3], const double vr[3]) {
 #define SND_MAX 400
 static int sndN = -1;
 static double sndZ[SND_MAX], sndLnP[SND_MAX], sndTv[SND_MAX], sndWE[SND_MAX], sndWN[SND_MAX];
+/* A SOUNDING IS ONE STATION'S AIR.  It is used within SND_RANGE_M of the station (the file's own longitude and latitude),
+ * and nowhere else: the launch day's balloon at Jacksonville is not the air over a TAL site 6,000 km away.  Until
+ * 2026-12-02 it was used everywhere, and its wind (3 m/s from 328 deg at the lowest levels) was a crosswind on Ben
+ * Guerir's runway 36 in a landing meant to have none: the vehicle crabbed 2 deg left and, once the wheels took hold,
+ * rolled out 110-190 ft left of where it touched down.  Outside the range: the reference atmosphere, no wind.
+ * 500 km takes in Cape Canaveral from Jacksonville (240 km) and every landing at the launch site. */
+#define SND_RANGE_M 500000.0
+static double sndStn[3];            /* the station, a unit vector in the Earth-fixed frame */
+static int sndStnKnown;
 static void sounding_load(void) {
     if (sndN >= 0) return;
     sndN = 0;
@@ -759,6 +768,14 @@ static void sounding_load(void) {
         char *e1, *e2, *e3;
         double p = strtod(f[3], &e1), zg = strtod(f[4], &e2), t = strtod(f[5], &e3);
         if (e1 == f[3] || e2 == f[4] || e3 == f[5]) continue;     /* the header, or a gap */
+        if (!sndStnKnown) {
+            char *ea, *eb;
+            double lon = strtod(f[1], &ea) * VD_PI / 180.0, lat = strtod(f[2], &eb) * VD_PI / 180.0;
+            if (ea != f[1] && eb != f[2]) {
+                sndStn[0] = cos(lat) * cos(lon); sndStn[1] = cos(lat) * sin(lon); sndStn[2] = sin(lat);
+                sndStnKnown = 1;
+            }
+        }
         char *e4;
         double w = strtod(f[10], &e4);
         if (e4 == f[10]) w = 0.0;
@@ -781,9 +798,25 @@ static void sounding_load(void) {
     fprintf(stderr, "vehdyn: sounding %s: %d levels to %.0f m\n", path, sndN,
             sndN ? sndZ[sndN - 1] : 0.0);
 }
+/* Is the vehicle within the sounding's range of its station?  (A file with no position is used everywhere, as before.) */
+static int sounding_in_range(void) {
+    static double tWas = -1e300;
+    static int was = 1;
+    if (!sndStnKnown) return 1;
+    if (st.t == tWas) return was;
+    double M[3][3], rn = sqrt(st.r[0] * st.r[0] + st.r[1] * st.r[1] + st.r[2] * st.r[2]), c = 0.0;
+    if (rn <= 0.0) return 1;
+    phys_inertial_to_earth(st.t, M);
+    for (int i = 0; i < 3; i++)
+        c += sndStn[i] * (M[i][0] * st.r[0] + M[i][1] * st.r[1] + M[i][2] * st.r[2]) / rn;
+    tWas = st.t;
+    was = acos(c > 1.0 ? 1.0 : c < -1.0 ? -1.0 : c) * 6371000.0 <= SND_RANGE_M;
+    return was;
+}
 static int sounding_seg(double h, double *f) {
     sounding_load();
     if (sndN < 2 || h >= sndZ[sndN - 1]) return -1;
+    if (!sounding_in_range()) return -1;
     if (h < sndZ[0]) h = sndZ[0];
     int i = 0;
     while (i < sndN - 2 && h > sndZ[i + 1]) i++;
@@ -1165,7 +1198,30 @@ static bool gearArmed, gearDeploying, chuteArmed, chuteOut, chuteGone;
 static double gearPos;         /* 0 stowed .. 1 down and locked */
 static double chuteOutT = -1.0;
 static int wowMain[2], wowNose; /* weight on the left/right main gear, the nose gear */
+/* NOSE WHEEL STEERING: the angle PASS commands (CGCV_DNWC, GCDAER.hal 629-700, limited to +/-CGCS_DNWC_LIM 10 deg), set by the
+ * FF MDM model (mdmdev.c) from the command's analog output.  + steers the nose wheel to the RIGHT (the sense of + yaw rate).  It
+ * turns the nose gear's rolling direction about the ground normal, so the tyre's side force -- which resists slip ACROSS the
+ * wheel -- yaws the Orbiter; before this every wheel rolled along the body's X axis and the rollout was steered by nothing. */
+static double nwsDeg = 0.0;
+void vehdyn_set_nws(double deg) {
+    if (deg > 10.0) deg = 10.0;
+    if (deg < -10.0) deg = -10.0;
+    nwsDeg = deg;
+}
+double vehdyn_nws(void) { return nwsDeg; }
 static bool brakesOn;
+/* THE TOE BRAKES: proportional, left and right (CREW_TYPE_BRK).  Until a pedal moves, the latched BRAKES ON button works as it
+ * did (both mains, full); once a toe brake has been pressed the pedals are in use and the button is ignored. */
+static double toeL, toeR;
+static bool toeUsed;
+void vehdyn_set_brakes(double left, double right) {
+    if (left < 0.0) left = 0.0;
+    if (right < 0.0) right = 0.0;
+    if (left > 1.0) left = 1.0;
+    if (right > 1.0) right = 1.0;
+    if (!toeUsed && (left > 0.0 || right > 0.0)) toeUsed = true;
+    toeL = left; toeR = right;
+}
 /* JETT pressed while ARM was latched but before the chute was out: its relay
  * latches (its lamps light, landing-indicators-findings.md) though there is
  * nothing to release.  Not saved in captures -- the rare case only. */
@@ -1428,10 +1484,16 @@ static void ground_forces_body(double f[3], double tau[3]) {
         xn = sqrt(xn);
         for (int i = 0; i < 3; i++) xh[i] /= xn;
         double yh[3] = { n[1] * xh[2] - n[2] * xh[1], n[2] * xh[0] - n[0] * xh[2], n[0] * xh[1] - n[1] * xh[0] };
+        if (g == GEAR_N - 1 && nwsDeg != 0.0) {                  /* the nose wheel turned: yh is to the LEFT (n up, xh forward) */
+            double d = nwsDeg * VD_PI / 180.0, c = cos(d), sn = sin(d), x2[3], y2[3];
+            for (int i = 0; i < 3; i++) { x2[i] = c * xh[i] - sn * yh[i]; y2[i] = c * yh[i] + sn * xh[i]; }
+            for (int i = 0; i < 3; i++) { xh[i] = x2[i]; yh[i] = y2[i]; }
+        }
         double vl = 0.0, vs = 0.0;
         for (int i = 0; i < 3; i++) { vl += vr[i] * xh[i]; vs += vr[i] * yh[i]; }
         double sat = fabs(vl) < SLIP_MS ? vl / SLIP_MS : (vl > 0 ? 1.0 : -1.0);
-        double mu = (down ? MU_ROLL : 0.5) + ((brakesOn && g < 2 && down) ? MU_BRAKE : 0.0);
+        double brk = (g < 2 && down) ? (toeUsed ? (g == 0 ? toeL : toeR) : (brakesOn ? 1.0 : 0.0)) : 0.0;
+        double mu = (down ? MU_ROLL : 0.5) + MU_BRAKE * brk;
         double fRoll = -mu * fn * sat;
         double ss = vs / SLIP_MS;
         if (ss > 1.0) ss = 1.0;
@@ -1654,7 +1716,14 @@ static double bank_deg(void) {
 static void entry_log(void) {
     static double last = -1e9;
     double hFt = geodetic_h_ft(st.r) - (groundFt < -1e8 ? 8.3 : groundFt);
-    if (!aeroOn || st.t - last < (hFt < 400.0 ? 0.25 : 5.0)) return;   /* the flare and touchdown at 4 Hz */
+    /* YAGPC_ENTRY_LOG_S: the spacing above 400 ft (default 5 s).  A crew model that flies the pitch axis from this log
+     * needs fresher alpha than 5 s: with 5 s its attitude estimate drifts and the preflare porpoises in some runs. */
+    static double every = -1.0;
+    if (every < 0.0) {
+        const char *e = yagpc_getenv("YAGPC_ENTRY_LOG_S");
+        every = (e != NULL && atof(e) >= 0.25) ? atof(e) : 5.0;
+    }
+    if (!aeroOn || st.t - last < (hFt < 400.0 ? 0.25 : every)) return;   /* the flare and touchdown at 4 Hz */
     last = st.t;
     double r = aeroAl / (180.0 / VD_PI);
     double cl = eaCN * cos(r) - eaCA * sin(r), cd = eaCN * sin(r) + eaCA * cos(r);
