@@ -75,14 +75,21 @@ class Pedals:
         v, t = self.script[key]
         return v if time.monotonic() < t else base
 
-    def send(self):
-        now = time.monotonic()
+    def effective(self, now=None):
+        """What is actually sent, and so what the window should show: the feet or window (rudder, bl, br), the hand-controller window's forwarded keys, and a
+        crew script's commands, combined.  The window drew only the first, so the piloting app's rudder and brakes were invisible (owner, 2026-12-02)."""
+        now = time.monotonic() if now is None else now
         held = self.ctl if now - self.ctl_t < CTL_HOLD_S else set()
         kr = KEY_RUDDER * (("rudder_right" in held) - ("rudder_left" in held))
         kl, kb = ("brake_left" in held or "brake_both" in held), ("brake_right" in held or "brake_both" in held)
         rud = max(-1.0, min(1.0, self.rudder + kr + self.scripted("rudder", 0.0)))
         bl = max(0.0, min(1.0, max(self.bl, 1.0 if kl else 0.0, self.scripted("bl", 0.0))))
         br = max(0.0, min(1.0, max(self.br, 1.0 if kb else 0.0, self.scripted("br", 0.0))))
+        return rud, bl, br
+
+    def send(self):
+        now = time.monotonic()
+        rud, bl, br = self.effective(now)
         cur = (round(rud * FULL), round(bl * 32767), round(br * 32767))
         if cur == self.last and now - self.last_t < SEND_S * 5:
             return
@@ -199,11 +206,12 @@ def window(p, scale, js, prof):
         screen.fill((24, 26, 30))
         for k, rc in rects.items():
             pg.draw.rect(screen, (60, 64, 72), rc, border_radius=5)
+        eff = dict(zip(("rudder", "bl", "br"), p.effective()))
         rc = rects["rudder"]
-        pg.draw.rect(screen, (210, 150, 40), pg.Rect(rc.centerx + int(p.rudder * rc.width / 2) - 7, rc.top - 5, 14, rc.height + 10))
+        pg.draw.rect(screen, (210, 150, 40), pg.Rect(rc.centerx + int(eff["rudder"] * rc.width / 2) - 7, rc.top - 5, 14, rc.height + 10))
         for k in ("bl", "br"):
             rc = rects[k]
-            pg.draw.rect(screen, (200, 60, 50), pg.Rect(rc.left, rc.top, int(getattr(p, k) * rc.width), rc.height))
+            pg.draw.rect(screen, (200, 60, 50), pg.Rect(rc.left, rc.top, int(eff[k] * rc.width), rc.height))
         screen.blit(font.render("RUDDER   (A / D)", True, (190, 190, 190)), (rects["rudder"].left, rects["rudder"].top - int(32 * scale)))
         screen.blit(font.render("LEFT BRAKE (Z)", True, (190, 190, 190)), (rects["bl"].left, rects["bl"].top - int(32 * scale)))
         screen.blit(font.render("RIGHT BRAKE (X)", True, (190, 190, 190)), (rects["br"].left, rects["br"].top - int(32 * scale)))

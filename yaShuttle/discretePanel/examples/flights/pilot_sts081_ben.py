@@ -111,6 +111,8 @@ def main():
         env["FLY_PILOT"] = "1"
     if a.crew_model:
         env.update(FLY_CREW_LATERAL="1", FLY_CREW_PITCH="1", FLY_CREW_ROLLOUT="1")
+        if not a.no_pedals:                  # the pedals window is up to receive them: the app brakes with the toe brakes (both, full), as a person would
+            env["FLY_TOE_BRAKES"] = "1.0"
         print("pilot_sts081_ben: the piloting app (crew model) flies the landing: a display aid, steering from the simulator's own "
               "position and speed", flush=True)
     helpers = []
