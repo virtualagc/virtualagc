@@ -23,7 +23,7 @@ WHAT IT DOES.
              size, colours -- is saved with it.
     Caption  Start the caption box (subtitles.py) with the look the layout
              file holds, or Stop the one this window started.
-    Speed    1x to 16x simulated time per wall second, changed while the
+    Speed    0.25x to 4x simulated time per wall second, changed while the
              vehicle runs -- fast through long quiet stretches (about 4x is
              what a 2026 host manages; more asks for what it can do).
     Hand     Start the hand controllers (handcontrollers.py) for one
@@ -47,6 +47,7 @@ import os
 import signal
 import re
 import subprocess
+import tempfile
 import threading
 import sys
 import time
@@ -72,6 +73,7 @@ C_NOTE = "#b0c4de"
 C_STATUS = "#c0c0c0"
 # The space around a button, used again between rows of them.
 BUTTON_GAP = 2
+RATES = (0.25, 0.5, 1, 2, 3, 4)        # the SPEED buttons: simulated seconds per wall second
 # macOS COUNTS IN POINTS, two physical pixels each on a Retina screen, where
 # Linux Tk counts physical pixels -- so every margin and gap below, written in
 # Linux's pixels, came out twice as big there.  pad() halves them on macOS.
@@ -377,10 +379,15 @@ class Manager(object):
         # when asked for 8 -- and MEDS2 kept taking every fill throughout; 8x
         # and 16x are here for faster hosts (Ron, 2026-10-06): asking for more
         # than the host can do just gets what it can.
+        # The rates a run is watched at (owner, 2026-12-02): slow enough to see a flare, up to what a host can do.  The button of the rate in
+        # force is drawn differently, as the pacer has it (the rate file simulatePASS writes), so it need not be read off the clocks.
         self._section("SPEED", bold)
         row = self._row()
-        for x in (1, 2, 4, 8, 16):
-            self._button(row, "%dx" % x, lambda x=x: self.set_rate(x))
+        self._rate_buttons = {}
+        for x in RATES:
+            self._rate_buttons[x] = self._button(row, "%gx" % x, lambda x=x: self.set_rate(x), width=5)
+        self._rate_shown = None
+        self.root.after(200, self._rate_poll)
 
         self._section("SIMULATION", bold)
         row = self._row()
@@ -466,7 +473,7 @@ class Manager(object):
         show_end()
         return entry
 
-    def _button(self, row, text, command, wide=False):
+    def _button(self, row, text, command, wide=False, width=None):
         # AT LEAST AS WIDE AS ITS LABEL.  The width is in characters and was
         # once fixed at 7 or 8, which silently clipped anything longer: "Save
         # & Quit" read "ave & qui" and "End Simulation" read "nd Simulatio".
@@ -474,11 +481,11 @@ class Manager(object):
         # share one row; `wide` is kept so existing calls still read sensibly
         # but no longer changes the width, since the label decides it.
         if sys.platform == "darwin":
-            b = self._mac_button(row, text, command)
+            b = self._mac_button(row, text, command, width=width)
             b.pack(side="left", padx=BUTTON_GAP)
             return b
         b = tk.Button(row, text=text, command=command,
-                      width=max(6, len(text)),
+                      width=width or max(6, len(text)),
                       bg="#3c3c3c", fg=C_FG, activebackground="#505050",
                       activeforeground=C_FG, highlightbackground=C_BG,
                       relief="raised")
@@ -1324,6 +1331,26 @@ class Manager(object):
     def set_rate(self, x):
         if self._session("rate %g" % x):
             self.say("Speed %gx asked for: simulated seconds per wall second" % x)
+
+    def _rate_poll(self):
+        """Mark the button of the rate in force (twice a second): the value in simulatePASS's rate file, which is what the pacer reads, so a rate
+        set from a script or another window shows as well as one set here.  It is the rate ASKED for; a host that cannot keep up does less."""
+        try:
+            with open(os.path.join(tempfile.gettempdir(), "simulatePASS-rate-%d" % (self.args.port_base if self.args.port_base is not None else D.PORT_BASE))) as fh:
+                now = float(fh.read().split()[0])
+        except (OSError, ValueError, IndexError):
+            now = None
+        self._rate_shown = now
+        for x, b in self._rate_buttons.items():       # every time: a label drawn as a button (macOS) repaints itself on hover
+            on = now is not None and abs(x - now) < 1e-6
+            try:
+                if on:
+                    b.configure(bg="#2f6690", activebackground="#3d7bab", relief="sunken", bd=3)
+                else:
+                    b.configure(bg="#3c3c3c", activebackground="#505050", relief="raised", bd=2)
+            except tk.TclError:
+                pass
+        self.root.after(500, self._rate_poll)
 
     def end_simulation(self):
         """The only control here that destroys a run without saving it, so it
