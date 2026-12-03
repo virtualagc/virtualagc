@@ -2676,6 +2676,12 @@ def transmittance_table():
     return np.exp(-tau).astype(np.float32)
 
 
+# THE SEA'S ROUGHNESS FOR THE SUN'S AND MOON'S GLINT: the Blinn exponent of the reflection lobe (large = a calm sea, a narrow lobe) and its peak
+# (this / pi, in the units of land's brightness).  Cox-Munk: the mean-square wave slope is 0.003 + 0.00512 U (U the wind, m/s), and an exponent
+# of about 2 / slope^2: 200 is a calm 1.4 m/s, 60 a breeze of 6.  Settable for trying: NSTS_GLINT_EXP, NSTS_GLINT_PEAK.
+GLINT_EXP = "%g" % float(os.environ.get("NSTS_GLINT_EXP", "200"))
+GLINT_PEAK = "%g" % float(os.environ.get("NSTS_GLINT_PEAK", "8"))
+
 EARTH_FS = """
 #version 410 core
 in vec2 vNdc;
@@ -3061,7 +3067,7 @@ void main() {
         // NO HARD SWITCH AT THE HORIZON: the glint was cut by step(0, mus) where the Sun crosses the ground's horizon, but there `ts` (the
         // Sun's light through the air, fading over the Sun's disk) is still 0.5 and the Fresnel reflection is at its brightest -- so a
         // sunrise or sunset glint ended in a straight line (owner, 2026-12-02).  `ts` alone carries the fade.
-        float spec = water * fres * pow(max(dot(n, hv), 0.0), 200.0) * 8.0 / PI;
+        float spec = water * fres * pow(max(dot(n, hv), 0.0), """ + GLINT_EXP + """) * """ + GLINT_PEAK + """ / PI;
         // Moonlight, on the night side's scale with the city lights: the
         // ground lit by the Moon (its brightness by phase, Allen's lunar
         // magnitudes), and the Moon's glint on the sea.
@@ -3072,7 +3078,7 @@ void main() {
         vec3 tm = sunlight(RG, dot(normalize(o + tg * d), normalize(md * vec3(1.0, 1.0, K))));
         vec3 hm = normalize(md - dirEF);
         float fresm = 0.02 + 0.98 * pow(1.0 - max(dot(-dirEF, hm), 0.0), 5.0);
-        float specm = water * fresm * pow(max(dot(n, hm), 0.0), 200.0) * 8.0 / PI;      // the Moon's: `tm` carries the fade, as the Sun's `ts`
+        float specm = water * fresm * pow(max(dot(n, hm), 0.0), """ + GLINT_EXP + """) * """ + GLINT_PEAK + """ / PI;      // the Moon's: `tm` carries the fade, as the Sun's `ts`
         vec3 moonlit = (albedo / PI * max(mum, 0.0) + specm) * tm * phase * uMoonGain;
         // And a faint terrain by starlight and airglow, a fraction of an overhead full Moon's, so that a
         // moonless night still shows the coast, the fields and the runway rather than flat black.
