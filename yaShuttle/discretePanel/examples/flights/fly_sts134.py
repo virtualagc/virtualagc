@@ -1538,7 +1538,7 @@ class Flight:
         # to turn at: a command referred to the present path angle alone lags a ramp by (rate x lag) -- tal65's preflare
         th_cmd = gam + a_cmd + g("T_LEAD_S", 1.2) * gdot_cmd
         u = (g("K_TH_FLARE", 0.8) if low else g("K_TH", 0.6)) * (th_cmd - th) / G
-        u = max(-(g("U_DOWN_FLARE", 0.45) if low else g("U_MAX", 0.5)), min(g("U_MAX", 0.5), u))      # nose-down pulses are limited in the flare
+        u = max(-(g("U_DOWN_FLARE", 0.15) if low else g("U_MAX", 0.25)), min(g("U_MAX", 0.25), u))      # nose-down pulses are limited in the flare
         # NO NOSE-UP PULSE WHILE AN ELEVON IS NEAR ITS LIMIT CHECK: PASS annunciates FCS SAT POS when an elevon's feedback passes +12 deg while the
         # Orbiter is in the air (GACLIM.hal); PASS's own flares stay under 9, this app's reached 12-14 (owner's demo-manual6, 2026-12-02)
         # (positive elevon is trailing-edge DOWN, i.e. nose-down: t1b's spikes to 14-16 deg came with NOSE-DOWN pulses, u < 0 -- the first version of this
@@ -1546,7 +1546,7 @@ class Flight:
         if u < 0.0 and st.get("elev_max", 0.0) >= g("ELEV_CAP", 9.0):
             u = 0.0
         elif u < 0.0 and low:
-            u = max(u, -g("U_DOWN_CAPPED", 0.3))
+            u = max(u, -g("U_DOWN_CAPPED", 0.15))
         self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
                  % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
         if wh < g("HOLD_FT", 10.0):
