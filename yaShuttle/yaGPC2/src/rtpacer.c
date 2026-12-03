@@ -205,7 +205,7 @@ static void rate_poll(RTPacer *p) {
     p->simStartUs = p->cpu->elapsedTimeUs;
     p->idleStartWallSeconds = now;
     p->idleStartSimUs = p->simStartUs;
-    fprintf(stderr, "rtpacer: gpc=%d %s %g -> %g at sim t=%.3f s\n", p->gpcId, wasPaused ? "RESUMED, rate" : "rate", p->factor, v,
+    fprintf(stderr, "rtpacer: gpc=%d %s %g -> %g at sim t=%.3f s\n", p->gpcId, wasPaused ? "RESUMED, rate" : "rate", wasPaused ? 0.0 : p->factor, v,
             p->cpu->elapsedTimeUs / 1e6);
     p->factor = v;
 }
