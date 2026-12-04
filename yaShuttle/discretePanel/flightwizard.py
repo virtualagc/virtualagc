@@ -333,7 +333,7 @@ class Asker:
             if raw.lower() == "q":
                 print("flightwizard: quit")
                 sys.exit(0)
-            if raw.lower() == "b":
+            if raw.lower() == "b" and self.stage != "mission":      # the mission menu is the first: nothing to go back to
                 raise Back()
             if raw == "":
                 return default
@@ -747,7 +747,7 @@ def choose_mission(a, asker, settings):
             print("Which mission is being simulated?")
             for i, (x, xp, text) in enumerate(ents):
                 print("  %d  %s%s" % (i, text, "" if x["combos"] else "   (not available yet)"))
-            print("(B goes back to the preceding menu, Q quits, at any prompt)")
+            print("(Q quits, at any prompt)")
             last = WM.mission(settings.get("_mission", "")) or ready[0]
             lasti = next((i for i, e in enumerate(ents) if e[0] is last and e[1] == settings.get("_pass", e[1])), 0)
             asker.stage = "mission"
@@ -851,9 +851,7 @@ def main():
         try:
             return interview_and_run(a, asker, settings)
         except Back:                        # B at a prompt: the preceding menu
-            if asker.stage == "mission":
-                print("(that is the first menu)")
-            elif asker.stage == "scenario":
+            if asker.stage == "scenario":
                 a.mission = a.pass_id = a.controls = None       # the mission menu again
                 a.words = []
             else:
@@ -873,6 +871,7 @@ def interview_and_run(a, asker, settings):
             print("  %d  %s" % (i, menu_text(k)))
         if a.yes:
             sys.exit("flightwizard: name a scenario")
+        print("(B goes back to the preceding menu, Q quits, at any prompt)")
         asker.stage = "scenario"
         scn_id = ORDER[asker.ask("Number", 1, int, range(len(ORDER)))]
     asker.stage = "later"

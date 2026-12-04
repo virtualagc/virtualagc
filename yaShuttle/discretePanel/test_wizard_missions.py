@@ -115,13 +115,27 @@ check(W.menu_text("ipl") == "IPL (6 minutes)" and W.menu_text("prelaunch") == "P
 import builtins
 _in = builtins.input
 try:
-    for word, exc in (("b", W.Back), ("Q", SystemExit)):
+    for word, exc, stage in (("b", W.Back, "scenario"), ("Q", SystemExit, "scenario"), ("Q", SystemExit, "mission")):
         builtins.input = lambda prompt, w=word: w
+        try:
+            k = W.Asker(False, {})
+            k.stage = stage
+            k.ask("Number", 0, int, range(3))
+            check(False, "%s raises" % word)
+        except exc:
+            check(True, "%s at a %s prompt: %s" % (word, stage, exc.__name__))
+        continue
         try:
             W.Asker(False, {}).ask("Number", 0, int, range(3))
             check(False, "%s raises" % word)
         except exc:
             check(True, "%s at a prompt: %s" % (word, exc.__name__))
+    # B at the mission menu is not an answer: it is asked again (here the second answer is a number)
+    answers = iter(["b", "1"])
+    builtins.input = lambda prompt: next(answers)
+    k = W.Asker(False, {})
+    k.stage = "mission"
+    check(k.ask("Number", 0, int, range(3)) == 1, "B at the mission menu is not understood (nothing precedes it)")
 finally:
     builtins.input = _in
 
