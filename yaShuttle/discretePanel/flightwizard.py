@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""FLIGHT WIZARD: pick the part of the STS-134 flight you want to fly, and get the command that flies it.
+"""FLIGHT WIZARD: pick the mission and the part of its flight you want to fly, and get the command that flies it.
 
-    python3 flightwizard.py                 ask everything
-    python3 flightwizard.py launch          go straight to a scenario (see --list)
+    python3 flightwizard.py                 ask everything: the mission first, then the part of the flight
+    python3 flightwizard.py sts134 launch   go straight to a mission and a scenario (see --list)
+    python3 flightwizard.py launch          a scenario alone is the mission you used last
 
-It asks which part of the flight, a handful of options (the window size as a percentage, the number of CRTs, which
+It begins with the MISSION being simulated (STS-134, STS-81).  Only combinations of mission, PASS build and crew-station controls
+known to fly are offered, so the PASS build and glass or pre-glass cockpit are asked only when a mission has more than one (--pass and
+--controls name them).    It then asks which part of the flight, a handful of options (the window size as a percentage, the number of CRTs, which
 out-the-window views, the layout, ...), prepares a run directory, and then prints the command, runs it, or both.
 Your answers are remembered PER SCENARIO (what you chose for the launch is not what you chose for the docking) and
 offered as the defaults next time; a scenario can be put back to the distribution defaults.
@@ -51,26 +54,30 @@ sys.path.insert(0, os.path.join(YAGPC2, "tools"))
 LOCAL = os.environ.get("FLIGHTWIZARD_LOCAL") or os.path.join(HERE, "local")     # the environment variable is for tests
 SETTINGS = os.path.join(LOCAL, "wizard-settings.json")
 
-# ---- the volumes, most inclusive first.  The digests are the volumes' contents (the .7z are their encrypted forms).
-TIERS = [
-    {"name": "T1", "sha": "9bdc5531838c45957aa42ec50a6683d094c88159decf16376c2776713b6530c4", "archive": "OI340700-OPS1.7z",
-     "has": {"launch", "landing", "orbit"}, "text": "the whole volume: launch and aborts, landings, orbit"},
-    {"name": "T1-no16", "sha": "25ef02250c865586c7b575902c1ab1efdcb1e93fbf9c483bc6bf96607a2cf761", "archive": "OI340700-OPS3.7z",
-     "has": {"landing", "orbit"}, "text": "no OPS 1/6: landings and orbit, no launch or aborts"},
-    {"name": "T1-no136", "sha": "916a53b7cdc1201919b52abdad24bbedc8e1d8da84a22239fc07e28c5fb20452", "archive": "OI340700-OPS2.7z",
-     "has": {"orbit"}, "text": "no OPS 1/3/6: orbit, rendezvous and docking, undocking"},
-]
-OPS0 = {"name": "OPS0", "archive": "OI340700-OPS0.7z", "has": set(), "text": "the boot volume (no snapshot runs on it)"}
-PASSWORD_ORDER = [t["archive"] for t in TIERS] + [OPS0["archive"]]      # OPS1, OPS3, OPS2, OPS0
+import wizard_missions as WM  # noqa: E402
 
-SNAPSHOT_ARCHIVE = os.path.join(HERE, "STS134-snapshots.7z")
-if not os.path.isfile(SNAPSHOT_ARCHIVE):    # a copy kept under local/ (tests, or before it was shipped)
-    SNAPSHOT_ARCHIVE = os.path.join(LOCAL, "snapshots", "STS134-snapshots.7z")
-# Where unpacked snapshots may be: a folder named for the archive (what an unpacker normally makes) beside the archive,
-# or the folder the wizard itself unpacks to.
-SNAPSHOT_DIRS = [os.path.join(HERE, "STS134-snapshots"), os.path.join(LOCAL, "snapshots", "STS134-snapshots"),
-                 os.path.join(LOCAL, "snapshots", "unpacked")]
-SNAPSHOT_DIR = SNAPSHOT_DIRS[-1]
+# ---- the volumes, most inclusive first.  The digests are the volumes' contents (the .7z are their encrypted forms).  What follows is
+# the CHOSEN MISSION'S: use_combo() sets it (STS-134's until a mission is chosen), from wizard_missions.py.
+TIERS = OPS0 = PASSWORD_ORDER = SNAPSHOT_ARCHIVE = SNAPSHOT_DIRS = SNAPSHOT_DIR = COMBO = MISSION = None
+
+
+def use_combo(mission, combo):
+    """Make MISSION's COMBO (a PASS build with its controls) the one the rest of the wizard works on: its volumes, its snapshot set,
+    its scenarios and starts."""
+    global TIERS, OPS0, PASSWORD_ORDER, SNAPSHOT_ARCHIVE, SNAPSHOT_DIRS, SNAPSHOT_DIR, COMBO, MISSION, SCENARIOS, ORDER, STARTS
+    MISSION, COMBO = mission, combo
+    TIERS, OPS0 = combo["tiers"], combo["ops0"]
+    PASSWORD_ORDER = [t["archive"] for t in TIERS] + [OPS0["archive"]]      # the most inclusive first: OPS1, OPS3, OPS2, OPS0
+    SNAPSHOT_ARCHIVE = os.path.join(HERE, combo["snapshot_archive"])
+    if not os.path.isfile(SNAPSHOT_ARCHIVE):    # a copy kept under local/ (tests, or before it was shipped)
+        SNAPSHOT_ARCHIVE = os.path.join(LOCAL, "snapshots", combo["snapshot_archive"])
+    # Where unpacked snapshots may be: a folder named for the archive (what an unpacker normally makes) beside the archive,
+    # or the folder the wizard itself unpacks to.
+    SNAPSHOT_DIRS = [os.path.join(HERE, combo["snapshot_folder"]), os.path.join(LOCAL, "snapshots", combo["snapshot_folder"]),
+                     os.path.join(LOCAL, "snapshots", "unpacked")]
+    SNAPSHOT_DIR = SNAPSHOT_DIRS[-1]
+    SCENARIOS, ORDER = scenarios_for(combo)
+    STARTS = combo.get("starts", STS134_STARTS)
 
 
 TARGETS = os.path.join(FLIGHTS, "sts134-targets.txt")
@@ -115,7 +122,7 @@ FLIGHT_SECONDS = {"ipl": 360, "prelaunch": 3000, "launch": 4400, "rtls": 2500, "
 # stage is the one that restores that snapshot (a stage restores the capture before it); seconds are measured from the
 # runs (rendezvous: GMT of each snapshot to the hard mate at 138/10:42:31; landing: capture times of a full run to the
 # wheels stopped).  A start whose snapshot is not in your set is not offered.
-STARTS = {
+STS134_STARTS = {
     "rendezvous": [
         ("uplink", "the ground uplink on flight day 3, the ISS still hours away (the whole rendezvous)",
          "ST4-rndz-dock-T1no136/sts134r-uplink", "RNDZNAV", 16600, None),
@@ -232,8 +239,24 @@ def scenario_table():
     return t
 
 
-SCENARIOS = scenario_table()
-ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "return", "landing"]
+STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "return", "landing"]
+
+
+def scenarios_for(combo):
+    """(the scenario table, the order) of a combo: STS-134's, with the combo's own entries replacing or removing (None) some."""
+    table = scenario_table()
+    order = list(combo.get("order", STS134_ORDER))
+    for k, over in (combo.get("scenarios") or {}).items():
+        if over is None:
+            table.pop(k, None)
+        elif k in table:
+            table[k].update(over)
+        else:
+            table[k] = dict(over)
+    return table, [k for k in order if k in table]
+
+
+use_combo(WM.MISSIONS[0], WM.MISSIONS[0]["combos"][0])
 
 
 # ---------------------------------------------------------------- settings (per scenario)
@@ -329,7 +352,7 @@ def sha256_of(path):
 def plain_volumes():
     """{sha256: path} of the unencrypted volumes found."""
     found = {}
-    skip = {"local", "examples", "portview", "textures", "__pycache__", "STS134-snapshots"}
+    skip = {"local", "examples", "portview", "textures", "__pycache__"} | {c["snapshot_folder"] for m in WM.MISSIONS for c in m["combos"]}
     for top in (os.path.join(LOCAL, "tapes"), HERE):
         for dp, dn, fn in os.walk(top):          # also the folders an unpacker makes (OI340700-OPS1/), two levels down
             dn[:] = [] if os.path.relpath(dp, top).count(os.sep) >= 1 else sorted(d for d in dn if d not in skip)
@@ -449,12 +472,12 @@ def snapshot_rows():
         for r in rows:
             r["_dir"] = where[r["name"]]
         return rows
-    idx = os.path.join(os.path.dirname(SNAPSHOT_ARCHIVE), "snapshot-index.json")
+    idx = os.path.join(os.path.dirname(SNAPSHOT_ARCHIVE), COMBO.get("snapshot_index", "snapshot-index.json"))
     if os.path.isfile(SNAPSHOT_ARCHIVE) and os.path.isfile(idx):
         return json.load(open(idx))["snapshots"]
-    sys.exit("flightwizard: no snapshots.  Put the snapshot archive STS134-snapshots.7z and its snapshot-index.json in\n"
-             "  %s\n  (or unpack STS134-snapshots.7z there with your usual unpacker: the folder it makes, STS134-snapshots/, is found.)"
-             % os.path.dirname(SNAPSHOT_ARCHIVE))
+    sys.exit("flightwizard: no snapshots.  Put the snapshot archive %s and its %s in\n"
+             "  %s\n  (or unpack %s there with your usual unpacker: the folder it makes, %s/, is found.)"
+             % (COMBO["snapshot_archive"], COMBO.get("snapshot_index", "snapshot-index.json"), os.path.dirname(SNAPSHOT_ARCHIVE), COMBO["snapshot_archive"], COMBO["snapshot_folder"]))
 
 
 def accepted_digests(row):
@@ -675,11 +698,80 @@ def layouts():
     return sorted(f for f in os.listdir(HERE) if f.endswith(".layout"))
 
 
+# ---------------------------------------------------------------- the mission
+def choose_mission(a, asker, settings):
+    """The wizard begins here: which mission is being simulated.  Then the PASS build and the controls, but only if the mission has more
+    than one of either that is known to fly.  Sets the wizard's volumes, snapshot set and scenarios (use_combo) and a.scenario."""
+    words = list(a.words)
+    m = WM.mission(a.mission) if a.mission else None
+    if a.mission and m is None:
+        sys.exit("flightwizard: no mission %s (here: %s)" % (a.mission, ", ".join(x["id"] for x in WM.MISSIONS)))
+    if m is None and words and WM.mission(words[0]):
+        m = WM.mission(words.pop(0))
+    a.scenario = words.pop(0) if words else None
+    if words:
+        sys.exit("flightwizard: too many words: %s" % " ".join(words))
+    ready = [x for x in WM.MISSIONS if x["combos"]]
+    if m is None:
+        if a.scenario:                          # a bare scenario: the mission used last (STS-134 before there were two)
+            m = WM.mission(settings.get("_mission", "")) or ready[0]
+        elif len(ready) == 1 and len(WM.MISSIONS) == 1:
+            m = ready[0]
+        else:
+            if a.yes:
+                sys.exit("flightwizard: name a mission (%s)" % ", ".join(x["id"] for x in ready))
+            print("Which mission is being simulated?")
+            for i, x in enumerate(WM.MISSIONS):
+                print("  %d  %s%s" % (i, x["title"], "" if x["combos"] else "   (not available yet)"))
+            last = WM.mission(settings.get("_mission", "")) or ready[0]
+            while True:
+                m = WM.MISSIONS[asker.ask("Number", WM.MISSIONS.index(last), int, range(len(WM.MISSIONS)))]
+                if m["combos"]:
+                    break
+                print("  %s is not available yet: its volumes and snapshot set are not shipped." % m["id"])
+    if not m["combos"]:
+        sys.exit("flightwizard: %s is not available yet: its volumes and snapshot set are not shipped." % m["id"])
+    builds = WM.passes(m)
+    pid = a.pass_id
+    if pid is None:
+        if len(builds) > 1:
+            print("%s flies with more than one PASS build:" % m["id"])
+            for i, (k, label) in enumerate(builds):
+                print("  %d  %s" % (i, label))
+            pid = builds[asker.ask("Number", 0, int, range(len(builds)))][0]
+        else:
+            pid = builds[0][0]
+    elif pid not in [b[0] for b in builds]:
+        sys.exit("flightwizard: %s has no PASS build %s (here: %s)" % (m["id"], pid, ", ".join(b[0] for b in builds)))
+    ctl = WM.controls_for(m, pid)
+    cid = a.controls
+    if cid is None:
+        if len(ctl) > 1:
+            print("%s with %s has more than one set of controls:" % (m["id"], pid))
+            for i, (k, label) in enumerate(ctl):
+                print("  %d  %s" % (i, label))
+            cid = ctl[asker.ask("Number", 0, int, range(len(ctl)))][0]
+        else:
+            cid = ctl[0][0]
+    elif cid not in [c[0] for c in ctl]:
+        sys.exit("flightwizard: %s with %s has no %s controls (here: %s)" % (m["id"], pid, cid, ", ".join(c[0] for c in ctl)))
+    use_combo(m, WM.combo(m, pid, cid))
+    if a.scenario and a.scenario not in ORDER:
+        sys.exit("flightwizard: %s has no scenario %s (here: %s)" % (m["id"], a.scenario, ", ".join(ORDER)))
+    a.mission_changed = settings.get("_mission") != m["id"]
+    settings["_mission"] = m["id"]
+    a.mission_chosen = m["id"]
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("scenario", nargs="?", choices=ORDER, help="skip the menu")
-    ap.add_argument("--list", action="store_true", help="list the scenarios and exit")
+    ap.add_argument("words", nargs="*", metavar="[MISSION] [SCENARIO]",
+                    help="skip the menus: the mission (STS-134, STS-81) and/or the scenario; a scenario alone is the last mission's")
+    ap.add_argument("--mission", help="the mission (same as naming it first)")
+    ap.add_argument("--pass", dest="pass_id", help="the PASS build, when the mission has more than one that flies")
+    ap.add_argument("--controls", help="glass or pre-glass, when the mission has both")
+    ap.add_argument("--list", action="store_true", help="list the missions and scenarios and exit")
     ap.add_argument("--yes", action="store_true", help="ask nothing: take the remembered (or default) answers")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="an answer given in advance (see --list-options)")
     ap.add_argument("--list-options", action="store_true")
@@ -699,20 +791,32 @@ def main():
         return
 
     if a.list or a.list_options:
+        for m in WM.MISSIONS:
+            if not m["combos"]:
+                print("%s -- not available yet (its volumes and snapshot set are not shipped)\n" % m["title"])
+                continue
+            for c in m["combos"]:
+                use_combo(m, c)
+                print("%s%s" % (m["title"], "" if len(m["combos"]) == 1 else "  [%s, %s]" % (c["pass"], c["controls"])))
+                if a.list_options:
+                    print("  stop, by scenario (choices; default):")
+                    for k in ORDER:
+                        st = SCENARIOS[k].get("stop")
+                        if st:
+                            print("    %-11s %s; %s" % (k, ", ".join(st[1]), st[2]))
+                else:
+                    for k in ORDER:
+                        print("  %-11s %s" % (k, SCENARIOS[k]["title"]))
+                print()
         if a.list_options:
+            print("options:")
             for k, (q, kind, d) in OPTIONS.items():
-                print("%-10s %s (default %s)" % (k, q, d))
-            print("\nstop, by scenario (choices; default):")
-            for k in ORDER:
-                st = SCENARIOS[k].get("stop")
-                if st:
-                    print("  %-11s %s; %s" % (k, ", ".join(st[1]), st[2]))
-        else:
-            for k in ORDER:
-                print("%-11s %s" % (k, SCENARIOS[k]["title"]))
+                print("  %-10s %s (default %s)" % (k, q, d))
         return
 
     asker = Asker(a.yes, {})
+    settings = load_settings()
+    choose_mission(a, asker, settings)
     if a.scenario:
         scn_id = a.scenario
     else:
@@ -723,14 +827,14 @@ def main():
             sys.exit("flightwizard: name a scenario")
         scn_id = ORDER[asker.ask("Number", 1, int, range(len(ORDER)))]
     sc = SCENARIOS[scn_id]
+    skey = COMBO.get("settings_prefix", "") + scn_id      # answers are remembered per mission and scenario
     print("\n%s\n%s\n" % (sc["title"], sc["note"]))
 
-    settings = load_settings()
     dflt = defaults_for(sc)
     if a.reset:
-        settings.pop(scn_id, None)
+        settings.pop(skey, None)
     mine = dict(dflt)
-    mine.update({k: v for k, v in settings.get(scn_id, {}).items() if k in dflt})
+    mine.update({k: v for k, v in settings.get(skey, {}).items() if k in dflt})
     if mine.get("station") == "all":                # what an earlier version called it
         mine["station"] = "both"
     for item in a.set:
@@ -784,7 +888,7 @@ def main():
         changed = choice != "k"
         if choice == "r":
             mine = dict(dflt)
-            settings.pop(scn_id, None)
+            settings.pop(skey, None)
         if choice == "c":
             if layouts():
                 print("Layouts here: %s" % ", ".join(layouts()))
@@ -813,12 +917,12 @@ def main():
         if a.yes:
             sys.exit("flightwizard: coast needs --set when=...")
         mine["when"] = asker.ask(OPTIONS["when"][0], "", str)
-    if changed and not a.no_save:               # --yes and --set answers are one-off: never remembered
+    if (changed or a.mission_changed) and not a.no_save and not a.yes:               # --yes and --set answers are one-off: never remembered
         keep = {k: v for k, v in mine.items() if v != dflt.get(k) and k != "when"}
         if keep:
-            settings[scn_id] = {k: v for k, v in mine.items() if k != "when"}
+            settings[skey] = {k: v for k, v in mine.items() if k != "when"}
         else:
-            settings.pop(scn_id, None)
+            settings.pop(skey, None)
         save_settings(settings)
 
     mode = a.mode
@@ -856,7 +960,7 @@ def main():
                 sys.exit(1)
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    run = os.path.join(LOCAL, "runs", "%s-%s" % (scn_id, stamp))
+    run = os.path.join(LOCAL, "runs", "%s%s-%s" % (COMBO.get("run_prefix", ""), scn_id, stamp))
     os.makedirs(run, exist_ok=True)
     if sc["capture"]:
         stage_snapshot(row, os.path.join(run, sc["capture"]), vols, asker)

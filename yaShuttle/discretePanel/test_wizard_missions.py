@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Tests for the flight wizard's mission-first flow (wizard_missions.py, flightwizard.choose_mission/use_combo): no simulation, no tape.
+
+    python3 test_wizard_missions.py
+"""
+import copy
+import os
+import sys
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import wizard_missions as WM  # noqa: E402
+import flightwizard as W  # noqa: E402
+
+FAILED = []
+
+
+def check(ok, what):
+    print("%s  %s" % ("ok  " if ok else "FAIL", what))
+    if not ok:
+        FAILED.append(what)
+
+
+class Ask:
+    """An asker that answers from a script and records what it was asked."""
+
+    def __init__(self, *answers, yes=False):
+        self.yes, self.answers, self.asked = yes, list(answers), []
+
+    def ask(self, prompt, default, kind=str, choices=None, clearable=False):
+        self.asked.append(prompt)
+        return self.answers.pop(0) if self.answers else default
+
+
+def args(**kw):
+    d = dict(words=[], mission=None, pass_id=None, controls=None, yes=False, scenario=None)
+    d.update(kw)
+    return types.SimpleNamespace(**d)
+
+
+M134 = WM.MISSIONS[0]
+SAVED = copy.deepcopy(WM.MISSIONS)
+
+# ---- names
+check(WM.mission("sts134") is M134 and WM.mission("STS-134") is M134 and WM.mission("134") is M134, "a mission is found by STS-134, sts134 or 134")
+check(WM.mission("launch") is None, "a scenario is not a mission")
+check([p[0] for p in WM.passes(M134)] == ["OI340700"] and [c[0] for c in WM.controls_for(M134, "OI340700")] == ["glass"], "STS-134: one PASS build, glass")
+
+# ---- one combo: nothing about PASS or controls is asked
+ask = Ask()
+a = args(words=["sts134", "tal"])
+W.choose_mission(a, ask, {})
+check(a.scenario == "tal" and W.MISSION is M134 and not ask.asked, "STS-134 tal named: no question asked")
+a = args(words=["rtls"])
+W.choose_mission(a, Ask(), {"_mission": "STS-134"})
+check(a.scenario == "rtls" and W.MISSION is M134, "a bare scenario is the last mission's (the old command line still works)")
+
+# ---- the menu asks the mission first, and says what is not available
+ask = Ask(0)
+a = args()
+W.choose_mission(a, ask, {})
+check(ask.asked == ["Number"] and a.scenario is None and W.MISSION is M134, "no words: it asks which mission (one question)")
+try:
+    W.choose_mission(args(words=["sts81"]), Ask(), {})
+    ok = not WM.mission("sts81")["combos"]
+except SystemExit as e:
+    ok = "not available yet" in str(e)
+check(ok, "a mission whose volumes are not shipped is refused, saying so")
+
+# ---- a mission with two PASS builds and two sets of controls asks for each, and only then
+extra = dict(M134["combos"][0], **{"pass": "OI340600", "pass_label": "OI-34 (OI340600)", "controls": WM.GLASS})
+pre = dict(extra, controls=WM.PRE_GLASS)
+fake = {"id": "STS-99", "title": "fake", "combos": [M134["combos"][0], extra, pre]}
+WM.MISSIONS.append(fake)
+ask = Ask(1, 1)
+a = args(words=["sts99", "launch"])
+W.choose_mission(a, ask, {})
+check(len(ask.asked) == 2 and W.COMBO is pre, "two PASS builds, two controls: asks both, and gets the pre-glass OI340600 combo")
+ask = Ask()
+W.choose_mission(args(words=["sts99", "launch"], pass_id="OI340700"), ask, {})
+check(not ask.asked and W.COMBO is M134["combos"][0], "--pass names the build: the one set of controls is not asked")
+ask = Ask()
+W.choose_mission(args(words=["sts99", "launch"], pass_id="OI340600", controls="glass"), ask, {})
+check(not ask.asked and W.COMBO is extra, "--pass and --controls ask nothing")
+try:
+    W.choose_mission(args(words=["sts99"], pass_id="OI340700", controls="pre-glass"), Ask(), {})
+    ok = False
+except SystemExit as e:
+    ok = "no pre-glass controls" in str(e)
+check(ok, "a combination not known to fly is refused")
+
+# ---- a combo's scenarios and settings key
+fake["combos"][1] = dict(extra, scenarios={"rtls": None, "launch": {"title": "a different launch"}}, settings_prefix="s99:", order=["launch", "tal"])
+W.use_combo(fake, fake["combos"][1])
+check(W.ORDER == ["launch", "tal"] and W.SCENARIOS["launch"]["title"] == "a different launch" and "rtls" not in W.SCENARIOS,
+      "a combo replaces and removes scenarios and sets their order")
+check(W.COMBO["settings_prefix"] == "s99:", "its answers are remembered under their own key")
+check(W.SCENARIOS["launch"]["driver"] == "fly_sts134.py", "the rest of the scenario is STS-134's table")
+W.use_combo(M134, M134["combos"][0])
+check("rtls" in W.SCENARIOS and W.SCENARIOS["launch"]["title"].startswith("Launch and ascent"), "switching back restores STS-134's table unchanged")
+
+WM.MISSIONS[:] = SAVED
+print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
+sys.exit(1 if FAILED else 0)
