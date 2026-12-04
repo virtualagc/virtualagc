@@ -161,6 +161,8 @@ def duration_text(secs):
     if secs < 5400:
         return "%d minutes" % (round(secs / 300.0) * 5 if secs >= 600 else round(secs / 60.0))
     h = secs / 3600.0
+    if h >= 72:
+        return "%.1f days" % (h / 24.0)
     return "%.1f hours" % h if h < 10 else "%d hours" % round(h)
 
 
@@ -246,10 +248,23 @@ MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and asc
               "landing": "Deorbit, entry and landing"}
 
 
+def coast_span():
+    """The longest a coast can be: from the earliest snapshot on orbit to the latest, in seconds (None if the set cannot be read)."""
+    try:
+        times = [row_seconds(r, False) for r in snapshot_rows() if not r["set"].startswith(("IPL", "ST6"))]
+    except SystemExit:
+        return None
+    times = [t for t in times if t is not None]
+    return max(times) - min(times) if len(times) > 1 else None
+
+
 def menu_text(k):
     sc = SCENARIOS[k]
     name = MENU_NAMES.get(k, sc["title"])
-    return "%s (%s)" % (name, duration_text(sc["flight_s"])) if sc.get("flight_s") else name
+    secs = sc.get("flight_s") or (coast_span() if k == "coast" else None)
+    if secs:
+        return "%s (%s%s)" % (name, "up to " if k == "coast" else "", duration_text(secs))
+    return name
 
 
 STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "return", "landing"]
