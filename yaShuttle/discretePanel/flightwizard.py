@@ -249,13 +249,17 @@ MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and asc
 
 
 def coast_span():
-    """The longest a coast can be: from the earliest snapshot on orbit to the latest, in seconds (None if the set cannot be read)."""
+    """About how long the coast is: from the earliest snapshot on orbit (the end of launch and ascent) to the one the rendezvous starts
+    from, in seconds (None if the set cannot be read)."""
     try:
-        times = [row_seconds(r, False) for r in snapshot_rows() if not r["set"].startswith(("IPL", "ST6"))]
+        rows = snapshot_rows()
     except SystemExit:
         return None
-    times = [t for t in times if t is not None]
-    return max(times) - min(times) if len(times) > 1 else None
+    first = [row_seconds(r, False) for r in rows if not r["set"].startswith(("IPL", "ST6"))]
+    first = [t for t in first if t is not None]
+    rndz = next((r for r in rows if STARTS.get("rendezvous") and r["name"] == STARTS["rendezvous"][0][2]), None)
+    t = row_seconds(rndz, False) if rndz else None
+    return t - min(first) if first and t is not None and t > min(first) else None
 
 
 def menu_text(k):
@@ -263,7 +267,7 @@ def menu_text(k):
     name = MENU_NAMES.get(k, sc["title"])
     secs = sc.get("flight_s") or (coast_span() if k == "coast" else None)
     if secs:
-        return "%s (%s%s)" % (name, "up to " if k == "coast" else "", duration_text(secs))
+        return "%s (%s%s)" % (name, "about " if k == "coast" else "", duration_text(secs))
     return name
 
 
