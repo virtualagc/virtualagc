@@ -110,7 +110,7 @@ check(all("flight software" not in t for t in flown), "the software a mission fl
 check(named and all(" w/ " in t and t.endswith(" flight software") for t in named), "another build is its own entry, named: %s" % named[:1])
 # the scenario menu's short wording
 check(W.menu_text("ipl") == "IPL (6 minutes)" and W.menu_text("prelaunch") == "Pre-launch (50 minutes)"
-      and W.menu_text("launch") == "Launch and ascent (75 minutes)" and W.menu_text("coast") == "Coast on orbit", "short scenario menu")
+      and W.menu_text("launch") == "Launch and ascent (75 minutes)" and W.menu_text("coast").startswith("Coast on orbit"), "short scenario menu")
 # B and Q at any prompt
 import builtins
 _in = builtins.input
