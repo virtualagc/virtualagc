@@ -7,6 +7,10 @@ PASS and not a record of how a crew flew it.
 
 ## The setup
 
+* Since 2026-12-03 the same choice is `--pilot-mode manual` (everything yours), `--pilot-mode app` (the piloting app flies it, which is what
+  `--crew-model` meant) or `--pilot-mode auto` (PASS), and the flight wizard offers it as `pilot` for the TAL, RTLS and landing scenarios (manual
+  starts the lever and pedals windows).  `--site CODE` lands at another site from the tape's runway table.  The app now works at any runway; it
+  uses the brakes button, not the toe brakes.  TACAN-only app run: 189.5 kt / 0.3 ft/s, +4,063 ft, Y -3, stop +11,036.
 * Launch with `pilot_sts081_ben.py --tape T --navaids N --snapshot S --pilot --no-mls --hold-start` (manual, TACAN only); the same
   line without `--pilot` and `--no-mls`, on the MLS tape, is the autonomous landing.  Verified end to end only for the autonomous
   MLS case (201 kt, 2.0 ft/s, 0 ft off the centreline); the `--pilot` path ran in tal136 through `fly_sts134` directly.

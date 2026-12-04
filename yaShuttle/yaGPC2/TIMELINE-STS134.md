@@ -537,6 +537,28 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   208.7-210.4 kt ground, about 205 KEAS (an estimate, field elevation not measured), the SCOM heavyweight target; the old 190 kt had the Cape
   headwind.  Certified abort landing weight 248 klb (TAL), EOM 233 klb.  Not checked: whether PASS's OMS use matches a real TAL, and the
   touchdown alpha (sim 8.0-8.6 deg), CL and wing area, none of which is in the local documents.
+- **Who flies a landing, and every landing re-run** (2026-12-03): `--pilot-mode auto|app|manual` (env `FLY_PILOT_MODE`;
+  `examples/flights/pilotmode.py`; the wizard's `pilot` option for rtls/tal/landing, and for rendezvous app/manual).  auto = PASS autoland,
+  app = the piloting app (crew model: roll/yaw and pitch CSS, centreline, preflare, flare, nose-wheel steering, brakes button), manual =
+  `--pilot` (everything yours; the wizard starts the lever and pedals windows).  For rendezvous/docking manual is the STICK ONLY: no scripted
+  pulse is sent, the cue-card keystrokes and switch gates stay the program's.  The app now takes the runway from the run's navaids file, the RNP
+  epoch from the mission, and anchors its trim to the logged CL and the truth's mass (the BEN-fitted lift curve had left an RTLS app landing
+  short at 240 kt).  It uses the brakes button, not the proportional toe brakes (those need the pedals window).  First main touchdown
+  (speed kt / sink ft/s / X ft / Y ft; stop X), autonomous | app: KSC15 194.1/1.4/+2,321/-7, +8,470 | 165.2/3.2/+5,198/+7, +10,868;
+  KSC33 194.2/1.7/+2,139/+5 | 187.8/6.4/+3,663/-5; RTLS15 205.8/1.1/+2,127/-7 | 165.6/3.1/+5,261/-7; RTLS33 199.7/1.8/+2,009/+8 | 183.6/1.5
+  (hop 8.7)/+3,317/-12; TAL ZZA 209.4/2.5/+1,998/+9 | 197.9/7.7/+2,766/-3; STS-81 KSC33 193.1/2.0/+3,102/+7 | 198.7/2.2/+3,760/-1;
+  Ben Guerir MLS autonomous 200.1/1.1/+2,425/0 | TACAN-only app 189.5/0.3/+4,063/-3.  The app lands all seven on the runway, centreline equal
+  to autonomous (not better), about 3 kft longer, 3 of 7 firm (its flare lags at the heavy, fast cases).  Run at most 2-3 at once: the app's
+  pulses are wall-clock timed, and eight at once (load 79) made one landing hard.  Test: `examples/flights/test_pilotmode.py`.
+- **Abort landing sites** (2026-12-03): the tapes already carry every site.  The I-load runway table (CGNS_RW_AREA_TABLE) has 90 runways,
+  two to an AREA N (slots 2N-1, 2N); STS-134's checklist numbers match (KSC 1, BEN 2, MRN 3, ZZA 4, NKT 7, NTU 8, WAL 9, FOK 15, FMH 16,
+  PSM 17, FMI 29, NOR 42-43, EDW 44-45).  `examples/flights/abort_sites.py` lists them.  The crew picks the TAL site with SPEC 50 ITEM 40 +
+  area, EXEC (OPS 1 only, before an abort; refused unless CGGS_TARGET_INDEX(area) > 0: tape areas 2, 3, 4, 5-7, 10; ECAL and AOA areas are
+  0).  `fly_sts134.py --abort-site CODE` takes any table site and keys it after the panel is in OPS 1 (before that GVQSIT resets the
+  selection to the prime area), one digit a key.  Autonomous, Linux, rate 3: STS-134 T1 MRN20 201.5/1.4/+2,335/+2, FMI33 204.2/2.0/+2,208/-1;
+  STS-81 ZZA30 203.8/2.6/+1,899/+8, MRN20 196.3/1.0/+2,390/+2; peers: Mac ZZA 207.1/2.5, Win11 MRN 201.4/1.0, WSL FMI 204.5/2.1 (WSL also
+  showed `OTT ST IN`, PASS's TAEM overhead-to-straight-in downmode message: normal).  Not yet: ECAL/contingency (OPS 6, MM 602,
+  "G50 Select SITE"; a separate selection from ITEM 40), AOA/end-of-mission at EDW or NOR, RTLS at other than KSC, ATO.
 
 ## Derived data and how it was obtained
 

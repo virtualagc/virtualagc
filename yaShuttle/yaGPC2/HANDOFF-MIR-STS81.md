@@ -571,6 +571,17 @@ Branch `review/pad-choice` (worktree `~/work/wt-pad`; commits 2205ee7b1, e652cbd
   close); each is a disc of a physical size (Controls slider, default 0.75 m, flashers x1.8, DISPLAY AID) so it shrinks with Mir;
   floor 2 px with flux-conserving dimming.  The owner is to report size-versus-range preferences.
 
+### 2026-12-03: Who flies the STS-81 landings, and the TAL sites
+
+- `--pilot-mode auto|app|manual` applies to the STS-81 return (nominal KSC33: autonomous 193.1 kt / 2.0 ft/s, +3,102 ft, Y +7; app 198.7 / 2.2,
+  +3,760, Y -1) and to the Ben Guerir landing (`pilot_sts081_ben.py --site BEN`, MLS autonomous 200.1 / 1.1; TACAN-only app 189.5 / 0.3).  The app takes
+  the RNP year/day (1997, day 12) from the mission.
+- STS-81 TAL sites: the tape carries the whole runway table, so the site is the crew's ITEM 40 choice (SPEC 50, area number), not a tape change.
+  STS081g0m, TACAN+MLS: ZZA30 203.8 kt / 2.6 ft/s (+1,899 ft, Y +8), MRN20 196.3 / 1.0 (+2,390, Y +2), BEN36 200.1 / 1.1.  The Missions Summary
+  lists planned TAL ZZA, weather MRN, selected TAL BEN36, AOA/PLS EDW22, RTLS KSC15.  EDW22 (AOA/PLS) is not yet flown: needs deorbit targets and
+  runway selection for Edwards.
+
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS

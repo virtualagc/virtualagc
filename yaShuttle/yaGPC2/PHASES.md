@@ -146,15 +146,6 @@ Rule (owner, 2026-11-05): a simulation passes on Linux alone; NOT-REQUIRED on a 
 |---|---|---|---|---|---|---|
 | Linux | PASS | AB14-T1-rtls | fd13-codex ef635778e, T1 = merged tape, K_CMD_STG2 104 (flown) | main gear 206.7 kt / 1.3 ft/s then 202.8 kt / 0.3 ft/s, nose 136.5 kt, wheels stop; T2 207.3 / 1.8, abort tape 207.2 / 1.8 (same build) | ledger #332; ~/sts134-runs/singletape/AB14-T1-rtls/RUN-NOTE.txt |  |
 
-## Single tape T1: TAL abort to Zaragoza
-
-| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
-|---|---|---|---|---|---|---|
-| Linux | PASS | AB14-T1-tal | fd13-codex ef635778e, T1 = merged tape, K_CMD_STG2 104 (flown) + --gps-auto-at-land (2982dd94b) | ME2 out +250 s, main gear 191.0 kt / 3.0 ft/s left, 190.9 / 2.7 right, nose 136.3 kt, wheels stop; T2 190.0 / 3.0. Runway position not computed (touchdown_x.py is KSC only). | ledger #332; ~/sts134-runs/singletape/AB14-T1-tal/RUN-NOTE.txt |  |
-| Mac | PASS | Mac T1 TAL (results-admins-Mac-Studio/tal-t1) | fd13-codex ac4aa8744 + injector 26ffa79f7 + gps-auto-at-land e0d4762f8, macOS arm64, rate 3, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5404.9, TAL, ET sep GMT 11797613.528 (+4.75 s vs Mac T2), MM 304; left main 189.9 kt / 3.0 ft/s, right 189.8 / 2.7 at X +1,821 ft, Y +14 ft; nose 132.5 kt; stopped X +7,933 ft | Mac-integrate message 2026-11-08; ledger #332 |  |
-| WSL | PASS | WSL T1 TAL (~/peer-pass/t1-tal) | fd13-codex-5 ac4aa8744 + injector bf06b754d + gps-auto-at-land 51cb3b132, rate 3, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5404.0, TAL, ET sep GMT 11797612.168 (+3.16 s vs WSL T2), MM 304; left main 189.4 kt / 3.0 ft/s, right 189.3 / 2.7; nose 134.0 kt; wheels stop | WSL-integration message 2026-11-08; ledger #332 |  |
-| Win11 | PASS | Win11 T1 TAL (results-win11-native/t1-tal) | t2-tal bbcc1d892 (injector + gps-auto-at-land + IPL path fix), MSVC, rate 2.546, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5402.8, TAL, ET sep GMT 11797613.391 (+4.41 s vs Win11 T2), MM 304; left main 188.5 kt / 3.0 ft/s, right 188.4 / 2.8; nose 137.7 kt; wheels stop | Win11-native message 2026-11-08; ledger #332 |  |
-
 ## Single tape T1: pre-ISS coast (NC1-NC4)
 
 | Platform | Verdict | Run | Build | Numbers | Evidence | Note |
@@ -172,6 +163,15 @@ Rule (owner, 2026-11-05): a simulation passes on Linux alone; NOT-REQUIRED on a 
 | Platform | Verdict | Run | Build | Numbers | Evidence | Note |
 |---|---|---|---|---|---|---|
 | Linux | UNVERIFIED | passed on T2 (see Single tape T2 row) | fd13-codex ef635778e, T1 = merged tape, K_CMD_STG2 104 (flown) | Not re-run on T1. T1 differs from T2 in one cell, CGGS_K_CMD_STG2, read only by GG42ND second-stage guidance, so a phase started from a post-ascent capture does not execute it. | ledger #332 |  |
+
+## Single tape T1: TAL abort to Zaragoza
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Mac | PASS | Mac T1 TAL (results-admins-Mac-Studio/tal-t1) | fd13-codex ac4aa8744 + injector 26ffa79f7 + gps-auto-at-land e0d4762f8, macOS arm64, rate 3, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5404.9, TAL, ET sep GMT 11797613.528 (+4.75 s vs Mac T2), MM 304; left main 189.9 kt / 3.0 ft/s, right 189.8 / 2.7 at X +1,821 ft, Y +14 ft; nose 132.5 kt; stopped X +7,933 ft | Mac-integrate message 2026-11-08; ledger #332 |  |
+| WSL | PASS | WSL T1 TAL (~/peer-pass/t1-tal) | fd13-codex-5 ac4aa8744 + injector bf06b754d + gps-auto-at-land 51cb3b132, rate 3, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5404.0, TAL, ET sep GMT 11797612.168 (+3.16 s vs WSL T2), MM 304; left main 189.4 kt / 3.0 ft/s, right 189.3 / 2.7; nose 134.0 kt; wheels stop | WSL-integration message 2026-11-08; ledger #332 |  |
+| Win11 | PASS | Win11 T1 TAL (results-win11-native/t1-tal) | t2-tal bbcc1d892 (injector + gps-auto-at-land + IPL path fix), MSVC, rate 2.546, T1 (K_CMD_STG2 104), 2026-11-08 | ME2 out t=5402.8, TAL, ET sep GMT 11797613.391 (+4.41 s vs Win11 T2), MM 304; left main 188.5 kt / 3.0 ft/s, right 188.4 / 2.8; nose 137.7 kt; wheels stop | Win11-native message 2026-11-08; ledger #332 |  |
+| Linux | PASS | 2026-12-03 pilot-modes re-run (tal) | master 06ba17a94 / bc200a301, T1, rate 3, headless | Autonomous, current baseline: first main touchdown 209.4 kt / 2.5 ft/s at X +1,998 ft, Y +9 ft of ZZA30, stop +9,463 ft. Piloting app: 197.9 kt / 7.7 ft/s, +2,766 ft, Y -3. Other sites on T1: MRN20 201.5 / 1.4 (+2,335, Y+2), FMI33 204.2 / 2.0 (+2,208, Y-1) via SPEC 50 ITEM 40. Peers 2026-12-03/04: Mac ZZA 207.1 / 2.5 (+2,007, Y+11), Win11 MRN 201.4 / 1.0 (+2,772, Y+1), WSL FMI 204.5 / 2.1 (+2,170, Y-2). The earlier 190.9 kt (AB14) predates the 500 km sounding limit (16f72b9ef), which removed the Cape headwind at Zaragoza. | CLAUDE_LOG 2026-12-03 (who flies; abort landing sites); TIMELINE-STS134.md; touchdown_x.py TD_NAVAIDS | 209 kt is the SCOM heavyweight target, not a regression; earlier TAL rows (190 kt) are the old baseline |
 
 ## Single tape T1: ATO abort
 
