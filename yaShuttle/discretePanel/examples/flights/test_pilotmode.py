@@ -174,5 +174,27 @@ check(app.sent > 0, "app: the leg sends pulses (%d)" % app.sent)
 check(man.sent == 0, "manual: the leg sends none")
 check(any("MANUAL" in m for m in man.said) and not any("MANUAL" in m for m in app.said), "manual says whose leg it is, once")
 
+# ---------------------------------------------------------------- the abort sites (abort_sites.py) and the wizard's TAL site
+import abort_sites as AS  # noqa: E402
+
+tab = AS.load()
+check(len(tab) >= 40, "the tape's runway table has %d site codes" % len(tab))
+for code, area in (("KSC", 1), ("BEN", 2), ("MRN", 3), ("ZZA", 4), ("NKT", 7), ("NTU", 8), ("WAL", 9), ("FOK", 15), ("FMH", 16), ("PSM", 17), ("FMI", 29)):
+    check(tab.get(code, {}).get("area") == area, "%s is area %d (the STS-134 checklist's numbers)" % (code, area))
+check(abs(tab["ZZA"]["alt"] - F.TAL_SITES["ZZA"]) < 1e-6 and abs(tab["BEN"]["alt"] - F.TAL_SITES["BEN"]) < 1e-6, "site heights agree with the old built-in table")
+check("ITEM 4 0 + 2 9 EXEC" in AS.tal_site_keys(29) and "SPEC 5 0 PRO" in AS.tal_site_keys(29), "the TAL SITE keystroke: SPEC 50 ITEM 40 + area (a key a digit) EXEC")
+check("ITEM 4 0 + 3 EXEC" in AS.tal_site_keys(3), "a one-digit area")
+try:
+    AS.find("XXX")
+    check(False, "an unknown site is refused")
+except SystemExit as e:
+    check("no site" in str(e), "an unknown site is refused, naming the choices")
+sc = W.SCENARIOS["tal"]
+for site, navaids in (("ZZA", "zza-navaids.txt"), ("MRN", "sts134-abort-navaids.txt"), ("fmi", "sts134-abort-navaids.txt")):
+    o = W.defaults_for(sc)
+    o.update(site=site, layout="")
+    argv, env = W.build("tal", dict(sc), o, "/t/T1.mmv", "/r", 40000, {}, [], {})[:2]
+    check(argv[argv.index("--abort-site") + 1] == site.upper() and env["YAGPC_NAVAIDS"].endswith(navaids), "wizard tal site=%s -> %s" % (site, navaids))
+
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)

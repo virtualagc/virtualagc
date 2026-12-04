@@ -84,6 +84,7 @@ sys.path.insert(0, PANEL)
 import crewscript    # noqa: E402
 import groundstation  # noqa: E402
 import pilotmode      # noqa: E402
+import abort_sites    # noqa: E402
 
 EPOCH = "2011-05-16T11:30:00"
 # THE GROUND'S "GMT OF PREDICTED LIFTOFF" IS NOT T-0.  PASS's RSLS starts the
@@ -735,6 +736,13 @@ class Flight:
             self.wait_sim(10)
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
+        if getattr(self.a, "abort", None) == "TAL":
+            # THE TAL SITE, as the checklist's TAL SITE (MCC) step / TAL REDESIGNATION card: SPEC 50 ITEM 40 + the area (GKFHOR CASE 1 key 0:
+            # OPS 1 only, before any abort)
+            info = abort_sites.find(getattr(self.a, "abort_site", None) or TAL_DEFAULT)
+            self.play(abort_sites.tal_site_keys(info["area"]), "tal-site")
+            self.script_done("tal-site", 60)
+            self.say("crew: TAL SITE %s, SPEC 50 ITEM 40 + %d" % (getattr(self.a, "abort_site", None) or TAL_DEFAULT, info["area"]))
         crewscript.send_lps("gmtlo =%.0f" % GMTLO, self.base)
         time.sleep(2)
         crewscript.send_lps("resume", self.base)
@@ -1896,10 +1904,11 @@ def main():
                     help="switch the landing site's MLS off in the world (its beacons are removed from the YAGPC_NAVAIDS file the run "
                          "uses): the TACAN-and-baro landing.  PASS's table still lists the MLS where the tape has one; it gets "
                          "no valid MLS data, as at a site whose MLS is off.  FLY_NO_MLS=1 does the same")
-    ap.add_argument("--abort-site", choices=sorted(TAL_SITES), type=str.upper,
-                    help="with --abort TAL: the ground at this TAL site's runway height "
-                         "(default %s, the site PASS flies on this tape; the crew's site "
-                         "selection is not changed)" % TAL_DEFAULT)
+    ap.add_argument("--abort-site", type=str.upper, metavar="SITE",
+                    help="with --abort TAL: the TAL site to land at, any site in the tape's runway table (abort_sites.py lists them: "
+                         "ZZA, MRN, FMI, BEN, ...).  The crew chooses it as the checklist's TAL SITE does, SPEC 50 ITEM 40 + the site's "
+                         "area at the start of the count (no tape change), and the simulated ground is at that runway's height.  "
+                         "Default %s" % TAL_DEFAULT)
     ap.add_argument("--portview-pad", choices=("lc39a", "lc39b", "none"), metavar="PAD",
                     help="with --portview: portview's --pad, the launch pad to draw (default lc39a, STS-134's; "
                          "lc39b for STS-81, whose night launch the pad's searchlights light)")
@@ -1933,14 +1942,16 @@ def main():
     pilotmode.apply(a)                      # who flies the landing: auto, the piloting app or a person
     if a.abort == "TAL":                    # vehdyn's ground at the TAL runway
         site = a.abort_site or TAL_DEFAULT
+        info = abort_sites.find(site)                # the tape's own runway table: the area, the runway's height
         # portview takes the sites in turn as the eye moves (--site ksc,zza): the launch's at KSC, the landing's here;
-        # the first is on the GPU at the start, so it is the one the run begins at
-        if not a.portview_site:
+        # the first is on the GPU at the start, so it is the one the run begins at.  Only sites portview has imagery for
+        # (portview/cache/sites/<code>); another site is flown without its own picture.
+        if not a.portview_site and any(os.path.isdir(os.path.join(PANEL, d, "sites", site.lower())) for d in ("portview/cache", "textures")):
             late = a.from_ and PHASES.index(a.from_) >= PHASES.index("ENTRY")
             a.portview_site = "%s,ksc" % site.lower() if late else "ksc,%s" % site.lower()
-        os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % TAL_SITES[site]
-        print("fly_sts134: TAL to %s: ground at %g ft above the ellipsoid"
-              % (site, TAL_SITES[site]), flush=True)
+        os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % info["alt"]
+        print("fly_sts134: TAL to %s (area %d): ground at %g ft above the ellipsoid"
+              % (site, info["area"], info["alt"]), flush=True)
     if a.flight:
         global EPOCH, T0, GMTLO, OMS2_DTIG
         f = json.load(open(a.flight))

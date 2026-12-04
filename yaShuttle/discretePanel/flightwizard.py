@@ -95,6 +95,7 @@ OPTIONS = {
     "engine":   ("failing main engine (1-3)", int, 2),
     "failat":   ("seconds after liftoff at which it fails", float, 150.0),
     "runway":   ("runway at KSC (15 or 33)", int, 15),
+    "site":     ("TAL landing site (a site code in the tape's runway table: ZZA Zaragoza, MRN Moron, FMI Istres, ...)", str, "ZZA"),
     "pilot":    ("who flies it: auto (the flight software's autoland), app (the piloting app) or manual (you, with the hand controllers)", str, "auto"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
@@ -186,7 +187,7 @@ def scenario_table():
         title="Transoceanic abort landing at Zaragoza: a main engine fails, the crew aborts, and lands in Spain",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
         args=["--from", "COUNT", "--abort", "TAL", "--abort-site", "ZZA", "--land-time", "1800", "--incorporate-at-land",
-              "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "pilot"],
+              "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "site", "pilot"],
         env_sites="zza-navaids.txt", failat_default=290.0, modes=LANDING_MODES,
         note="Fly the whole abort, from the count to the wheels stopped.")
     t["rendezvous"] = dict(
@@ -598,7 +599,12 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         env["FLY_LANDING_RUNWAY"] = "33"
     if "engine" in o:
         env["YAGPC_SSME_FAIL"] = "%d@%g" % (o["engine"], o["failat"])
-    if sc.get("env_sites"):
+    if scn_id == "tal" and o.get("site") and o["site"].upper() != "ZZA":
+        # another TAL site: the crew keys it (SPEC 50 ITEM 40, no tape change); the world needs that site's runway, so the file with every
+        # site in the tape's table stands in for the Zaragoza-only one
+        argv[argv.index("--abort-site") + 1] = o["site"].upper()
+        env["YAGPC_NAVAIDS"] = os.path.join(SITES, "sts134-abort-navaids.txt")
+    elif sc.get("env_sites"):
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, sc["env_sites"])
     if sc["driver"] != "fly_sts134.py":
         env["FLY_DURATION"] = "60000"

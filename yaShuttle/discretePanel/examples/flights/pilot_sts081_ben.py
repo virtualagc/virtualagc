@@ -60,6 +60,8 @@ def main():
                     "nose-wheel steering and brakes.  A display aid and a demonstration: it steers from the simulator's own position "
                     "and speed, not from the displays; without --pilot or --crew-model PASS flies the approach alone")
     ap.add_argument("--no-mls", action="store_true", help="the MLS is off at the field (fly_sts134.py --no-mls)")
+    ap.add_argument("--site", default="BEN", help="the TAL site to land at (default BEN, the STS-81 selected site; the mission also listed "
+                    "ZZA and MRN): any site in the tape's runway table.  The crew selects it with SPEC 50 ITEM 40 (no tape change)")
     ap.add_argument("--altm", default="30.12", help="the altimeter setting keyed at the start of LAND, inHg (default 30.12 for the "
                     "run's atmosphere; keep it for TACAN-only, leave it out with --altm none for an MLS landing)")
     ap.add_argument("--hold-start", action="store_true")
@@ -140,7 +142,7 @@ def main():
         helpers += landing_controls.start(a.port_base, logs, scale=a.scale, sbtc=not a.no_sbtc, pedals=not a.no_pedals, env=env)
         cmd = [sys.executable, "-u", os.path.join(HERE, "fly_sts134.py"), "--flight", os.path.join(HERE, "sts081-flight.json"),
                "--tape", tape, "--logs", logs, "--port-base", str(a.port_base), "--from", a.from_ if a.attach else ("LAND" if a.resume_entry else "COUNT"), "--abort", "TAL",
-               "--abort-site", "BEN", "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
+               "--abort-site", a.site.upper(), "--land-time", "1800", "--to", "LAND", "--size", str(a.size), "--crts", str(a.crts),
                "--station", "fwd", "--input", "virtual"]
         if a.rate:
             cmd += ["--rate", str(a.rate)]
