@@ -267,7 +267,7 @@ def menu_text(k):
     name = MENU_NAMES.get(k, sc["title"])
     secs = sc.get("flight_s") or (coast_span() if k == "coast" else None)
     if secs:
-        return "%s (%s%s)" % (name, "about " if k == "coast" else "", duration_text(secs))
+        return "%s (%s%s)" % (name, "", duration_text(secs))
     return name
 
 
@@ -766,7 +766,7 @@ def choose_mission(a, asker, settings):
             print("Which mission is being simulated?")
             for i, (x, xp, text) in enumerate(ents):
                 print("  %d  %s%s" % (i, text, "" if x["combos"] else "   (not available yet)"))
-            print("(Q quits, at any prompt)")
+            print("(Q to quit)")
             last = WM.mission(settings.get("_mission", "")) or ready[0]
             lasti = next((i for i, e in enumerate(ents) if e[0] is last and e[1] == settings.get("_pass", e[1])), 0)
             asker.stage = "mission"
@@ -890,7 +890,7 @@ def interview_and_run(a, asker, settings):
             print("  %d  %s" % (i, menu_text(k)))
         if a.yes:
             sys.exit("flightwizard: name a scenario")
-        print("(B goes back to the preceding menu, Q quits, at any prompt)")
+        print("(B to go back, Q to quit)")
         asker.stage = "scenario"
         scn_id = ORDER[asker.ask("Number", 1, int, range(len(ORDER)))]
     asker.stage = "later"
