@@ -239,6 +239,19 @@ def scenario_table():
     return t
 
 
+# The scenario menu's short names; the running time (at rate 1) follows where the scenario has one.
+MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and ascent", "rtls": "Return to launch site abort (RTLS)",
+              "tal": "Transoceanic abort landing (TAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
+              "undock": "Undocking and fly-around", "return": "Return coast to the deorbit preparations",
+              "landing": "Deorbit, entry and landing"}
+
+
+def menu_text(k):
+    sc = SCENARIOS[k]
+    name = MENU_NAMES.get(k, sc["title"])
+    return "%s (%s)" % (name, duration_text(sc["flight_s"])) if sc.get("flight_s") else name
+
+
 STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "return", "landing"]
 
 
@@ -298,9 +311,14 @@ def defaults_for(sc):
 
 
 # ---------------------------------------------------------------- asking
+class Back(Exception):
+    """B (or b) at any prompt: return to the preceding menu."""
+
+
 class Asker:
     def __init__(self, yes, presets):
         self.yes = yes
+        self.stage = "mission"                  # where B goes back from: mission, scenario or later
         self.presets = presets                  # --set key=value, applied after the remembered values
 
     def ask(self, prompt, default, kind=str, choices=None, clearable=False):
@@ -312,6 +330,11 @@ class Asker:
                 raw = input("%s [%s]: " % (prompt, shown)).strip()
             except EOFError:
                 sys.exit("\nflightwizard: no answer (standard input closed)")
+            if raw.lower() == "q":
+                print("flightwizard: quit")
+                sys.exit(0)
+            if raw.lower() == "b":
+                raise Back()
             if raw == "":
                 return default
             # A BLANK ANSWER KEEPS THE REMEMBERED VALUE, so a text setting once given (a layout,
@@ -720,15 +743,21 @@ def choose_mission(a, asker, settings):
         else:
             if a.yes:
                 sys.exit("flightwizard: name a mission (%s)" % ", ".join(x["id"] for x in ready))
+            ents = WM.entries()
             print("Which mission is being simulated?")
-            for i, x in enumerate(WM.MISSIONS):
-                print("  %d  %s%s" % (i, x["title"], "" if x["combos"] else "   (not available yet)"))
+            for i, (x, xp, text) in enumerate(ents):
+                print("  %d  %s%s" % (i, text, "" if x["combos"] else "   (not available yet)"))
+            print("(B goes back to the preceding menu, Q quits, at any prompt)")
             last = WM.mission(settings.get("_mission", "")) or ready[0]
+            lasti = next((i for i, e in enumerate(ents) if e[0] is last and e[1] == settings.get("_pass", e[1])), 0)
+            asker.stage = "mission"
             while True:
-                m = WM.MISSIONS[asker.ask("Number", WM.MISSIONS.index(last), int, range(len(WM.MISSIONS)))]
+                m, menu_pid, _ = ents[asker.ask("Number", lasti, int, range(len(ents)))]
                 if m["combos"]:
                     break
                 print("  %s is not available yet: its volumes and snapshot set are not shipped." % m["id"])
+            if a.pass_id is None:
+                a.pass_id = menu_pid
     if not m["combos"]:
         sys.exit("flightwizard: %s is not available yet: its volumes and snapshot set are not shipped." % m["id"])
     builds = WM.passes(m)
@@ -758,9 +787,11 @@ def choose_mission(a, asker, settings):
     use_combo(m, WM.combo(m, pid, cid))
     if a.scenario and a.scenario not in ORDER:
         sys.exit("flightwizard: %s has no scenario %s (here: %s)" % (m["id"], a.scenario, ", ".join(ORDER)))
-    a.mission_changed = settings.get("_mission") != m["id"]
+    a.mission_changed = settings.get("_mission") != m["id"] or settings.get("_pass", pid) != pid
     settings["_mission"] = m["id"]
+    settings["_pass"] = pid
     a.mission_chosen = m["id"]
+    a.mission, a.pass_id, a.controls = m["id"], pid, cid        # a B at a later prompt comes back to the scenario menu, not the mission menu
 
 
 # ---------------------------------------------------------------- main
@@ -816,16 +847,35 @@ def main():
 
     asker = Asker(a.yes, {})
     settings = load_settings()
+    while True:
+        try:
+            return interview_and_run(a, asker, settings)
+        except Back:                        # B at a prompt: the preceding menu
+            if asker.stage == "mission":
+                print("(that is the first menu)")
+            elif asker.stage == "scenario":
+                a.mission = a.pass_id = a.controls = None       # the mission menu again
+                a.words = []
+            else:
+                a.words = []                                    # the scenario menu again, same mission
+                a.scenario = None
+            print()
+
+
+def interview_and_run(a, asker, settings):
+    asker.stage = "mission"
     choose_mission(a, asker, settings)
     if a.scenario:
         scn_id = a.scenario
     else:
         print("Which part of the flight?")
         for i, k in enumerate(ORDER):
-            print("  %d  %s" % (i, SCENARIOS[k]["title"]))
+            print("  %d  %s" % (i, menu_text(k)))
         if a.yes:
             sys.exit("flightwizard: name a scenario")
+        asker.stage = "scenario"
         scn_id = ORDER[asker.ask("Number", 1, int, range(len(ORDER)))]
+    asker.stage = "later"
     sc = SCENARIOS[scn_id]
     skey = COMBO.get("settings_prefix", "") + scn_id      # answers are remembered per mission and scenario
     print("\n%s\n%s\n" % (sc["title"], sc["note"]))

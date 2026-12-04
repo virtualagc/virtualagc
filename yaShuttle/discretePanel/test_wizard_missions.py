@@ -100,6 +100,31 @@ check(W.SCENARIOS["launch"]["driver"] == "fly_sts134.py", "the rest of the scena
 W.use_combo(M134, M134["combos"][0])
 check("rtls" in W.SCENARIOS and W.SCENARIOS["launch"]["title"].startswith("Launch and ascent"), "switching back restores STS-134's table unchanged")
 
+# the mission menu: the software is named only when it is not the one the mission flew with
+for m_ in WM.MISSIONS:
+    m_.setdefault("menu", m_["id"] + " (menu)")
+ents = WM.entries()
+flown = [t for m_, pid, t in ents if pid and pid == m_.get("intended_pass")]
+named = [t for m_, pid, t in ents if pid and pid != m_.get("intended_pass")]
+check(all("flight software" not in t for t in flown), "the software a mission flew with is not named")
+check(named and all(" w/ " in t and t.endswith(" flight software") for t in named), "another build is its own entry, named: %s" % named[:1])
+# the scenario menu's short wording
+check(W.menu_text("ipl") == "IPL (6 minutes)" and W.menu_text("prelaunch") == "Pre-launch (50 minutes)"
+      and W.menu_text("launch") == "Launch and ascent (75 minutes)" and W.menu_text("coast") == "Coast on orbit", "short scenario menu")
+# B and Q at any prompt
+import builtins
+_in = builtins.input
+try:
+    for word, exc in (("b", W.Back), ("Q", SystemExit)):
+        builtins.input = lambda prompt, w=word: w
+        try:
+            W.Asker(False, {}).ask("Number", 0, int, range(3))
+            check(False, "%s raises" % word)
+        except exc:
+            check(True, "%s at a prompt: %s" % (word, exc.__name__))
+finally:
+    builtins.input = _in
+
 WM.MISSIONS[:] = SAVED
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)

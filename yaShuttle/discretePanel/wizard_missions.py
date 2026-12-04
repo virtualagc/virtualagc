@@ -35,10 +35,12 @@ STS134_OPS0 = {"name": "OPS0", "archive": "OI340700-OPS0.7z", "has": set(), "tex
 MISSIONS = [
     {
         "id": "STS-134",
+        "menu": "STS-134 (Endeavour, May 2011)",
+        "intended_pass": "OI340700",      # the flight software the mission flew with: the menu says nothing of it
         "title": "STS-134 (Endeavour, May 2011): launch, the ISS rendezvous and docking, undocking, return and landing",
         "combos": [
             {
-                "pass": "OI340700", "pass_label": "OI-34 (OI340700)", "controls": GLASS,
+                "pass": "OI340700", "pass_label": "OI-34 (OI340700)", "pass_short": "OI-34", "controls": GLASS,
                 "tiers": STS134_TIERS, "ops0": STS134_OPS0,
                 "snapshot_archive": "STS134-snapshots.7z", "snapshot_folder": "STS134-snapshots",
                 "settings_prefix": "",          # the answers remembered before there were missions are keyed by the bare scenario name
@@ -47,6 +49,8 @@ MISSIONS = [
     },
     {
         "id": "STS-81",
+        "menu": "STS-81 (Atlantis, January 1997)",
+        "intended_pass": None,            # STS-81 flew an earlier release than any we have: every entry names its software
         "title": "STS-81 (Atlantis, January 1997): launch, the Mir rendezvous and docking, undocking, return and landing; the Transoceanic aborts",
         "combos": [],           # filled in as the STS-81 volumes and snapshot set are shipped (wizard_sts081.py)
     },
@@ -70,6 +74,20 @@ def mission(mid):
         if "".join(c for c in m["id"].upper() if c.isalnum()) == k:
             return m
     return None
+
+
+def entries():
+    """The mission menu: one line for each mission and PASS build it flies with, [(mission, pass id or None, text)].  The software is named
+    only when it is not the one the mission flew with, so a second build of a mission is a second entry, not a second question."""
+    out = []
+    for m in MISSIONS:
+        builds = passes(m)
+        if not builds:
+            out.append((m, None, m["menu"]))
+        for pid, label in builds:
+            short = next((c.get("pass_short", pid) for c in m["combos"] if c["pass"] == pid), pid)
+            out.append((m, pid, m["menu"] + ("" if pid == m.get("intended_pass") else " w/ %s flight software" % short)))
+    return out
 
 
 def passes(m):
