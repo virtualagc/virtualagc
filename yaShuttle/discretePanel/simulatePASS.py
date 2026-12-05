@@ -1998,6 +1998,9 @@ def main():
                          "a click in the panel window, and let every 'wait user' "
                          "in the script go straight on; for unattended runs, "
                          "which would otherwise wait for ever")
+    ap.add_argument("--headless", action="store_true",
+                    help="for tests run for speed: every process runs and behaves as usual, but the display windows paint nothing "
+                         "(they stay blank); NSTS_MEDS_HEADLESS=1 does the same, for runs started by the drivers")
     ap.add_argument("--hide-panel", action="store_true",
                     help="do not show panelO6's window during a --script run; "
                          "for unattended measurement, where nobody is watching "
@@ -2043,6 +2046,8 @@ def main():
                          "TIG -- which a clock that starts at 'now' makes "
                          "impossible to know in advance")
     args = ap.parse_args()
+    if args.headless:
+        os.environ["NSTS_MEDS_HEADLESS"] = "1"                 # MEDS2.py reads it
     if args.hide_ascent_range:
         os.environ["NSTS_MEDS_HIDE_ASCENT_RANGE"] = "1"      # MEDS2.py reads it (every display it starts inherits it)
     if args.station == "auto":      # all windows to begin with; 'all' is the same until a script's handover

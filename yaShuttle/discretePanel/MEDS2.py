@@ -4610,6 +4610,9 @@ class VectorDisplay(object):
 
     # -- the frame ----------------------------------------------------------
     def renderFrame(self):
+        if os.environ.get("NSTS_MEDS_HEADLESS"):    # simulatePASS --headless: the unit works as ever, nothing is painted
+            self.dirty = False
+            return
         # keep the SDF line materials in sync with the framebuffer size so the
         # screen-space stroke width stays constant in display pixels
         dpr = self.widget.devicePixelRatioF()
