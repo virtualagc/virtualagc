@@ -35,12 +35,36 @@ def digest(path):
     return h.hexdigest()
 
 
+FILL = (0x0000, 0xC6C6, 0xC9FB)
+
+
+def scrub(a):
+    """Reset, by ADDRESS, the words a fresh load of the new volume leaves unowned (fill) -- the code of OPS the volume does not
+    carry (an ascent flown on OPS 1 still holds OPS 1/3/6 memory when OPS 2 starts).  Matching by value crashed the STS-134 base;
+    by address worked.  Words the fresh load owns are left alone (they are this OPS's code and run-time data)."""
+    ref = np.frombuffer(open(os.path.join(a.scrub_reference, "gpc1.mem.bin"), "rb").read(), dtype=">u2")
+    for mf in sorted(f for f in os.listdir(a.capture) if re.match(r"gpc\d+\.mem\.bin$", f)):
+        path = os.path.join(a.capture, mf)
+        M = np.frombuffer(open(path, "rb").read(), dtype=">u2").copy()
+        if len(M) != len(ref):
+            sys.exit("retape_capture: %s and the reference differ in size" % mf)
+        fill = np.isin(ref, FILL)
+        hit = fill & (M != ref)
+        print("%s: scrub by address: %d of %d unowned words reset" % (mf, int(hit.sum()), int(fill.sum())))
+        if not a.dry_run:
+            M[hit] = ref[hit]
+            open(path, "wb").write(M.astype(">u2").tobytes())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--to", required=True, dest="new")
     ap.add_argument("--capture", required=True)
-    ap.add_argument("--config", action="append", required=True)
-    ap.add_argument("--spec", action="append", required=True)
+    ap.add_argument("--config", action="append", default=[])
+    ap.add_argument("--spec", action="append", default=[])
+    ap.add_argument("--scrub-reference", metavar="CAPTURE",
+                    help="also scrub BY ADDRESS: every word this capture of a FRESH load of the new volume leaves at 0/0xC6C6/0xC9FB is "
+                         "reset to what it holds, so code that only another OPS (1/3/6) loaded is gone from the memory")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     cfgs = set(a.config)
@@ -67,6 +91,8 @@ def main():
                   % (mf, os.path.basename(sp), setn, same, skip))
         if not a.dry_run:
             open(path, "wb").write(M.astype(">u2").tobytes())
+    if a.scrub_reference:
+        scrub(a)
     if not a.dry_run:
         vj = os.path.join(a.capture, "vehicle.json")
         v = json.load(open(vj))

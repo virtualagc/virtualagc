@@ -1,0 +1,19 @@
+{
+ "comment": "THE TAPE TIER EACH STS-81 (OI-34) SNAPSHOT IS RELEASED AT (snapshot_bundle.py release --no-archive; the owner encrypts the result).  Same rules as STS-134's snapshot-tiers.json.  The digests are the volumes' contents, from tools/make_sts081_tiers.py (sts081-tiers.json): S81-whole = the OPS1-tier volume (everything), S81-no16 = the OPS3-tier volume, S81-no136 = the OPS2-tier volume, S81-ops09 = the OPS0-tier (boot) volume.",
+ "archive": "STS081-snapshots.7z",
+ "index": "STS081-snapshot-index.json",
+ "manifest": "STS081-snapshot-bundle.json",
+ "met_epoch_utc": "1997-01-12T09:27:22.984",
+ "tiers": [
+  {"name": "S81-whole", "file": "S81-whole.mmv", "sha256": "49df36aea65d9dc63aeda9b580248de0db78e836bf1121ab1cbfa1a509c6cbfb", "for": "launch, TAL"},
+  {"name": "S81-no16",  "file": "S81-no16.mmv",  "sha256": "e72d83eff3f252dfbdba43853162f0d5d1488e1fdb4d08a32fe2f1e0f670d327", "for": "landing"},
+  {"name": "S81-no136", "file": "S81-no136.mmv", "sha256": "8d6bb59cb32e1bfaecd7c5fa96edb88904b8783a93cf7e18b8baea9fe3cc4310", "for": "orbit: coast, rendezvous, undocking, return"},
+  {"name": "S81-ops09", "file": "S81-ops09.mmv", "sha256": "4b88e66ca94fdcb2b6d3ad149e15bb841d2886407fcde07966fb369c09eac966", "for": "the IPL"}
+ ],
+ "rules": [
+  ["ST6-prelaunch-*/*", "S81-whole"],
+  ["ST5-deorbit-prep-*/*", "S81-no16"],
+  ["IPL-*/*", "S81-ops09"],
+  ["*", "S81-no136"]
+ ]
+}

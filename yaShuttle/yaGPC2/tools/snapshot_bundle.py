@@ -60,7 +60,7 @@ def sha256_file(path):
 
 def gmt_text(unix):
     t = datetime.datetime.fromtimestamp(unix, datetime.timezone.utc)
-    d = (t - J2011).total_seconds()
+    d = (t - datetime.datetime(t.year, 1, 1, tzinfo=datetime.timezone.utc)).total_seconds()      # the day of the year of its own year
     day = int(d // 86400) + 1
     s = d - (day - 1) * 86400
     return "%03d/%02d:%02d:%06.3f" % (day, s // 3600, (s % 3600) // 60, s % 60)
@@ -225,14 +225,16 @@ def cmd_release(a):
     snapshot's scenarios need (snapshot-tiers.json): in the index AND in each snapshot's own vehicle.json inside the
     archive (the wizard reads vehicle.json of an unpacked snapshot).  ROOT itself is not changed."""
     cfg = load_tiers(a.tiers)
+    archive, index_name, manifest_name = cfg.get("archive", ARCHIVE), cfg.get("index", INDEX), cfg.get("manifest", MANIFEST)
     rows0, where = build_index([a.root])
     if not rows0:
         sys.exit("snapshot_bundle: no snapshots under %s" % a.root)
     outdir = os.path.abspath(a.o)
-    targets = [os.path.join(outdir, n) for n in (ARCHIVE, INDEX, MANIFEST)]
+    targets = [os.path.join(outdir, n) for n in (archive, index_name, manifest_name)]
+    folder = os.path.join(outdir, os.path.splitext(archive)[0])         # --no-archive: the unpacked form, for the owner to archive
     if not a.dry_run:
         os.makedirs(outdir, exist_ok=True)
-        for t in targets:
+        for t in ([folder, targets[1]] if a.no_archive else targets):
             if os.path.exists(t):
                 sys.exit("snapshot_bundle: %s exists; it is not overwritten (move it or choose another -o)" % t)
     counts = {}
@@ -243,7 +245,7 @@ def cmd_release(a):
             print("  %-9s %3d snapshot(s)  e.g. %s" % (tier, len(counts[tier]), counts[tier][0]))
     if a.dry_run:
         return
-    pw = read_password(True)
+    pw = None if a.no_archive else read_password(True)
     with tempfile.TemporaryDirectory() as stage:
         for name, src in where.items():
             dst = os.path.join(stage, name)
@@ -253,20 +255,29 @@ def cmd_release(a):
             v = json.load(open(vp))
             fname, sha, also = tier_fields(cfg, tier_of(cfg, name))
             v["tape"], v["tapeSha256"], v["tapeSha256Also"] = fname, sha, also
+            if v.get("metEpoch") is None and cfg.get("met_epoch_utc"):      # a flight whose captures did not record liftoff
+                v["metEpoch"] = datetime.datetime.fromisoformat(cfg["met_epoch_utc"]).replace(tzinfo=datetime.timezone.utc).timestamp()
             json.dump(v, open(vp, "w"), indent=1)
         rows, _ = build_index([stage])
         json.dump({"snapshots": rows}, open(os.path.join(stage, INDEX), "w"), indent=1)
+        if a.no_archive:
+            shutil.copytree(stage, folder)
+            json.dump({"snapshots": rows}, open(targets[1], "w"), indent=1)
+            print("%d snapshot(s) in %d set(s), stamped for their tiers, NOT archived (no password asked):\n  %s\n  %s\n"
+                  "Archive the folder yourself (7z, header-encrypted) as %s and publish the index beside it."
+                  % (len(rows), len({r["set"] for r in rows}), folder, targets[1], archive))
+            return
         out = targets[0]
         r = subprocess.run([sevenz(), "a", "-t7z", "-mx=9", "-mhe=on", "-p", "-bso0", "-bsp0", out, "."], cwd=stage,
                            input=(pw + "\n" + pw + "\n").encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode != 0:
             sys.exit("snapshot_bundle: 7z failed:\n" + r.stderr.decode(errors="replace")[-600:])
     json.dump({"snapshots": rows}, open(targets[1], "w"), indent=1)
-    man = {"archive": ARCHIVE, "bytes": os.path.getsize(targets[0]), "sha256": sha256_file(targets[0]),
+    man = {"archive": archive, "bytes": os.path.getsize(targets[0]), "sha256": sha256_file(targets[0]),
            "snapshots": len(rows), "sets": sorted({r["set"] for r in rows})}
     json.dump(man, open(targets[2], "w"), indent=1)
     print("%d snapshot(s) in %d set(s), %d bytes, sha256 %s" % (len(rows), len(man["sets"]), man["bytes"], man["sha256"][:16]))
-    print("written to %s:\n  %s\n  %s\n  %s" % (outdir, ARCHIVE, INDEX, MANIFEST))
+    print("written to %s:\n  %s\n  %s\n  %s" % (outdir, archive, index_name, manifest_name))
 
 
 def cmd_verify(a):
@@ -322,6 +333,8 @@ def main():
     p.add_argument("-o", default=".", help="the directory the three files go in (default: here)")
     p.add_argument("--tiers", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "snapshot-tiers.json"))
     p.add_argument("--dry-run", action="store_true", help="print the tier assignment and stop (no password)")
+    p.add_argument("--no-archive", action="store_true",
+                   help="stamp the snapshots and write the index, but leave the archive to the owner: OUTDIR/<archive name without .7z>/ is the tree to pack")
     p.set_defaults(f=cmd_release)
     p = sub.add_parser("pack")
     p.add_argument("archive")
