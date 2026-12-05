@@ -30,3 +30,5 @@ Staging area for documentation updates.  Append timestamped entries as
 ### [2026-12-05] Target: yaGPC2 build/speed notes
 - review/pgo-build peer results: Mac-integrate PASS at 75af023c8 (plain make/test same as master; make pgo 499 s; requested 10X dock30: plain 4.37X, pgo 5.68X). Win11-native PASS nmake at 75af023c8; GNU Makefile cannot build natively there; NMakefile pgo target added 4ba4f6e43, Windows test pending. WSL pending.
 - Open (Mac, pre-existing): dock30 on the plain build at requested 10X (achieving ~4.4X) captured but did not hard mate, 2 of 2: "A7L: RING ALIGNED never lit (dampers off)"; at 3X, and pgo at 10X, hard mate. Cause not investigated (scripted A7L button holds are in vehicle time, so not simply a short hold).
+### [2026-12-05] Target: yaGPC2 build/speed notes
+- WSL-integration PASS at 75af023c8 (clang 21; CC=gcc untested): plain make recipes identical to master, make test passes; dock30 at requested 10X plain 3.57X, pgo 4.47X, both hard mate, fault pages identical. So the Mac plain-10X no-mate is not explained by achieved rate alone. Only the Windows nmake pgo test is outstanding.
