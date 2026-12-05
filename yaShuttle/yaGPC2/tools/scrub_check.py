@@ -59,7 +59,7 @@ def _volume(tier, folders, plain, tmp, ask):
     return None
 
 
-def check(missions, folders, plain, ask):
+def check(missions, folders, plain, ask, volume_folders=()):
     """missions: wizard_missions.MISSIONS.  folders: where archives are looked for, the first first.  -> exit status."""
     checked = failed = 0
     for m in missions:
@@ -73,7 +73,7 @@ def check(missions, folders, plain, ask):
             with tempfile.TemporaryDirectory() as tmp:
                 full = c["tiers"][0]
                 tier = next(t for t in c["tiers"] if t["name"].endswith("no136"))
-                near = [os.path.dirname(archive)] + folders
+                near = [os.path.dirname(archive)] + folders + list(volume_folders)   # a folder holding only the snapshot archive
                 fv, tv = _volume(full, near, plain, tmp, ask), _volume(tier, near, plain, tmp, ask)
                 snaps = os.path.join(tmp, "snapshots")
                 if not fv or not tv or not _unpack(archive, snaps, ask):

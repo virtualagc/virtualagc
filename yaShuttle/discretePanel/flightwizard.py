@@ -926,7 +926,7 @@ def scrub_check(folder):
 
     def ask(prompt):
         return getpass.getpass(prompt)
-    return SC.check(WM.MISSIONS, folders, plain_volumes(), ask)
+    return SC.check(WM.MISSIONS, folders, plain_volumes(), ask, volume_folders=[HERE])
 
 
 def main():
