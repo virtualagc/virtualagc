@@ -741,8 +741,32 @@ class Flight:
             # CRT 1's header shows it on its second line (STS-83-0020V1-34 4.1.2.1).  FLY_NO_CRT_TIMER=1 leaves it out.
             gl = int(GMTLO) % 86400
             hms_keys = " + ".join(" ".join("%02d" % v) for v in (gl // 3600, gl % 3600 // 60, gl % 60))
-            self.play("+1     keys SPEC 2 PRO\n+6     keys ITEM 1 7 + %s EXEC\n+6     keys RESUME\n" % hms_keys, "crt-timer")
+            # ITEM 2 EXEC selects MET for the first line (KSC OMI S0007VL4 49-360..362 "MET 2*"): prelaunch MET is held equal to GMT (the
+            # countdown's GMT AND MET ADJUST), so the line reads GMT until SRB ignition zeroes MET (JSC-10559 Ascent/Aborts 3.2).
+            sel = not os.environ.get("FLY_NO_MET_SELECT")
+            self.play("+1     keys SPEC 2 PRO\n+6     keys ITEM 1 7 + %s EXEC\n%s" % (hms_keys, "+6     keys ITEM 2 EXEC\n" if sel else "")
+                      + ("" if sel else "+6     keys RESUME\n"), "crt-timer")
             self.script_done("crt-timer", 60)
+            if sel:
+                # GMT AND MET ADJUST (S0007VL4 49-413..415): the vehicle's MET starts wherever its clock was started, so the ground makes it
+                # equal GMT with the MET delta update, SPEC 2 items 28-31 staged and ITEM 32 EXEC to apply (it takes up to two minutes).
+                # FLY_NO_MET_ADJUST=1 leaves MET as it is.
+                if not os.environ.get("FLY_NO_MET_ADJUST"):
+                    # MET RESET (ITEM 33) zeroes MET at once; MET then runs from that instant, so the delta that makes it equal GMT is the
+                    # GMT of the reset.  (The TIME page's clock fields are not in the text the driver receives, so GMT - MET cannot be read.)
+                    self.play("+1     keys ITEM 3 3 EXEC\n", "met-reset")
+                    g0 = self.truth()["gmt"]
+                    self.script_done("met-reset", 60)
+                    g1 = self.truth()["gmt"]
+                    d = int(round((g0 + g1) / 2.0))     # the reset fell somewhere between
+                    keys = " + ".join(" ".join(f) for f in ("%03d" % (d // 86400), "%02d" % (d % 86400 // 3600), "%02d" % (d % 3600 // 60),
+                                                            "%02d" % (d % 60)))
+                    self.play("+1     keys ITEM 2 8 + %s EXEC\n+6     keys ITEM 3 2 EXEC\n+130   keys ITEM 2 EXEC\n+6     keys RESUME\n" % keys, "met-adjust")
+                    self.script_done("met-adjust", 260)
+                    self.say("ground: MET reset, then set equal to GMT: SPEC 2 items 28-31 delta %d s (reset at GMT %.1f), ITEM 32 EXEC" % (d, g0))
+                else:
+                    self.play("+1     keys RESUME\n", "crt-timer-end")
+                    self.script_done("crt-timer-end", 60)
             self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
