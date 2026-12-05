@@ -42,10 +42,6 @@ STARTS = {
     ],
     "landing": [
         ("ops301", "OPS 301 at TIG minus 75 minutes, the deorbit preparations (the whole descent)", LAND + "pre-ops301", "DEORBIT", 8480, None),
-        ("exec", "TIG minus 60 seconds, the deorbit burn about to be executed", LAND + "tig1", "EXEC", 4180, "EXEC"),
-        ("postburn", "after the burn, coasting to entry interface", LAND + "deorbit", "ENTRY", 3610, None),
-        ("ei", "entry interface about 5 minutes ahead (OPS 304 done): the entry, S-turns and all, to the wheels stopped", LAND + "ei", "EIFLY", 2200, "EIFLY"),
-        ("taem", "the Terminal Area Energy Management (TAEM) interface: the approach and landing", LAND + "entry", "LAND", 480, None),
     ],
 }
 

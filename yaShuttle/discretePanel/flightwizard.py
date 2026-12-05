@@ -122,6 +122,8 @@ FLIGHT_SECONDS = {"ipl": 360, "prelaunch": 3000, "launch": 4400, "rtls": 2500, "
 # stage is the one that restores that snapshot (a stage restores the capture before it); seconds are measured from the
 # runs (rendezvous: GMT of each snapshot to the hard mate at 138/10:42:31; landing: capture times of a full run to the
 # wheels stopped).  A start whose snapshot is not in your set is not offered.
+# No landing start later than OPS 301: a snapshot taken after the OPS 2 -> 3 transition holds OPS 3 code, which the snapshot archive
+# (opened at the OPS 2 level) must not carry.
 STS134_STARTS = {
     "rendezvous": [
         ("uplink", "the ground uplink on flight day 3, the ISS still hours away (the whole rendezvous)",
@@ -138,14 +140,6 @@ STS134_STARTS = {
     "landing": [
         ("ops301", "OPS 301 at TIG minus 75 minutes, the deorbit preparations (the whole descent)",
          "ST5-deorbit-prep/sts134r-pre-ops301", "DEORBIT", 8300, None),
-        ("exec", "TIG minus 60 seconds, the deorbit burn about to be executed",
-         "ST5-deorbit-prep/sts134r-tig1", "EXEC", 4250, "EXEC"),
-        ("postburn", "after the burn, coasting to entry interface",
-         "ST5-deorbit-prep/sts134r-deorbit", "ENTRY", 3650, None),
-        ("ei", "entry interface about 5 minutes ahead (OPS 304 done): the entry, S-turns and all, to the wheels stopped",
-         "ST5-deorbit-prep/sts134r-ei", "EIFLY", 2200, "EIFLY"),
-        ("taem", "the Terminal Area Energy Management (TAEM) interface: the approach and landing",
-         "ST5-deorbit-prep/sts134r-entry", "LAND", 450, None),
     ],
 }
 
@@ -1045,12 +1039,6 @@ def interview_and_run(a, asker, settings):
                 sc["args"] = args + ["--to", chosen[5]]
             if chosen is not offered[0]:
                 sc["also"] = []
-            if scn_id == "landing" and chosen[0] in ("ei", "taem"):
-                # the runway is chosen at OPS 304, five minutes before entry interface: a start at or after that is flown
-                # to the runway the capture already has (the primary, 15)
-                sc["opts"] = [k for k in sc["opts"] if k != "runway"]
-                if mine.get("runway") not in (None, 15):
-                    print("(a start at '%s' is past the runway selection: the capture lands on runway 15)" % chosen[0])
     if sc.get("flight_s"):
         print("Running time: about %s at rate %g (the simulation flies in real time at rate 1; any video of this scenario "
               "was cut down, this run is not)." % (duration_text(sc["flight_s"] / max(float(mine.get("rate") or 1.0), 1e-9)),
