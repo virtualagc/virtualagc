@@ -32,3 +32,5 @@ Staging area for documentation updates.  Append timestamped entries as
 - Open (Mac, pre-existing): dock30 on the plain build at requested 10X (achieving ~4.4X) captured but did not hard mate, 2 of 2: "A7L: RING ALIGNED never lit (dampers off)"; at 3X, and pgo at 10X, hard mate. Cause not investigated (scripted A7L button holds are in vehicle time, so not simply a short hold).
 ### [2026-12-05] Target: yaGPC2 build/speed notes
 - WSL-integration PASS at 75af023c8 (clang 21; CC=gcc untested): plain make recipes identical to master, make test passes; dock30 at requested 10X plain 3.57X, pgo 4.47X, both hard mate, fault pages identical. So the Mac plain-10X no-mate is not explained by achieved rate alone. Only the Windows nmake pgo test is outstanding.
+### [2026-12-05] Target: yaGPC2 build/speed notes
+- review/pgo-build merged into master (8616d2e97). Win11 (MSVC): nmake pgo needed 8616d2e97 (NMAKE runs a line starting with SET itself); then 1666/1666 functions from profile, headless T1 resume at rate 100: plain 3.2X, pgo 6.4X. A failing TRAIN under nmake leaves the instrumented exe (run nmake clean). Pi not checked. WSL: both Pythons now have PyQt6 and py7zr.
