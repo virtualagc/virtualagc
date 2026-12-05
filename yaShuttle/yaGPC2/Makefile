@@ -101,7 +101,7 @@ DEPS := $(OBJS:.o=.d)
 # there now instead).
 LIB_OBJS := $(filter-out $(BUILD_DIR)/main.o,$(OBJS))
 
-.PHONY: all clean test paced-example
+.PHONY: all clean test paced-example pgo
 
 all: $(BIN) $(LIB)
 
@@ -320,5 +320,44 @@ $(TEST_BIN_DIR)/example_gpcops_paced_run: test/example_gpcops_paced_run.c $(LIB)
 # here).
 paced-example: $(TEST_BIN_DIR)/example_gpcops_paced_run
 
+# Optional profile-guided, link-time-optimized build of the emulator alone;
+# plain `make` is unchanged.  The profile comes from a simulation you run with
+# the instrumented binary, which stands at ./yaGPC2 while TRAIN runs, so the
+# drivers pick it up by themselves.  TRAIN is any shell command that flies
+# something representative and lets the emulator exit normally (the flight
+# software volumes are not in the repository, so there is no default):
+#
+#   make pgo TRAIN='cd ../discretePanel && ./flightwizard.py STS-134 rendezvous --yes --no-save --run --set start=vbar --set rate=3'
+#
+# ./yaGPC2 is then the optimized build until a source file changes or you
+# `make clean`.  gcc's instrumented build is several times slower than
+# clang's, so allow its training run plenty of time.  With clang this needs llvm-profdata (macOS finds it through
+# xcrun; elsewhere override LLVM_PROFDATA=llvm-profdata-NN if it carries a
+# version suffix).  PGO_LTO= turns link-time optimization off.
+PGO_DIR := build-pgo
+PGO_IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -c clang)
+ifneq ($(PGO_IS_CLANG),0)
+  LLVM_PROFDATA ?= $(shell command -v llvm-profdata 2>/dev/null || xcrun -f llvm-profdata 2>/dev/null)
+  PGO_LTO ?= -flto
+  PGO_GEN := -fprofile-instr-generate
+  PGO_USE := $(PGO_LTO) -fprofile-instr-use=$(CURDIR)/$(PGO_DIR)/yaGPC2.profdata
+  PGO_MERGE = $(LLVM_PROFDATA) merge -o $(PGO_DIR)/yaGPC2.profdata $(PGO_DIR)/*.profraw
+else
+  PGO_LTO ?= -flto=auto
+  PGO_GEN := -fprofile-generate
+  PGO_USE := $(PGO_LTO) -fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile
+  PGO_MERGE = ls $(PGO_DIR)/obj/*.gcda >/dev/null
+endif
+
+pgo:
+	@if [ -z "$$TRAIN" ]; then echo "make pgo needs TRAIN='command that runs a simulation'; see the Makefile"; exit 2; fi
+	rm -rf $(PGO_DIR) $(BIN)
+	mkdir -p $(PGO_DIR)/obj
+	$(MAKE) $(BIN) CC="$(CC)" BUILD_DIR=$(PGO_DIR)/obj OPT="-O3 -g $(PGO_GEN)" LDFLAGS="$(PGO_GEN)"
+	LLVM_PROFILE_FILE="$(CURDIR)/$(PGO_DIR)/run-%p.profraw" sh -c "$$TRAIN" && $(PGO_MERGE) || { rm -f $(BIN); echo "make pgo: training failed or gave no profile; run make for the normal build"; exit 1; }
+	rm -f $(BIN) $(PGO_DIR)/obj/*.o
+	$(MAKE) $(BIN) CC="$(CC)" BUILD_DIR=$(PGO_DIR)/obj OPT="-O3 -g $(PGO_USE)" LDFLAGS="$(PGO_USE)"
+	@echo "make pgo: ./$(BIN) is the profile-guided build"
+
 clean:
-	rm -rf $(BUILD_DIR) $(BIN) $(LIB)
+	rm -rf $(BUILD_DIR) $(PGO_DIR) $(BIN) $(LIB)
