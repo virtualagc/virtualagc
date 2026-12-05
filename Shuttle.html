@@ -18,8 +18,8 @@ document.write(headerTemplate.replace("@TITLE@","Space Shuttle").replace("@SUBTI
     <ul>
       <li> <a moz-do-not-send="true" href="#Introduction">Introduction</a></li>
       <li><a moz-do-not-send="true" href="#simulatorTour">A Brief Visual
-          Tour: Simulating STS-134</a><a moz-do-not-send="true"
-          href="#simulatorTour"><br>
+          Tour: Simulating STS-134, STS-117, and STS-81</a><a
+          moz-do-not-send="true" href="#simulatorTour"><br>
         </a></li>
       <li><a moz-do-not-send="true" href="#References">References</a></li>
       <li><a moz-do-not-send="true" href="#PASS">PASS, BFS, and Other
@@ -33,6 +33,8 @@ document.write(headerTemplate.replace("@TITLE@","Space Shuttle").replace("@SUBTI
       <li><a moz-do-not-send="true" href="#Display">Multi-Function
           Display Formatting and Versioning</a></li>
       <li><a moz-do-not-send="true" href="#Messaging">Computer-to-Peripheral
+
+
 
 
 
@@ -215,6 +217,8 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
 
 
 
+
+
         4, "Computers in the Space Shuttle Avionics System", of James
         Tomayko's <i>Computers in Spaceflight: The NASA Experience</i></a>,
       but there are numerous other documents in <a
@@ -266,6 +270,8 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
 
 
 
+
+
           Assembly Language (BAL)</i>.<br>
         <blockquote><font size="-1"><b>Aside:</b>&nbsp; To be perfectly
             <strike>pedantic</strike>accurate, the GPCs were originally
@@ -283,6 +289,8 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         software, known as the <i>Primary Flight Software (PFS)</i>
         atop the <i>Flight Control Operating System (FCOS)</i>.&nbsp;
         PFS and FCOS together are collectively referred to as the <i>Primary
+
+
 
 
 
@@ -420,12 +428,16 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
 
 
 
+
+
               Display Units (MDUs)</i>.&nbsp; <br>
           </li>
           <li>Keyboards.&nbsp; The pilots had 2 of these, and the
             mission specialist station had a 3rd.</li>
         </ul>
         <p>The pre-2000 configuration was known collectively as the <i>Multifunction
+
+
 
 
 
@@ -488,8 +500,8 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
           program.<br>
         </p>
         <div align="center">
-          <table width="100%" cellspacing="2" cellpadding="2"
-            height="739">
+          <table width="100%" height="739" cellspacing="2"
+            cellpadding="2">
             <tbody>
               <tr>
                 <td valign="top" align="center">
@@ -602,24 +614,48 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
     <ul>
     </ul>
     <h1><a name="simulatorTour"></a>A Brief Visual Tour: Simulating
-      STS-134<br>
+      STS-134, STS-117, and STS-81<br>
     </h1>
-    As I explained earlier, we provide an emulator in which the
+    As I explained earlier, we provide an CPU emulator in which the
     Shuttle's flight software can be run by executing the actual
-    software, on an emulated GPC. Of course, to actually see what's
-    happening, you can't get by with <i>just</i> a GPC, you need
-    emulations of other peripheral devices as well, such displays,
+    software, on an emulated GPC. Our intention is that the emulated GPC
+    be 100% accurate and perfect, so no effort is spared in achieving
+    that.&nbsp; <br>
+    <br>
+    On the other hand, a CPU is essentially a black box, and to actually
+    see what's happening you can't get by with <i>just</i> a GPC
+    however perfect we may imagine it to be.&nbsp; Rather, you need
+    emulations of other peripheral devices as well, such as displays,
     keyboards, a control panel, an Inertial Measurement Unit (IMU), and
-    so on.&nbsp; A full range of such emulated devices will only be
-    available, I'm sure, when the emulated GPC is integrated into actual
-    spaceflight-simulation systems like Orbiter or FlightGear.&nbsp; But
-    for demonstration purposes only, we've nevertheless thrown together
-    a set of emulated peripherals that a least allow us to run the GPC
+    so on.&nbsp; A full range of such accurately-emulated devices will
+    only be available, I'm sure, when the emulated GPC is integrated
+    into actual spaceflight-simulation systems like Orbiter or
+    FlightGear.&nbsp; It won't be coming from <i>us</i>.&nbsp; But for
+    demonstration purposes only, we've nevertheless thrown together a
+    set of emulated peripherals that a least allows us to run the GPC
     emulator through its paces and give you a good idea that it probably
-    works.&nbsp; What I propose to do in this section is to show you the
-    end result, by running simulations of various aspects of the flight
-    of STS-134 on our makeshift Orbiter simulator, and then presenting
-    videos of the simulations.<br>
+    works.&nbsp; These devices are mostly emulated as well as we could,
+    given the limited resources it seemed reasonable to throw at them,
+    though admittedly corners have been cut in a few places since
+    they're just ancillary to our main objective.&nbsp; What I propose
+    to do in this section is to show you the end result, by running
+    simulations of various aspects of the flight of STS-134 and some
+    other missions on our makeshift Orbiter simulator, and then
+    presenting videos of the simulations.<br>
+    <blockquote><font size="-1"><b>Aside:</b> The videos you'll see in
+        this section are presented roughly in the order I created them,
+        but the simulation itself was undergoing continual improvement
+        during that time as well, as was the computer on which the
+        simulations were being run. So the videos at the end of the list
+        are often noticeably (to me!) better in terms of the resolution
+        or smoothness of the graphics, the extent to which spurious
+        fault messages are displayed, the accuracy of the simulation
+        itself, and various other features.&nbsp; I'm tempted
+        occasionally to redo the earlier simulations in order to partake
+        of the improvements to the method, but life is short. For a
+        Space Shuttle otaku, it might be fun to spot the errors and
+        improvements in the simulations.</font><br>
+    </blockquote>
     <p>STS-134, the next-to-last flight of the entire STS program, was
       an International Space Station (ISS) mission, having (from <i>my</i>
       perspective) the following basic phases:<br>
@@ -641,10 +677,10 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         the ascent after launch</b>.&nbsp; We've simulated all of that
       stuff ourselves, so we know it works.&nbsp; But that doesn't mean
       that it's all equally interesting to the casual bystander. The
-      phases I've emphasized in boldface seem like the interesting ones
-      — and not coincidentally, the ones that <i>take less time</i> —,
-      so we'll just confine ourselves to videos of those. Otherwise, I'd
-      be posting videos of days on end of nothing obvious happening
+      phases I've emphasized in boldface seem like the interesting
+      phases — and not coincidentally, the ones that <i>take less time</i>
+      —, so we'll just confine ourselves to videos of those. Otherwise,
+      I'd be posting videos of days on end of nothing obvious happening
       except drifting around in space and occasionally adjusting orbits
       or attitudes somewhat.&nbsp; Then too, we don't need a full 5-GPC
       set to for this tour, so we'll economize a bit: We'll just use a
@@ -656,16 +692,6 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
       chance to see it elsewhere.<br>
     </p>
     <blockquote>
-      <p><b><font size="-1">Aside:</font></b><font size="-1"> Just to be
-          clear, <i>our</i> purpose in performing these simulations was
-          to insure that the GPC emulator was as accurate as we were
-          capable of making it, and <i>not</i> to produce cute (albeit
-          rather lengthy) videos. That we were able to produce a video
-          record of it for you was merely a happy (from <i>our</i>
-          perspective) side effect.</font><br>
-      </p>
-    </blockquote>
-    <blockquote>
       <p><font size="-1"><b>Note:</b> It's important to give credit
           where credit is due, so let me say at the outside that Don
           Schmidt has made a very outsized contribution to what I'm
@@ -676,17 +702,18 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
     </blockquote>
     The prelaunch process takes several hours of more-than-usual tedium,
     so let's just skip past that.&nbsp; First up will therefore be
-    launch and ascent to orbit! We'll pick up the story at around T-4:30
-    (i.e., 4 minutes and 30 seconds before launch).&nbsp; The whole
-    thing is more-or-less autonomous, although the "crew" will do a few
-    little things along the way.&nbsp; By "the crew", of course, I mean
-    a script we've written to flip control-panel switches or make keypad
-    entries at appropriate times, since I didn't want to have to do that
-    myself.&nbsp; By the way, this might look better if you watch it
-    directly at YouTube rather than in the embedded viewer below; watch
-    it in HD (4K or more, if you have it), expand it to fill the whole
-    screen, and be sure to enable CC (subtitles) or else you won't get
-    my wonderfully witty explanations of what's going on.<br>
+    launch and ascent to orbit! We'll pick up the story on KSC pad 38A
+    at around T-4:30 (i.e., 4 minutes and 30 seconds before
+    launch).&nbsp; The whole thing is more-or-less autonomous, although
+    the "crew" will do a few little things along the way.&nbsp; By "the
+    crew", of course, I mean a script we've written to flip
+    control-panel switches or make keypad entries at appropriate times,
+    since I didn't want to have to do that myself.&nbsp; By the way,
+    this might look better if you watch it directly at YouTube rather
+    than in the embedded viewer below; watch it in HD (4K or more, if
+    you have it), expand it to fill the whole screen, and be sure to
+    enable CC (subtitles) or else you won't get my wonderfully witty
+    explanations of what's going on.<br>
     <br>
     <center><iframe src="https://www.youtube.com/embed/sSQANSYAtTs"
         title="Space Shuttle Simulation STS-134, Launch and Ascent to
@@ -697,12 +724,9 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
     <br>
     If you know more about it than I do — which believe me, wouldn't be
     difficult! — let me know of anything that needs to be corrected. If
-    it's easy enough and important enough, I might actually do it.
-    Probably not, though, because it's a big hassle to produce these
-    things. I already even have a better version of this simulation,
-    made after a number of bug fixes, but the hassle factor is so great
-    that it's just sitting on my local computer rather than at YouTube,
-    and is likely to remain there.<br>
+    it's easy enough and important enough, I might actually make the
+    corrections. Probably not, though, because it's a big hassle to
+    produce these things. <br>
     <br>
     And as long as we're still more-or-less near the launch pad, let's
     see what it might have looked like if an abort would have occurred.
@@ -725,7 +749,9 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         Site of STS-134" allow="accelerometer; autoplay;
         clipboard-write; encrypted-media; gyroscope; picture-in-picture;
         web-share" referrerpolicy="strict-origin-when-cross-origin"
-        allowfullscreen="" width="1881" height="759" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+        allowfullscreen="" width="1881" height="759" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+
+
 
 
 
@@ -745,28 +771,31 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
     An RTLS like we just saw wasn't the only kind of abort during
     ascent. If the failure occurred at a high enough altitude, then the
     Orbiter just continued into orbit. Not surprisingly, that's called
-    an Abort To Orbit (ATO).&nbsp; I won't bore you with a simulation of
-    that, but I expect it looks much like any other launch/ascent. Yet a
-    third kind of abort occurred if the Shuttle had gone far enough from
-    the launch site to make RTLS impractical, but hadn't yet gone high
-    enough for ATO. In that case, you could have had a Transoceanic
-    Abort Landing (TAL), which means that the Orbiter continued across
-    the Atlantic to land at a designated emergency site in Europe or
-    Africa. (To complete the full roster, and then ignore it forever,
-    there were also Abort Once Around, AOA, and Contingency Abort, CA.)
-    While several such emergency landing sites were available for TAL,
-    such as Ben Guerir in Morocco or Morón in Spain, I have a
-    sentimental attachment to Zaragoza in Spain, designated ZZA. That's
-    actually a joint civil-military airport, but its runway 30L was
-    available to the Shuttle, so the temptation to make a video for it
-    overwhelmed me.&nbsp; Here it is, like it or not!<br>
+    an Abort To Orbit (ATO).&nbsp; I won't bore you with a video of
+    that&nbsp; — so far, we've never actually simulated that scenario
+    anyway —, but I expect it looks much like any other launch/ascent.
+    Yet a third kind of abort occurred if the Shuttle had gone far
+    enough from the launch site to make RTLS impractical, but hadn't yet
+    gone high enough for ATO. In that case, you could have had a
+    Transoceanic Abort Landing (TAL), which means that the Orbiter
+    continued across the Atlantic to land at a designated emergency site
+    in Europe or Africa. (To complete the full roster, and then ignore
+    it forever, there were also Abort Once Around, AOA, and Contingency
+    Abort, CA.) While several such emergency landing sites were
+    available for TAL, such as Ben Guerir in Morocco or Morón in Spain,
+    I have a sentimental attachment to Zaragoza in Spain, designated
+    ZZA. That's actually a joint civil-military airport, but its runway
+    30L was available to the Shuttle, so the temptation to make a video
+    for it overcame me.&nbsp; Here it is, like it or not!<br>
     <br>
     <center><iframe src="https://www.youtube.com/embed/Ah7It374XPc"
         title="Simulated STS-134 TAL Abort to Zaragoza"
         allow="accelerometer; autoplay; clipboard-write;
         encrypted-media; gyroscope; picture-in-picture; web-share"
         referrerpolicy="strict-origin-when-cross-origin"
-        allowfullscreen="" width="1344" height="620" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;gt;
+        allowfullscreen="" width="1344" height="620" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+
+
 
 
 
@@ -778,50 +807,56 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
       </iframe></center>
     <br>
     But enough with simulating aborts that never took place in real
-    life!&nbsp; After the launch &amp; ascent we saw earlier, before the
-    digression into aborts, it took STS-134 close to 44 hours to get
-    into the vicinity of the ISS, in an appropriate orbit, so we'll just
-    skip that. If someone requests a 44-hour video of that ... well, who
-    knows? Perhaps I'd make it for you without subtitles, to reduce my
-    own hassle factor. Why does it take so long? Mostly, I expect,
-    because the ISS is not in a roughly equatorial orbit; rather, its
-    orbit is highly tilted, so that it varies in latitude between
-    something like N60° to S60° on each roughly 90 minute orbit. So you
-    can't just gut it out and blast directly from Cape Canaveral into a
-    matching orbit. It takes some finessing ... and in space, finessing
-    takes a lot of time.&nbsp; It's like taking an airplane trip (or bus
-    trip) in which you have to change planes (or buses) a lot of times:
-    the trip itself may be short in distance, but all of those transfers
-    really eat up the time.<br>
+    life!&nbsp; After the launch &amp; ascent we saw earlier, it would
+    have taken STS-134 close to 44 hours to get into the vicinity of the
+    ISS, in an appropriate orbit.&nbsp; We'll just skip that. If someone
+    requests a 44-hour video of that ... well, who knows? Perhaps I'd
+    make it for you without subtitles, to reduce my own hassle factor.
+    Why does it take so long? Perhaps because the ISS is not in a
+    roughly equatorial orbit; rather, its orbit is highly tilted, so
+    that it varies in latitude between something like N60° to S60° on
+    each roughly 90 minute orbit. In other words, you can't just gut it
+    out and blast directly from Cape Canaveral into a matching orbit. It
+    takes some finessing ... and in space, finessing takes a lot of
+    time.&nbsp; It's like taking an airplane trip (or bus trip) in which
+    you have to change planes (or buses) a lot of times: the trip itself
+    may be short in distance, but all of those transfers really eat up
+    the time.<br>
     <br>
     Instead, we'll proceed to the <i>next</i> phase after that long
     coast to the ISS, namely approaching and docking with the ISS.
     Unlike flight phases we saw in the videos above, the Orbiter is not
-    technically capable of docking with the ISS, and <i>requires</i> a
-    pilot. Which is a dilemma, since in spite of all the time you spent
-    watching the videos above, I still have not turned into a pilot in
-    the meantime. The workaround is that we've written a piloting app
-    that we can run alongside the simulation. The app can manipulate the
-    various Orbiter controls just like the pilot can, as well as
-    assessing the data provided to the pilot.&nbsp; In fact, all it
-    actually does is make small adjustments using the aft Translational
-    Hand Controller (THC).&nbsp; Make no mistake: The piloting app is
-    not as good as the pilot. But it's good enough to perform the
-    docking, just barely, so it's what you get in the simulation videoed
-    below.&nbsp; One reason it works is that docking is something that
-    happens very, veeerrrrrrry slllooooowwwwwwwllllllllllyyyyyyyy. We
-    start out about 4300 feet (less than a mile, though more than a
-    kilometer) from the ISS, moving towards it at the pace of a brisk
-    walk (about 6.6 feet/second).&nbsp; It slows down rapidly from that
-    point onward, and the hard dock is nearly two hours later!<br>
+    technically capable of autonomously docking with the ISS, and <i>requires</i>
+    a pilot for docking. Which is a dilemma, since in spite of all the
+    time you spent watching the videos above, I still have not turned
+    into a pilot in the meantime. The workaround is that we've written a
+    piloting app that we can run alongside the simulation. The app can
+    manipulate the various Orbiter controls just like the pilot can, as
+    well as assessing the data provided to the pilot.&nbsp; In fact, all
+    it actually does is make small adjustments using the aft
+    Translational Hand Controller (THC).&nbsp; Make no mistake: The
+    piloting app is not as good as the pilot. But it's good enough to
+    perform the docking, just barely, so it's what you get in the
+    simulation videoed below.&nbsp; One reason it works is that docking
+    is something that happens very, veeerrrrrrry
+    slllooooowwwwwwwllllllllllyyyyyyyy. We start out about 4300 feet
+    (less than a mile, though more than a kilometer) from the ISS,
+    moving towards it at the pace of a brisk walk (about 6.6
+    feet/second).&nbsp; It slows down rapidly from that point onward,
+    and the hard dock is nearly two hours later!<br>
     <br>
     And in spite of what I said earlier, this is one case in which
-    bug-fixes resulted in a significantly improved simulation, so you
+    fixing bugs resulted in a significantly improved simulation, so you
     actually do get an updated video here. Lucky you! Although when I
     say "significantly improved", I mean that it's significant in my own
     obsessed little mind. The plain truth is that if you saw the
     original video, you don't need to watch this one, and indeed might
-    not even notice the differences.<br>
+    not even notice the differences. (And I don't mean to imply that <i>everything</i>
+    has been fixed, even now; for example, I didn't realize when the
+    STS-134 videos were made that the ISS has running lights, nor that
+    the Orbiter had lighting systems that could somewhat illuminate the
+    ISS in total darkness, both of which are significant improvements <i>not</i>
+    in the video.)<br>
     <br>
     <center><iframe src="https://www.youtube.com/embed/SS_3_b36yAs"
         title="(Updated) Simulation of Space Shuttle Orbiter
@@ -829,7 +864,9 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         allow="accelerometer; autoplay; clipboard-write;
         encrypted-media; gyroscope; picture-in-picture; web-share"
         referrerpolicy="strict-origin-when-cross-origin"
-        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+
+
 
 
 
@@ -869,18 +906,19 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
     Upon inquiry, Claude informed me that, yes it was a real
     thing.&nbsp; Claude had read about it in the documentation and
     created RPOP of its own accord, just because it seemed like the
-    right thing to do.&nbsp; And no we didn't actually have any of the
-    software for it, but Claude had merely followed the documentation,
-    and came out with something that indeed looks pretty close to the
-    real thing. I've asked for a few tweaks since then, some of them
-    very wrong-headed and requiring reversal, but basically RPOP remains
-    as Claude created it, entirely on its own without any suggestion by
-    me.&nbsp; True story.&nbsp; On my wish list is actually running that
-    STS-71 rendezvous scenario with Mir, with RPOP, but albeit not
-    likely with the correct PASS version for it. Perhaps someday; we've
-    already prepared the 3D model of Mir for it and it looks pretty
-    good!&nbsp; <img moz-do-not-send="true" src="smiley.png" alt=""
-      width="16" height="16">&nbsp; But I digress.<br>
+    right thing to do.&nbsp; And no we don't actually have any of the
+    original&nbsp; software for it:&nbsp; Claude had merely followed the
+    documentation, and came up with something that indeed looks pretty
+    close to the real thing. I've asked for a few tweaks since then,
+    some of them very wrong-headed and requiring reversal, but basically
+    RPOP remains as Claude created it, entirely on its own without any
+    suggestion by me.&nbsp; True story.&nbsp; On my wish list is
+    actually running that STS-71 rendezvous scenario with Mir, with
+    RPOP, but albeit not likely with the correct PASS version for it.
+    Perhaps someday; we've already prepared the 3D model of Mir for it
+    and it looks pretty good!&nbsp; <img moz-do-not-send="true"
+      src="smiley.png" alt="" width="16" height="16">&nbsp; But I
+    digress. And if you like Mir, keep reading.<br>
     <p><a href="STS-134-flyaround.png"><img moz-do-not-send="true"
           src="STS-134-flyaround.png" alt="" title="Click to enlarge"
           width="200" height="147" align="left" border="2"></a><a
@@ -888,34 +926,36 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
           moz-do-not-send="true"
           src="STS-134-STORRMDTO-ref-dispersion.png" title="Click to
           enlarge" alt="" width="200" height="145" align="right"
-          border="2"></a><a
-        href="file:///home/rburkey/git/virtualagc-web/STS-134-STORRMDTO.png"><img
+          border="2"></a><a href="STS-134-STORRMDTO.png"><img
           moz-do-not-send="true" src="STS-134-STORRMDTO.png"
           title="Click to enlarge" alt="" width="200" height="148"
           align="right" border="2"></a>Once docked with the ISS on
       Flight Day 3 (FD 3), the Orbiter stays there quite a while, until
-      FD 15.&nbsp; We don't bother simulating any of that.&nbsp; Also,
-      we didn't simulate some interesting preparation for undocking, in
-      that the Orbiter adjusts the attitude of the ISS somewhat. I'll
-      repeat that: The <i>Orbiter</i> adjusts the attitude of the <i>ISS</i>.
-      We have not bothered to model any of that in the simulation
-      because it didn't seem to be worth the effort of implementing the
-      peripherals involved, modeling the dynamics of the ISS, and so on.
-      Perhaps someday we'll do so anyway. At any rate, the undocking
-      itself takes place about an hour after that, and simply assumes
-      that the ISS is already in the appropriate orientation.&nbsp;
+      FD 15.&nbsp; We didn't bother simulating any that stopover.&nbsp;
+      Also, we didn't simulate some interesting preparation for
+      undocking, in that the Orbiter adjusts the attitude of the ISS
+      somewhat. I'll repeat that: The <i>Orbiter</i> adjusts the
+      attitude of the <i>ISS</i>. We have not bothered to model any of
+      that in the simulation because it didn't seem to be worth the
+      effort of implementing the peripherals involved, modeling the
+      dynamics of the ISS, and so on. Perhaps someday we'll do so
+      anyway. At any rate, the undocking itself takes place about an
+      hour after that unsimulated preparation, and simply assumes that
+      the ISS is already in the appropriate orientation.&nbsp;
       Nevertheless, undocking has some other interesting stuff going on
       that we do simulate.&nbsp; Immediately after undocking, the
       Orbiter does a "fly-around" of the ISS, which is nominally a
-      circle with a radius of roughly 650-700 feet. There's a graphic of
-      that to the left.&nbsp; (The ISS is at 0,0, and isn't shown; note
-      that the horizontal and vertical scales are different, which is
-      why you don't see anything that looks like a circle.) And then
-      after that, STS-134 performed a maneuver known as the STORRM DTO,
-      which is a big, roughly kidney-bean shaped loop that's about 5
-      miles long by 2 miles wide, continually adjusting the attitude of
-      the Orbiter so that the bay opening is towards the ISS. The first
-      of the graphics to the right depicts the as-flown STORRM DTO
+      circle with a radius of roughly 650-700 feet. That's typical for
+      these kinds of missions, though the details differ somewhat from
+      mission to mission. There's a graphic of the post-mission analysis
+      of the fly-around to the left.&nbsp; (The ISS is at 0,0, and isn't
+      shown; note that the horizontal and vertical scales are different,
+      which is why you don't see anything that looks like a circle.) And
+      then after that, STS-134 performed a maneuver known as the STORRM
+      DTO, which is a big, roughly kidney-bean shaped loop that's about
+      5 miles long by 2 miles wide, continually adjusting the attitude
+      of the Orbiter so that the bay opening is towards the ISS. The
+      first of the graphics to the right depicts the as-flown STORRM DTO
       trajectory. (Again, note not only that the vertical and horizontal
       scalings differ, but that they differ from the other graph as
       well. Both graphics are from <a moz-do-not-send="true"
@@ -939,13 +979,14 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
       better than NASA was able to do back in 2011, and indeed it will
       not do so; in other words, our simulated STORRM trajectory will
       match neither the planned trajectory nor STS-134's as-flown
-      trajectory, and if we run it again we'll get yet some other
-      trajectory for our troubles. Of course, they'll all look the same
-      to the naked eye. Only after milestone SEP3 in the STORRM DTO has
-      been reached does the Orbiter begin to shape orbit for home, and
-      that's where the video below leaves off.&nbsp; Beware: The video
-      is nearly 5 hours long, because the Orbiter traverses the entire
-      thing (15 miles?) at roughly walking speed!<br>
+      trajectory <i>exactly</i>, though it's not too far off, and if we
+      run it again we'll get yet some other trajectory for our troubles.
+      Of course, they'll all look the same to the naked eye. Only after
+      milestone SEP3 in the STORRM DTO has been reached does the Orbiter
+      begin to shape orbit for home, and that's where the video below
+      leaves off.&nbsp; Beware: The video is nearly 5 hours long,
+      because the Orbiter traverses the entire thing (15 miles?) at
+      roughly walking speed!<br>
     </p>
     <br>
     <center><iframe src="https://www.youtube.com/embed/OPBxSuZQB9k"
@@ -954,7 +995,9 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         autoplay; clipboard-write; encrypted-media; gyroscope;
         picture-in-picture; web-share"
         referrerpolicy="strict-origin-when-cross-origin"
-        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+
+
 
 
 
@@ -1006,7 +1049,9 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
         autoplay; clipboard-write; encrypted-media; gyroscope;
         picture-in-picture; web-share"
         referrerpolicy="strict-origin-when-cross-origin"
-        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+        allowfullscreen="" width="1920" height="1080" frameborder="0">&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;lt;br&amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;amp;gt;
+
+
 
 
 
@@ -1019,23 +1064,230 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
 
 
       </iframe></center>
-    <p><i>(This remainder of this section is under construction, and
-        there's you shouldn't yet believe anything it has to say ... or
-        at least, not in any detail anyway.)</i><br>
-    </p>
-    <p>If you're one of the lucky to whom I've provided the necessary
-      passwords for one or the other of the MMU tapes we've prepared,
-      you can in fact try out the simulation for yourself, and maybe
-      make your own videos if you're so inclined.&nbsp; Or try
-      simulating a different mission altogether!&nbsp; Of more practical
-      immediate value, I think, would be some explanation of how the
-      flight software is structured, and how you use the keypads to
-      maneuver through the menus. Here's a little tour of that, although
-      there are so very many menu screens that we haven't the time or
-      energy to look at every single one of them:<br>
-    </p>
-    <div align="center">TBD<br>
-    </div>
+    <br>
+    But wait, there's more!&nbsp; More simulations!&nbsp; More
+    videos!&nbsp; More fun! (Or at least more <i>planned</i> fun. The <font
+      color="#999999">grayed-out areas</font> below are planned but not
+    yet ready.)<br>
+    <blockquote><b><font size="-1">Note:</font></b><font size="-1"> Some
+        terminology: In "level flight" (LVLH), i.e., when the space
+        station maintains an attitude in which the Earth is "down", <i>R-bar</i>
+        refers to the axis from the station's center of gravity to the
+        Earth, <i>V-bar</i> refers to the axis tangent to the orbit
+        (i.e., in the direction of motion), and <i>H-bar</i> is at
+        right angles to those two (via the "right-hand rule").</font><br>
+    </blockquote>
+    <ul>
+      <li><i><a name="benGuerir81_34"></a>Simulation of STS-81, using
+          OI-34 flight software</i>. One difficulty with running
+        historical Shuttle simulations is that we don't have the
+        flight-software versions most of those missions used, nor in
+        most cases do we even have much of the detailed documentation
+        for the missions.&nbsp; It doesn't help either that where this
+        documentation survives, it's often treated by the CYA crowd as
+        some secret stash accessible only to Illuminati, rather than to
+        a common Joe such as myself. That doesn't mean you can't
+        simulate these missions, but just that more work is involved up
+        front to compensate for the lack software and other
+        information.&nbsp; And you have to have a spirit of
+        try-and-try-again when your best guesses don't match what the
+        Mission Report says what happened.&nbsp; So in the end, much of
+        the bureaucratic attempt to hide the information from public
+        view is fruitless.&nbsp; STS-81 is interesting to <i>me</i>
+        primarily because rather than being an ISS-rendezvous mission,
+        it's a Mir-rendezvous mission: one of 10 such missions, but the
+        one that's best documented, and therefore the easiest to reverse
+        engineer.&nbsp; On the other hand, it did run flight software
+        OI-25 (which we don't have a copy of), and it was in the
+        pre-glass-cockpit era.&nbsp; For this particular set of
+        proof-of-concept simulations, we use OI-34 flight software in
+        place of OI-25, and just continue to use glass-cockpit-style
+        control panels and displays, but in other respects the
+        simulation ends up closely matching the as-flown characteristics
+        of STS-81 (like orbits, timing of events, and so forth)
+        summarized in the STS-81 Mission Report. There's also
+        interesting supplemental material in the form of Shuttle-era
+        photographs and videos that you can compare to the simulation,
+        though I've made little effort to collect or even survey that
+        material; but for example: <a moz-do-not-send="true"
+          href="https://youtu.be/YTZWJw0yGTA">STS-81 Flight Day 9
+          highlight video</a> (and others), <a moz-do-not-send="true"
+          href="SpektrDamage.jpg">photograph of damage to Mir's Spektr
+          radiator</a>, and so on.&nbsp; Here's a summary of the videos
+        I've posted of the simulations:<br>
+      </li>
+      <ul>
+        <li><a moz-do-not-send="true"
+            href="https://youtu.be/6JpfxqzncSE">Launch/Ascent simulation
+            video</a>. Some differences from the corresponding
+          STS-134&nbsp; simulation: It's a night launch; it launches
+          from pad 39B rather than 39A; there's no "OMS assist".<br>
+        </li>
+        <li><a moz-do-not-send="true"
+            href="https://youtu.be/v_o-PTXSQKs">Mir Approach/Docking
+            simulation video</a>. Some differences from STS-134: Mir
+          rather than the ISS (obviously!); since STS-81 was prior to
+          the Columbia disaster, the Orbiter did no 360-degree flip to
+          let station crew photograph its heat tiles; because the dock
+          is situated differently on Mir than on the ISS, the approach
+          is along R-bar rather than along V-bar. Beyond those
+          procedural changes, the simulation now has running lights and
+          station illumination missing from the STS-134 simulations.<br>
+        </li>
+        <li><a moz-do-not-send="true"
+            href="https://youtu.be/7pwOQjDJHQw">Mir Undocking/Fly-around
+            simulation video</a>. Some differences from STS-134:
+          departure along R-bar rather than V-bar; the fly-around is a
+          so-called TORF maneuver (Twice Orbital Rate Flyaround), so
+          that the Orbiter makes two laps round Mir, vs one lap around
+          the ISS, each taking around 46 minutes; damage to the Spektr
+          module's heat-radiator fin is visible during the inspection
+          fly-around, although historically inaccurate; no STORRM DTO
+          maneuver. And of course, the addition of running lights and
+          station illumination so that you can actually <i>see</i> the
+          station (albeit dimly) when it's nighttime.<br>
+        </li>
+        <li><a moz-do-not-send="true"
+            href="https://youtu.be/UKCRyLmHJ-w">Deorbit/Entry/Landing
+            video</a>. Some differences from STS-134: lands on SLF
+          runway KSC 33 in daytime (vs KSC 15 at night for STS-134).</li>
+        <li><a moz-do-not-send="true"
+            href="https://youtu.be/A92At_GYYxg">TAL-type abort video,
+            manually (not autonomously) landed, at Ben Guerir in Morocco</a>.&nbsp;
+          I chose to land at emergency site Ben Guerir (rather than
+          Zaragoza the way I did for STS-134) primarily for visual
+          variety.&nbsp; Not a good reason, but it's lucky I did,
+          because it unearthed a wealth (if that's the term I want) of
+          problems requiring solutions. Those solutions make the
+          simulator more robust in the long run, though making us
+          temporarily uncomfortable in the here-and-now.&nbsp; Here's
+          what happened: In our first assessment, an autonomous
+          landing&nbsp; at Ben Guerir was seen literally to be
+          impossible: Ben Guerir didn't have the landing aids to
+          facilitate it. STS-81 era Shuttles did not use 3-string GPS
+          (or indeed, <i>any</i> GPS) as STS-134 era Shuttles did,
+          instead relying on TACAN and MLS landing aids.&nbsp; But we
+          found that Ben Guerir had no MLS, only having TACAN, which is
+          not a precision runway landing aid. In terms of height, the
+          Orbiter could fall back on barometric-pressure measurements,
+          which is fine in perfect weather though seldom in real
+          life.&nbsp; The Orbiter hits the ground pretty hard (though
+          "survivably") using the actual historical barometric pressure
+          from that day, but can match the runway height perfectly when
+          the barometric pressure is ideal ... and since I control the
+          simulation, I can declare the weather to be ideal.&nbsp;
+          Unfortunately, that's no help at all in determining (for
+          example) lateral distance from the runway center-line. So
+          autonomous landings tend to end up hundreds of feet off the
+          side of the runway!&nbsp; The solution? A piloting app that
+          can take the place of the pilot and fiddle with the controls,
+          for the limited purpose of this simulation. But here's a fun
+          fact for you: In all of the normal-landing and abort-landing
+          simulations above, as well as the many others simulated
+          privately that never became demonstration videos, it turns out
+          that we hadn't modeled the Orbiter's nose-wheel steering in
+          the simulator! No, in all of those earlier landings, the
+          autopilot had simply lined up the Orbiter with the runway so
+          well on approach that it stayed on the runway after touching
+          down, without additional steering, albeit never <i>quite</i>
+          on the runway's center-line. That wasn't good enough for Ben
+          Guerir, partially because the autopilot could no longer line
+          up the Orbiter very well on approach. The happy side effect is
+          that from now on there's nose-wheel steering and a piloting
+          app that avoids autonomous landings by mimicking what an
+          actual crew would have done in the approach and landing. But
+          wait!&nbsp; Nearing the end of making the manual-landing
+          changes just described, we found out — lo and behold! — that
+          Ben Guerir had MLS after all. Which would mean that an
+          autonomous landing there may indeed have been possible. But
+          why the confusion over MLS in the first place? Did Ben Guerir
+          really have the landing aids needed or not?&nbsp; It turns out
+          that the situation at Ben Guerir changed over time. In the
+          STS-81 time-frame it had MLS and TACAN, whereas for STS-117
+          and thereafter it had no MLS and no TACAN either, although
+          TACANs from Marrakech and Casablanca were still within range
+          even if of relatively-poor accuracy for Ben Guerir. How can I
+          say all of this stuff with assurance?&nbsp; Because we have
+          multiple versions of the so-called <i>Flight Maps and Charts</i>
+          document in our Shuttle library, and those differing versions
+          clearly document the progression of Ben Guerir's configuration
+          through time. That's why you don't always just rely on the
+          latest and (supposedly) greatest, folks!&nbsp; Keep every
+          scrap of information, no matter how obsolete it seems!&nbsp;
+          Our oversight, though, was in trusting the emergency-site
+          information in STS-134 flight software, which we just used for
+          STS-81 as-is, without double-checking that information vs
+          documentation.&nbsp; If we had done so, looking at the correct
+          document versions, we would have known all along that autonomy
+          was possible.&nbsp; Lesson learned, hopefully. At any rate,
+          for the purpose of this manual-landing simulation, we've
+          disabled MLS at Ben Guerir.<br>
+        </li>
+      </ul>
+    </ul>
+    <ul>
+      <ul>
+      </ul>
+      <li><font color="#999999"><i>Simulation of STS-117, using OI-30
+            flight software</i>.&nbsp; As mentioned elsewhere, one
+          version of the flight software which we do have is OI-30, so
+          it behooves us to simulate some mission that actually flew
+          OI-30, don't you think?&nbsp; Every one of those six missions
+          was an ISS supply mission, and in that aspect doesn't differ
+          much from STS-134. I've chosen to try STS-117 largely because
+          it landed at Edwards AFB rather than at KSC's Shuttle Landing
+          Facility, so in that respect it's refreshingly different.
+          Really, though, the focus is just on getting flight software
+          OI-30 to run at all. You see, the source code we have for
+          OI-30 is not in quite as good a shape as our source code for
+          OI-34, particularly in the sense of supplemental materials we
+          can use to make sure we've built it exactly right. This gives
+          flight tests a much-more-elevated importance than for
+          STS-134's OI-34.</font></li>
+      <font color="#999999"> </font>
+      <ul>
+        <li><font color="#999999">Launch/Ascent simulation video.</font></li>
+        <li><font color="#999999">ISS Approach/Docking simulation video.</font></li>
+        <li><font color="#999999">ISS Undocking/Flyaround simulation
+            video.</font></li>
+        <li><font color="#999999">Deorbit/Entry/Landing video.</font></li>
+        <li><font color="#999999">TBD</font></li>
+      </ul>
+      <font color="#999999"> </font>
+      <li><font color="#999999"><i>Simulation of STS-109 or STS-103,
+            using OI-30 flight software</i>. These are Hubble Space
+          Telescope (HST) servicing missions, so there is rendezvous but
+          no docking.&nbsp; STS-109 used flight software OI-28 and
+          STS-103 used OI-26B. STS-109 is much better documented, but
+          STS-103 has a rendezvous checklist.&nbsp; Also, in <i>these</i>
+          simulations, we're now actively trying to use the pre-2000
+          control-panels and displays, vs the post-2000 "glass
+          cockpit".&nbsp; In short, it's as authentic as we can make it,
+          with the materials at hand.</font></li>
+      <font color="#999999"> </font>
+      <ul>
+        <font color="#999999"> </font>
+        <li><font color="#999999">Launch/Ascent simulation video.</font></li>
+        <font color="#999999"> </font>
+        <li><font color="#999999">HST rendezvous simulation video.</font></li>
+        <font color="#999999"> </font>
+        <li><font color="#999999">HST departure simulation video.</font></li>
+        <font color="#999999"> </font>
+        <li><font color="#999999">Deorbit/Entry/Landing video.</font></li>
+        <li><font color="#999999">TBD<br>
+          </font></li>
+      </ul>
+    </ul>
+    Hopefully (but still TBD!) these videos collectively demonstrate
+    that we can simulate not only missions based on flight software
+    OI-34 (STS-128 through STS-135) and OI-30 (STS-114 through STS-118,
+    and STS-121), but also at least some other missions using other
+    versions of the flight software ... as long as we're willing to put
+    in the work to fill in the blanks of the missing
+    documentation.&nbsp; As far as running any of these simulations (or
+    others undreamt of) yourself, <a moz-do-not-send="true"
+      href="#runningSimulations">consult the section on running
+      simulations</a>.<br>
     <br>
     This has just been a very brief visual foretaste of what's covered
     in a lot more detail in a whole series of pages dedicated to the
@@ -1052,6 +1304,8 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
       <li><a moz-do-not-send="true" href="ASM101S.html">AP-101S linker</a>.
         For turning AP-101S object files into executable memory images.</li>
       <li><a moz-do-not-send="true" href="emulation-shuttle.html#yaGPC2">AP-101S
+
+
 
 
 
@@ -1096,12 +1350,16 @@ href="https://www.ibiblio.org/apollo/Shuttle/Computers%20in%20Spaceflight%20-%20
 
 
 
+
+
           assembling, and linking PASS</a>. I.e., creating memory images
         of an entire "memory configuration" of Space Shuttle flight
         software ... a much harder task than doing so for a simple,
         non-flight-software HAL/S or AP-101S program!<br>
       </li>
       <li><a moz-do-not-send="true" href="BuildingPASS.html#taping">Building
+
+
 
 
 
@@ -1159,10 +1417,14 @@ href="Shuttle/Crew%20Training/Shuttle%20Crew%20Operations%20Manual%20OI-29.pdf">
 
 
 
+
+
             Crew Operations Manual, OI-29</a>.<br>
         </li>
         <li><a moz-do-not-send="true"
             href="Shuttle/Space%20Shuttle%20Crew%20Operations%20Manual%20OI-32.pdf">Shuttle
+
+
 
 
 
@@ -1200,9 +1462,13 @@ href="Shuttle/Crew%20Training/Shuttle%20Crew%20Operations%20Manual%20OI-29.pdf">
 
 
 
+
+
             Crew Operations Manual, OI-33</a>.</li>
         <li><a moz-do-not-send="true"
 href="Shuttle/JSC-48017%20Rev%20K%20-%20Data%20Processing%20System%20Dictionary%2020040714.pdf">Data
+
+
 
 
 
@@ -1229,6 +1495,8 @@ href="Shuttle/JSC-48017%20Rev%20K%20-%20Data%20Processing%20System%20Dictionary%
       of the Space Shuttle's onboard computer systems and their software
       have been collected on <b><a moz-do-not-send="true"
           href="links-shuttle.html">our Space Shuttle Library page</a></b>.&nbsp;
+
+
 
 
 
@@ -1343,6 +1611,8 @@ href="Shuttle/JSC-48017%20Rev%20K%20-%20Data%20Processing%20System%20Dictionary%
 
 
 
+
+
           Hollis's Space Shuttle page</a>.</li>
       <li><a moz-do-not-send="true" href="https://ntrs.nasa.gov/">The
           NASA Technical Reports Server (NTRS)</a>.</li>
@@ -1380,6 +1650,8 @@ href="Shuttle/JSC-48017%20Rev%20K%20-%20Data%20Processing%20System%20Dictionary%
     </p>
     <p>Here's a rough summary of the Shuttle flight software that I do
       have on hand <a moz-do-not-send="true" href="HAL.html#wildThings">(see
+
+
 
 
 
@@ -1444,6 +1716,8 @@ href="Shuttle/JSC-48017%20Rev%20K%20-%20Data%20Processing%20System%20Dictionary%
       <li>HAL/S-FC — the HAL/S compiler, used to actually compile PASS
         and BFS.&nbsp; More specifically, <a moz-do-not-send="true"
 href="https://github.com/virtualagc/virtualagc/tree/master/yaShuttle/Source%20Code/PASS.REL32V0">HAL/S-FC
+
+
 
 
 
@@ -1581,12 +1855,16 @@ href="https://github.com/virtualagc/virtualagc/tree/master/yaShuttle/Source%20Co
 
 
 
+
+
           y</tt>" in the original HAL/S source code or documentation,
         we'd expect "<tt>x ~= y</tt>" instead! </li>
       <li>A compiler directive of the form "<tt>D VERSION <i>v</i></tt>"
         was sometimes used in original HAL/S source code or
         template-library files.&nbsp; Here, "<i><tt>v</tt></i>" is a
         numerical version code in the range of 1 through 255, <i>represented
+
+
 
 
 
@@ -3011,6 +3289,8 @@ style="background:#F8F8F8;height:2em;font-size:small;height:22pt;line-height:1">
 
 
 
+
+
     </i>sequences 0xC2 0xAC and 0xC2 0xA2, respectively, and they don't
     appear at all among the 128 characters of ASCII, but do appear among
     the 256 characters of <i>some</i> versions of EBCDIC.<br>
@@ -3046,6 +3326,8 @@ style="background:#F8F8F8;height:2em;font-size:small;height:22pt;line-height:1">
       C. Clarke, maintained that that was simply a coincidence.&nbsp;
       Where the "HAL" in HAL/S comes from has likewise been explained in
       several ways, none of them relating to <i>2001: A Space Odyssey</i>.&nbsp;
+
+
 
 
 
@@ -3167,12 +3449,16 @@ style="background:#F8F8F8;height:2em;font-size:small;height:22pt;line-height:1">
 
 
 
+
+
           in HAL/S</a>" by Michael Ryer, which was intended as an
         introduction to programming in HAL/S and is organized as a
         tutorial.</li>
       <li>A great supplement to Ryer is the course material for "<a
           moz-do-not-send="true"
 href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Basic
+
+
 
 
 
@@ -3207,6 +3493,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
         of the language, and recommends proceeding afterward to the <a
           moz-do-not-send="true"
           href="Shuttle/HAL_S%20Language%20Specification%20Nov%202005.pdf">"HAL/S
+
+
 
 
 
@@ -3310,9 +3598,13 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
           Programmer's Guide"</a>.</li>
       <li>And then there's the <a moz-do-not-send="true"
           href="Shuttle/HAL_S-FC%20User's%20Manual%20Nov%202005.pdf">"HAL/S-FC
+
+
 
 
 
@@ -3403,6 +3695,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
       compute its mathematical factorial, then output the result.&nbsp;
       While I won't dissect this short program in detail, I can make a
       couple of observations.&nbsp; For one, the language is <i>strongly
+
+
 
 
 
@@ -3544,6 +3838,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
         LONG, SHORT, ALPHA;</tt><tt><br>
       </tt><tt>&nbsp;&nbsp;&nbsp;&nbsp; DECLARE VECTOR(2),</tt><tt><br>
       </tt><tt>&nbsp;&nbsp;&nbsp;&nbsp; &nbsp;&nbsp;&nbsp;
@@ -3556,6 +3852,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
       </tt><tt>E&nbsp;&nbsp;&nbsp; -</tt><tt><br>
       </tt><tt>M&nbsp;&nbsp;&nbsp; BC = VECTOR (LONG, 0);</tt><tt><br>
       </tt><tt>S&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+
+
 
 
 
@@ -3642,6 +3940,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
         2</tt><tt><br>
       </tt><tt><br>
       </tt><tt>E&nbsp;&nbsp;&nbsp; -&nbsp;&nbsp;&nbsp;
@@ -3649,6 +3949,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
       </tt><tt>M&nbsp;&nbsp;&nbsp; CD = BC + DA;</tt><tt><br>
         <br>
       </tt><tt>E&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+
+
 
 
 
@@ -3774,6 +4076,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
             DEX$J<br>
           </tt></div>
         <tt> </tt>
@@ -3817,7 +4121,11 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
             I&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+
+
 
 
 
@@ -3904,10 +4212,14 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
             L<br>
           </tt></div>
         <tt> </tt>
         <div class="moz-cite-prefix"><tt>S&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+
+
 
 
 
@@ -4027,6 +4339,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
     <br>
     <br>
     And '<tt>-</tt>' isn't the only datatype-related character that can
@@ -4051,6 +4365,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
     <blockquote><tt>&nbsp; CORNERS: PROGRAM;</tt><tt><br>
       </tt><tt>&nbsp;&nbsp;&nbsp;&nbsp; DECLARE SCALAR,</tt><tt><br>
       </tt><tt>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+
+
 
 
 
@@ -4188,6 +4504,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
     Multiplication is indicated simply by placing variable names,
     constant names, or literal numbers adjacent to each other (separated
     by whitespace).&nbsp; For example, <br>
@@ -4199,6 +4517,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
     <p>By the way, <tt>SCALAR</tt> is what HAL/S calls its
       floating-point type; thus <tt>SCALAR</tt> contrasts with <tt>INTEGER</tt>
       or <tt>BOOLEAN</tt> datatypes, but not with <tt>VECTOR</tt> or <tt>MATRIX</tt>.&nbsp;
+
+
 
 
 
@@ -4607,6 +4927,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
         Application Software (DAS)</i>.&nbsp; But these kinds of details
       are of little interest to us in the absence of the DAS or other
       software that actually ran on the DEU/IDPs.&nbsp; So the only use
@@ -4619,6 +4941,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
           that said, there's actually quite a lot of information PASS
           source code about display-screen formats.&nbsp; <a
             moz-do-not-send="true" href="HAL.html#morePreprocessors">Refer
+
+
 
 
 
@@ -4746,11 +5070,15 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
 
 
 
+
+
         GNC SYS SUMM 1 sample templates above came from one such DPS
         Dictionary</a>.&nbsp; There are also reference-card-like
       summaries that are very helpful, such as <a
         moz-do-not-send="true"
         href="Shuttle/Orbiter%20Displays%20Reference%20Guide%20OI-34.pdf">this
+
+
 
 
 
@@ -4850,6 +5178,8 @@ href="Shuttle/Courses/Basic%20HAL-S%20Programming%20Course/CourseSlides.pdf">Bas
       details about this messaging can be found in the <a
         moz-do-not-send="true"
 href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2019970615.pdf#page=169">Data
+
+
 
 
 
@@ -5342,6 +5672,8 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
 
 
 
+
+
           portview-essential.7z</a> and (optionally) <a
           moz-do-not-send="true"
           href="https://www.ibiblio.org/apollo/Downloads/portview-optional.7z">portview-optional.7z</a>.
@@ -5354,6 +5686,8 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
         new subdirectories, yaShuttle/discretePanel/portview-essential/
         and yaShuttle/discretePanel/portview-optional/. Either way is
         fine.)&nbsp; From the yaShuttle/discretePanel/ directory, run <code>python3
+
+
 
           portview.py --check</code>.&nbsp; (Or <code>python</code>
         instead of <code>python3</code> in Windows.)&nbsp; This
@@ -5374,30 +5708,39 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
         your video RAM anyway, or even discarded entirely, but that's
         much more likely for the optionals than for the essentials.<br>
       </li>
-      <li>(Optional) Hand-controller setup.&nbsp; The Orbiter's
-        Rotational Hand Controllers (RHC) can be thought of like 3D
-        joysticks for manipulating the Orbiter's attitude (pitch, roll,
-        yaw) without changing its position, whereas the Translational
-        Hand Controllers (THC) were for firing bursts on the Reaction
-        Control System (RHC) jets to push the Orbiter forward, backward,
-        right, left, up, or down without changing its attitude. The THC,
-        while not itself like a 3D joystick, can be fairly intuitively
-        replaced by one. If you intend to run only autonomous maneuvers,
-        you don't need a simulated RHC or THC at all. Conversely, if you
-        intend to fly (say) manual dockings or landings, you do need
-        them. If you don't have physical 3D joysticks, the simulator
-        offers a couple of virtual models of RHCs and THCs, one suitable
-        for touchscreens, and one suitable for mice or trackballs. You
+      <li>(Optional) Hand-controller and brake-pedal setup.&nbsp; The
+        Orbiter's Rotational Hand Controllers (RHC) can be thought of
+        like 3D joysticks for manipulating the Orbiter's attitude
+        (pitch, roll, yaw) without changing its position, whereas the
+        Translational Hand Controllers (THC) were for firing bursts on
+        the Reaction Control System (RHC) jets to push the Orbiter
+        forward, backward, right, left, up, or down without changing its
+        attitude.&nbsp; The RHC was also used in the Orbiter in place of
+        a conventional aircraft's yoke for manual control during
+        landings, but conventional brake pedals were still needed. The
+        THC, while not itself like a 3D joystick, can be fairly
+        intuitively replaced by one. If you intend to run only
+        autonomous maneuvers, you don't need any of these things.
+        Conversely, if you intend to fly (say) manual dockings or
+        landings, you'll likely want them. If you don't have physical 3D
+        joysticks, the simulator offers a couple of virtual models of
+        RHCs and THCs, one suitable for touchscreens, and one suitable
+        for mice or trackballs.&nbsp; Similarly for brake pedals. You
         can also control them via hotkeys instead. The simulation allows
-        any combination of 3D joysticks and/or virtual models for
-        simulating the Orbiter's own hand controllers. While we supply
-        default RHC/THC configurations, those are unlikely to be suited
-        to your exact computer setup or personal preferences, and hence
-        the simulation wizard (see the next section) offers you
-        assistance in carrying out a one-time setup that suits your
-        preferences. The Orbiter itself had several RHCs and THCs,
-        though only the ones you actually need have to be configured:</li>
+        any combination of 3D joysticks (via USB) and/or virtual models
+        for simulating the Orbiter's own hand controllers.&nbsp; (Note,
+        though, that only a few physical models have been tried: for 3D
+        joysticks either Logitech Extreme 3D Pro or Thrustmaster, and
+        for brake pedals Logitech G.)&nbsp; While we supply default
+        RHC/THC/brake configurations, those are unlikely to be suited to
+        your exact computer setup or personal preferences, and hence the
+        simulation wizard (see the next section) offers you assistance
+        in carrying out a one-time setup that suits your preferences.
+        The Orbiter itself had more than one RHC/THC, though only the
+        ones you actually <i>need</i> have to be configured:</li>
       <ul>
+        <li>Forward station, brake pedals.<br>
+        </li>
         <li>Forward station, CDR (left) position, RHC+THC.</li>
         <li>Forward station, PLT (right) position, RHC only.</li>
         <li>Aft station, RHC+THC</li>
@@ -5409,11 +5752,15 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
             x11-utils</code>".&nbsp; Also, the size of the UDP receive
           buffer needs to be at least 4 MiB.&nbsp; You can check the
           current size with the command "<code>sysctl net.core.rmem_max</code>".&nbsp;
+
+
           To increase the size of the buffer temporarily — until the
           next reboot — we'd recommend the command "<code>sudo sysctl -w
             net.core.rmem_max=8388608</code>". To make that command
           permanent, create a file such as
           /etc/sysctl.d/99-nsts-bus.conf and add the line "<code>net.core.rmem_max
+
+
 
 
 
@@ -5434,7 +5781,11 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
 
 
 
+
+
             Control and Data Access</b> simply as <b>Accessibility</b>.&nbsp;
+
+
 
 
 
@@ -5559,6 +5910,8 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
 
 
 
+
+
       but also a set of desired peripherals, each one of which is
       generally started in a separate terminal, supplied with tricky
       command-line options. By a bare-bones simulation, I mean one in
@@ -5651,6 +6004,8 @@ href="Shuttle/JSC-18820%20-%20Rev%20B%20-%20Data%20Processing%20System%20Brief%2
       small for you. Each window is individually resizable by dragging
       its border, but mostly you'd probably prefer to adjust all of the
       sizes at once, in a consistent way.&nbsp; That's done by the <code>--size
+
+
 
 
 
@@ -5769,6 +6124,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
     <br>
     Some scripts take a pretty long time to run, so one thing you can do
     is to speed up the simulator vs real time, using the <code>--rt-factor
+
+
 
 
 
@@ -5921,10 +6278,14 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
 
 
 
+
+
           User's Guide</i>) "provides software support for vehicle
         checkout and pre-launch countdown" and has a few more "special
         screens" in addition to the ones available in OPS 0. Regarding
         those new special screens I again quote verbatim from the <i>PASS
+
+
 
 
 
@@ -6053,6 +6414,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
 
 
 
+
+
             1 1 1 PRO</code> (SL MEMORY DUMP): "Provide[s] control and
           monitor function for SL computer memory dumps". Getting to
           this screen, however, is a bit tricky, because it turns out
@@ -6078,6 +6441,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
         OPS 1.&nbsp; In access-tier 4 there is no OPS 1, of course, and
         you can only make a transition to OPS 0 from special screen 000,
         so the correct command sequence for getting back to OPS 0 is <code>SPEC
+
+
 
 
 
@@ -6273,6 +6638,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
           href="Shuttle/PASS%20USER%20GUIDE%20-%20OI32.pdf#page=592">section
 
 
+
+
           4.7.1 of the OI-32 PASS User's Guide</a>.</font><br>
     </blockquote>
     Prior to about the year 2000, the 8-ball was an actual physical
@@ -6281,6 +6648,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
     i.e., just a <i>drawing</i> of the 8-ball on one of the MEDS.
     That's actually set up by using the "edgekeys" along the bottom of
     the MEDS. You'll notice that one of the edgekeys is labeled <code>FLT
+
+
 
 
       INST</code>; pressing that edgekey calls up a different selection
@@ -6362,6 +6731,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
     also having settings <code>HIGH</code>, <code>MED</code>, and <code>LOW</code>.&nbsp;
 
 
+
+
     These adjust the scale the 8-ball's own deflection.&nbsp; To see
     what I mean, look at any of the screenshots of the <code>ORBIT PFD</code>
     just above (click to enlarge), for example. There are ruled scales
@@ -6390,6 +6761,8 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
 
 
 
+
+
       RESET</code> key on the simulation's keypad gets rid of those
     messages, with no apparent harm done. If there's a persistent
     warning tone, seek out the <code>MASTER ALARM</code> button and
@@ -6409,7 +6782,7 @@ href="Shuttle/Space%20Shuttle%20PASS%20(Primary%20Avionics%20Software%20System)%
           Creative Commons No Rights Reserved License</a> </span><br>
       <i><font size="-1">Last modified by <a
             href="mailto:info@sandroid.org">Ronald Burkey</a> on
-          2026-11-17<br>
+          2026-12-02<br>
           <br>
           <a href="https://www.ibiblio.org"> <img style="border: 0px
               solid ; width: 300px; height: 100px;" alt="Virtual AGC is
