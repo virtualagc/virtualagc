@@ -734,8 +734,22 @@ class Flight:
                             str(self.base), "dolilu", os.path.join(HERE, FL["dolilu"])],
                            check=True)
             self.wait_sim(10)
+        if not os.environ.get("FLY_NO_CRT_TIMER"):
+            # THE CRT COUNTDOWN TIMER, set up as the T-3:00 hold's "CRT Countdown Timer Setup" (KSC OMI S0007.200 16-168..170, S0017.200
+            # 16-416..418) has the CDPS console engineer do it, here in OPS 9: SPEC 2 (the TIME display), ITEM 17 (COUNT TO) + the
+            # anticipated GMT of liftoff HH MM SS, RESUME.  In MM 101 the launch sequencer then runs the timer down to SRB ignition and
+            # CRT 1's header shows it on its second line (STS-83-0020V1-34 4.1.2.1).  FLY_NO_CRT_TIMER=1 leaves it out.
+            gl = int(GMTLO) % 86400
+            hms_keys = " + ".join(" ".join("%02d" % v) for v in (gl // 3600, gl % 3600 // 60, gl % 60))
+            self.play("+1     keys SPEC 2 PRO\n+6     keys ITEM 1 7 + %s EXEC\n+6     keys RESUME\n" % hms_keys, "crt-timer")
+            self.script_done("crt-timer", 60)
+            self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
+        if os.environ.get("FLY_CRT1_CHECK"):
+            for _ in range(3):
+                self.wait_sim(20)
+                self.say("CRT 1 header: " + " | ".join(self.crt1_text().splitlines()[:2]))
         if getattr(self.a, "abort", None) == "TAL":
             # THE TAL SITE, as the checklist's TAL SITE (MCC) step / TAL REDESIGNATION card: SPEC 50 ITEM 40 + the area (GKFHOR CASE 1 key 0:
             # OPS 1 only, before any abort)

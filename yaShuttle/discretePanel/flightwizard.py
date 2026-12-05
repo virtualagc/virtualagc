@@ -700,6 +700,102 @@ def star_env(o, env):
                 env[var] = "%g" % float(o[key])
 
 
+# ---------------------------------------------------------------- leftover runs
+WIZARD_PORTS = (30000, 39999)          # the port bases the wizard's own runs use (free_base starts at 30000); 40000-49999 are other users' runs
+
+
+def run_processes(bases=None):
+    """[(pid, port base, command)] of the processes of simulations: any whose command line has `--port-base N`, N in BASES (a collection of
+    numbers; None for the wizard's own range).  The wizard itself, its parents and this command's own `ps` are never listed.  Needs `ps`
+    (Linux, macOS, WSL); an environment-only base (NSTS_BUS_PORT_BASE without the option) is not seen."""
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], stdout=subprocess.PIPE, universal_newlines=True).stdout
+    except OSError:
+        sys.exit("flightwizard: --clean needs the `ps` command")
+    rows, parent = [], {}
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            parent[int(parts[0])] = int(parts[1])
+            rows.append((int(parts[0]), parts[2]))
+    mine, p = set(), os.getpid()
+    while p and p not in mine:                      # this process and its ancestors
+        mine.add(p)
+        p = parent.get(p, 0)
+    found = []
+    for pid, cmd in rows:
+        m = re.search(r"--port-base[= ](\d+)", cmd)
+        if not m or pid in mine or cmd.startswith(("ps ", "pgrep ", "pkill ", "grep ")):
+            continue
+        if re.match(r"(/\S*/)?(bash|sh|zsh|dash|fish)\s", cmd):         # a shell that only wraps a run (bash -c "... --port-base N") is not the run
+            continue
+        n = int(m.group(1))
+        if (WIZARD_PORTS[0] <= n <= WIZARD_PORTS[1]) if bases is None else (n in bases):
+            found.append((pid, n, cmd))
+    return found
+
+
+def clean_runs(port_base, yes):
+    """--clean: end what runs on PORT_BASE (every wizard-range run if None).  The driver first, then simulatePASS (SIGINT is how it is asked to
+    quit and clean up), then whatever is left, then SIGKILL for what ignores that."""
+    import signal
+    found = run_processes(None if port_base is None else {port_base})
+    where = ("port base %d" % port_base) if port_base is not None else ("the wizard's range %d-%d" % WIZARD_PORTS)
+    if not found:
+        print("flightwizard: nothing running on %s." % where)
+        return 0
+    print("Running on %s:" % where)
+    for pid, n, cmd in sorted(found, key=lambda x: (x[1], x[0])):
+        print("  %7d  base %d  %s" % (pid, n, cmd[:110]))
+    if not yes:
+        try:
+            if input("End these %d process(es)? [y/N]: " % len(found)).strip().lower() not in ("y", "yes"):
+                print("nothing ended")
+                return 1
+        except EOFError:
+            sys.exit("\nflightwizard: no answer (standard input closed)")
+
+    def alive(pid):
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, universal_newlines=True).stdout
+        return bool(out.strip()) and not out.strip().startswith("Z")
+
+    def send(pids, sig):
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+
+    def wait(pids, secs):
+        for _ in range(int(secs * 5)):
+            if not any(alive(p) for p in pids):
+                return
+            time.sleep(0.2)
+
+    pids = [f[0] for f in found]
+    drivers = [f[0] for f in found if re.search(r"(fly_|pilot_)\w*\.py", f[2])]
+    sims = [f[0] for f in found if "simulatePASS.py" in f[2]]
+    send(drivers, signal.SIGTERM)
+    wait(drivers, 2)
+    send(sims, signal.SIGINT)
+    wait(pids, 5)
+    send([p for p in pids if alive(p)], signal.SIGTERM)
+    wait(pids, 3)
+    left = [p for p in pids if alive(p)]
+    send(left, signal.SIGKILL)
+    wait(left, 2)
+    still = [p for p in pids if alive(p)]
+    again = run_processes(None if port_base is None else {port_base})
+    print("%d process(es) ended%s." % (len(pids) - len(still), "; %d would not die: %s" % (len(still), " ".join(map(str, still))) if still else ""))
+    if again:
+        print("(%d more have appeared or are left; run --clean again)" % len(again))
+    return 1 if still else 0
+
+
 def free_base(start=30000):
     """A port base none of whose ports (the simulation uses the base and about 40 above it, and the same above base + 100,
     over UDP) is bound by a run already up."""
@@ -841,7 +937,12 @@ def main():
     ap.add_argument("--port-base", type=int, help="the simulator's first TCP port (default: a free one)")
     ap.add_argument("--tapes-dir", help="where the OI340700-OPS*.7z are (default: this directory); for tests")
     ap.add_argument("--no-save", action="store_true", help="do not remember the answers")
+    ap.add_argument("--clean", action="store_true",
+                    help="end the simulations (or what is left of them) running on --port-base, or, with none, every run in the wizard's own range "
+                         "%d-%d; lists them and asks first unless --yes; starts nothing" % WIZARD_PORTS)
     a = ap.parse_args()
+    if a.clean:
+        return clean_runs(a.port_base, a.yes)
     if a.hand_controllers:
         import handcontroller_setup
         handcontroller_setup.main()
@@ -1047,6 +1148,11 @@ def interview_and_run(a, asker, settings):
             row["_arg"] = row["_dir"]
         else:
             row["_arg"] = "%s::%s" % (SNAPSHOT_ARCHIVE, row["name"])
+    if a.port_base:
+        left = run_processes({a.port_base})
+        if left:
+            print("(port base %d is in use by %d process(es) of an earlier run; `flightwizard.py --clean --port-base %d` ends them)"
+                  % (a.port_base, len(left), a.port_base))
     base = a.port_base or free_base()
     argv, env, cwd = build(scn_id, sc, mine, tape, run, base, row, rows, venv)
     env.update({k: v for k, v in venv.items()})
