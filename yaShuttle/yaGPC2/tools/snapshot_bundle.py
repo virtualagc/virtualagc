@@ -164,6 +164,7 @@ def cmd_index(a):
 
 
 def cmd_pack(a):
+    sys.exit("snapshot_bundle: pack is gone, because it did not check the memory it archived: use release")
     rows, where = build_index(a.roots)
     if not rows:
         sys.exit("snapshot_bundle: no snapshots under %s" % " ".join(a.roots))
@@ -221,6 +222,40 @@ def tier_fields(cfg, tier):
     return tiers[i]["file"], tiers[i]["sha256"], [t["sha256"] for t in tiers[:i]]
 
 
+def gate(cfg, stage):
+    """NO ARCHIVE OF UNSCRUBBED MEMORY.  Every staged snapshot is searched for the blocks the archive's tier volume leaves out; anything
+    missing (the settings, a volume, the right volume) or found stops the release.  There is no switch to skip this."""
+    import scrub_check as SC
+    try:
+        tier, vols = cfg["archive_tier"], cfg["volumes"]
+        full = cfg["tiers"][0]
+        low = next(t for t in cfg["tiers"] if t["name"] == tier)
+        paths = {t["name"]: os.path.expanduser(vols[t["name"]]) for t in (full, low)}
+    except (KeyError, StopIteration):
+        sys.exit("snapshot_bundle: the tier settings lack archive_tier or volumes: the snapshots cannot be checked, nothing is released")
+    for t in (full, low):
+        p = paths[t["name"]]
+        if not os.path.isfile(p) or sha256_file(p) != t["sha256"]:
+            sys.exit("snapshot_bundle: %s is missing or is not the volume %s: the snapshots cannot be checked, nothing is released" % (p, t["name"]))
+    control, rows = SC.scan(stage, paths[full["name"]], paths[low["name"]])
+    if control <= SC.T.ALLOWED:
+        sys.exit("snapshot_bundle: the search missed a planted piece of left-out code: nothing is released")
+    dirty = [r for r in rows if r[1] > SC.T.ALLOWED]
+    if dirty or not rows:
+        sys.exit("snapshot_bundle: %d of %d snapshots hold code the %s volume leaves out; nothing is released:\n%s"
+                 % (len(dirty), len(rows), tier, "\n".join("  %-52s %6d windows" % r for r in dirty[:20])))
+    print("scrub check: %d snapshot(s) clean against %s" % (len(rows), tier))
+
+
+def tier_password(cfg):
+    """The password of the archive's tier, from the environment variable the settings name; never typed, never blank."""
+    name = cfg.get("password_env")
+    pw = os.environ.get(name or "") if name else None
+    if not pw or not pw.strip():
+        sys.exit("snapshot_bundle: the environment variable %s is not set (or empty): no archive is made" % (name or "named by password_env"))
+    return pw
+
+
 def cmd_release(a):
     """THE WHOLE RELEASE IN ONE COMMAND: OUTDIR gets STS134-snapshots.7z, snapshot-index.json and snapshot-bundle.json,
     with exactly those names, the manifest naming that archive, and every snapshot's tape recorded at the tier that
@@ -247,7 +282,7 @@ def cmd_release(a):
             print("  %-9s %3d snapshot(s)  e.g. %s" % (tier, len(counts[tier]), counts[tier][0]))
     if a.dry_run:
         return
-    pw = None if a.no_archive else read_password(True)
+    pw = None if a.no_archive else tier_password(cfg)
     with tempfile.TemporaryDirectory() as stage:
         for name, src in where.items():
             dst = os.path.join(stage, name)
@@ -260,6 +295,7 @@ def cmd_release(a):
             if v.get("metEpoch") is None and cfg.get("met_epoch_utc"):      # a flight whose captures did not record liftoff
                 v["metEpoch"] = datetime.datetime.fromisoformat(cfg["met_epoch_utc"]).replace(tzinfo=datetime.timezone.utc).timestamp()
             json.dump(v, open(vp, "w"), indent=1)
+        gate(cfg, stage)
         rows, _ = build_index([stage])
         json.dump({"snapshots": rows}, open(os.path.join(stage, INDEX), "w"), indent=1)
         if a.no_archive:

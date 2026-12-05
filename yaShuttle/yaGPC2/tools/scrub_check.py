@@ -14,7 +14,6 @@ import sys
 import tempfile
 
 import numpy as np
-import py7zr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,9 +27,13 @@ def _sha(path):
 
 def _unpack(archive, where, ask):
     """Unpack ARCHIVE into WHERE with the developer's environment password if it opens it, the one typed otherwise."""
+    import py7zr
     for pw in (SB.dev_password(archive), None):
         if pw is None:
-            pw = ask("password for %s: " % os.path.basename(archive))
+            try:
+                pw = ask("password for %s: " % os.path.basename(archive))
+            except (EOFError, OSError):
+                pw = None
         if not pw:
             continue
         try:
@@ -59,6 +62,19 @@ def _volume(tier, folders, plain, tmp, ask):
     return None
 
 
+def scan(snaps, full, tier):
+    """-> (windows found in a memory with a piece of left-out code planted in it, [(SET/NAME, windows)] for the snapshots under snaps)."""
+    bad = T.forbidden(full, tier)
+    _, _, fb = T.av.read_volume(T.Path(full))
+    _, _, tb = T.av.read_volume(T.Path(tier))
+    gone = np.frombuffer(b"".join(fb[i] for i in sorted(set(fb) - set(tb))), dtype=">u2")
+    planted = np.zeros(1 << 19, dtype=">u2")
+    at = len(gone) // 3 // T.W * T.W
+    planted[1001:1001 + 4096] = gone[at:at + 4096]
+    control = int(np.isin(T.hashes(planted), bad).sum())
+    return control, [("/".join(d.split(os.sep)[-2:]), T.count(d, bad)) for d in T.snapshots([snaps])]
+
+
 def check(missions, folders, plain, ask, volume_folders=()):
     """missions: wizard_missions.MISSIONS.  folders: where archives are looked for, the first first.  -> exit status."""
     checked = failed = 0
@@ -80,20 +96,12 @@ def check(missions, folders, plain, ask, volume_folders=()):
                     print("  FAIL: could not be checked (the volumes %s and %s and the archive are all needed)" % (full["archive"], tier["archive"]))
                     checked, failed = checked + 1, failed + 1
                     continue
-                bad = T.forbidden(fv, tv)
-                _, _, fb = T.av.read_volume(T.Path(fv))
-                _, _, tb = T.av.read_volume(T.Path(tv))
-                gone = np.frombuffer(b"".join(fb[i] for i in sorted(set(fb) - set(tb))), dtype=">u2")
-                planted = np.zeros(1 << 19, dtype=">u2")
-                at = len(gone) // 3 // T.W * T.W
-                planted[1001:1001 + 4096] = gone[at:at + 4096]
-                control = int(np.isin(T.hashes(planted), bad).sum())
+                control, rows = scan(snaps, fv, tv)
                 if control <= T.ALLOWED:
                     print("  FAIL: the search did not find a planted piece of the left-out code (%d windows): it cannot be trusted" % control)
                     checked, failed = checked + 1, failed + 1
                     continue
                 print("  control: a planted piece of left-out code is found (%d windows)" % control)
-                rows = [("/".join(d.split(os.sep)[-2:]), T.count(d, bad)) for d in T.snapshots([snaps])]
                 dirty = [r for r in rows if r[1] > T.ALLOWED]
                 for r in dirty[:10]:
                     print("    %-52s %6d windows" % r)
