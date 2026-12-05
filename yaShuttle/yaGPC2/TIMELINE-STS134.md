@@ -560,6 +560,40 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   showed `OTT ST IN`, PASS's TAEM overhead-to-straight-in downmode message: normal).  Not yet: ECAL/contingency (OPS 6, MM 602,
   "G50 Select SITE"; a separate selection from ITEM 40), AOA/end-of-mission at EDW or NOR, RTLS at other than KSC, ATO.
 
+### CRT time header, snapshot archives, speed (2026-12-05)
+
+- **CRT 1 line 1 is MET, equal to GMT before launch** (JSC-10559 Ascent/Aborts 3.2; TD292 3-61: PASS MET = GMT - MET start; KSC OMI
+  S0007VL4 49-360..362 SPEC 2 ITEM 2 "MET 2*", 49-413..415 GMT AND MET ADJUST).  A viewer's comment saying so was right; my first
+  answer that it was unsupported was wrong.  `fly_sts134` `count()`: SPEC 2 ITEM 17 timer, ITEM 2 (MET), ITEM 33 reset, ITEMs 28-31
+  delta = GMT, ITEM 32 apply (within 2 min), RESUME; `FLY_NO_MET_SELECT`, `FLY_NO_MET_ADJUST` turn it off.  Checked on STS-81: MET
+  within about 1 s of the GPC's GMT, back to 000/00:00:01 at SRB ignition.
+- **Snapshots already taken** switch by one halfword, byte 0x4654 of `gpc1.mem.bin` (1 = GMT, 2 = MET), the same in OPS 2 and OPS 3:
+  `tools/set_time_display.py` patches a snapshot set (IPL and prelaunch stay as they are: `count()` selects MET there).  The shipped
+  STS-134 archive and the STS-81 set were patched this way.
+- **No snapshot made in OPS 3 belongs in the archives** (later OPS 2 ones may).  Removed: STS-134 pre-mnvr, tig1, deorbit, ei,
+  entry, land (193 left); STS-81 tig1, deorbit, ei, entry (73 left).  The wizard's landing starts only at `ops301`.
+- **Unscrubbed OPS 1 code.**  The 23 November STS-134 set's ST2 and ST4 snapshots were flown from a T1 end-of-ascent capture that was
+  never scrubbed (my miss), and 160 of the 193 hold code the OPS 2 tier volume leaves out.  `flightwizard.py --scrub-check` fails that
+  archive, and fails the STS-81 archive built the same day on one snapshot (`ST1-ascent-S81/sts081-ops2`).  The 16 November STS-134
+  archive (git bfa5d9f23, 194 snapshots) passes (at most 5 matching windows).
+- **Only the end-of-ascent base can be scrubbed**, and later snapshots are flown from it.  Scrubbing mid-flight snapshots in place
+  broke both V-bar-to-docking flights tried (unowned words only: the hold never went steady; the 9 November recipe: IMU C&W, contact
+  without capture) where the unscrubbed set hard mates.  `tools/scrub_base.py` resets the 170,226 addresses of the 9 November scrub
+  (`tools/sites/sts134-scrub-addresses.json`) in the base: matching windows 12,619 -> 0.  Resetting every unowned word also passed the
+  search, but PASS stopped on an invalid instruction at restore.  The STS-134 coast and rendezvous are being re-flown from the scrubbed
+  base; STS-81's one snapshot is still to be fixed.
+- **Speed** (i7-12700; STS-134 OPS 2 restore at `--rate 10`, 60 s): clang -O2 3.29/3.43X; gcc 3.33X; clang -O3 -flto 3.80X; with PGO
+  4.62X (pinning to the fast cores adds nothing); PGO with the display windows frozen 5.38/5.29X, -O2 frozen 3.65/3.79X.  Bus traffic
+  with one GPC: IP1 about 3,300 datagrams per simulated second with nothing but yaGPC2 listening, DK1-3 about 300 each, DK4 none; the
+  send thread is about 6% of a core, so there is little to gain by sending less.  The main thread spends about 16% of its time in the
+  system, probably polling sockets for readiness (not measured separately).
+- **The profile-guided build flies like the plain one** (Linux, 2026-12-05): ascent to OPS 2 at 3X and at 5X headless, no fault-page
+  entries in 6 captures each; V-bar to hard mate at 5X headless, TCS 5.7 ft, the same G33 RNDZ RADAR entries as the plain 3X flight.
+  Its ascents separated at MET 526.2 s against 525.4 s for the day's plain run; both values occur in earlier plain runs on T1.  Peer
+  checks passed on Mac, WSL (clang; gcc untried) and native Windows; the Pi was not checked.  OPEN: on the Mac the PLAIN build at a
+  requested 10X (reaching about 4.4X) captured but did not hard mate, twice ("A7L: RING ALIGNED never lit (dampers off)"); WSL's
+  plain build, slower still, did mate, so low speed alone does not explain it.  Cause not investigated.
+
 ## Derived data and how it was obtained
 
 | Data | How | Where |

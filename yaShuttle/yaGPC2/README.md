@@ -21,6 +21,15 @@ or
 # In Windows:
 nmake /v NMakefile
 </pre>
+
+Optionally, a faster emulator can be built with profile-guided optimization, which needs a training run: a command of yours that flies a simulation and lets `yaGPC2` exit normally.  (The flight software isn't in the repository, so there is no default.)
+<pre>
+# In Linux, Mac OS, or Windows under MSYS2:
+make pgo TRAIN='command that flies a simulation'
+# In Windows:
+nmake /f NMakefile pgo TRAIN="command that flies a simulation"
+</pre>
+For example, on Linux, `TRAIN='cd ../discretePanel && NSTS_MEDS_HEADLESS=1 ./flightwizard.py STS-134 rendezvous --yes --no-save --run --set start=dock30 --set rate=3'`.  The result stays in place until a source file changes or you do a `make clean`.  Measured speeds with a high speed requested, plain build against this one: Linux 3.3 and 4.4 times real time with `clang` (4.1 with `gcc`, whose training run is also several times slower), Mac 4.4 and 5.7, WSL 3.6 and 4.5, native Windows 3.2 and 6.4 (December 2026; the machines flew different segments, so compare only within one).  With `clang` it needs `llvm-profdata` (set `LLVM_PROFDATA=` if yours has a version suffix).  On native Windows, if the training command fails, the slow instrumented `yaGPC2.exe` is left behind: `nmake /f NMakefile clean` and rebuild.  The native-Windows target has been run with Microsoft's compiler; the Raspberry Pi hasn't been tried.
 To use, get `yaGPC2` or `yaGPC2.exe` into your `PATH`, and simply replace the commands "`gpc run ...`" that you would otherwise use with "`yaGPC2 ...`".
 
 Example: Consider the HAL/S program
