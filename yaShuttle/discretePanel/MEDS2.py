@@ -13499,7 +13499,7 @@ class IDP(LRU):
         # those -- the Electron one -- still sees what it always did.
         mis = max(0, jsround(t['mission']))
         evt = max(0, jsround(t['event']))
-        _clock_log("send IDP%s mission=%d" % (self.id, mis))
+        _clock_log("send IDP%s mission=%d event=%d conv=%d" % (self.id, mis, evt, t['conv']))
         self._sendMDU(MDUMsg.CLOCK, [mis & 0xffff, evt & 0xffff, t['conv'],
                                      (mis >> 16) & 0xffff, (evt >> 16) & 0xffff])
 
