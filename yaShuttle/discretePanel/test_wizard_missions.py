@@ -61,11 +61,14 @@ ask = Ask(0)
 a = args()
 W.choose_mission(a, ask, {})
 check(ask.asked == ["Number"] and a.scenario is None and W.MISSION is M134, "no words: it asks which mission (one question)")
+_s81 = WM.mission("sts81")
+_combos, _s81["combos"] = _s81["combos"], []
 try:
     W.choose_mission(args(words=["sts81"]), Ask(), {})
-    ok = not WM.mission("sts81")["combos"]
+    ok = False
 except SystemExit as e:
     ok = "not available yet" in str(e)
+_s81["combos"] = _combos
 check(ok, "a mission whose volumes are not shipped is refused, saying so")
 
 # ---- a mission with two PASS builds and two sets of controls asks for each, and only then
@@ -138,6 +141,34 @@ try:
     check(k.ask("Number", 0, int, range(3)) == 1, "B at the mission menu is not understood (nothing precedes it)")
 finally:
     builtins.input = _in
+
+# ---- STS-81 with OI-34 (wizard_sts081.py)
+WM.MISSIONS[:] = SAVED
+S81 = WM.mission("sts81")
+check(len(S81["combos"]) == 1 and WM.passes(S81) == [("OI340700", "OI-34 (OI340700)")], "STS-81 has its OI-34 combination")
+W.use_combo(S81, S81["combos"][0])
+check(W.ORDER == ["ipl", "prelaunch", "launch", "tal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: no RTLS, no return coast")
+check(W.menu_text("tal").startswith("Transoceanic") and W.menu_text("landing").startswith("Deorbit"), "short menu names")
+check([t["name"] for t in W.TIERS] == ["S81-whole", "S81-no16", "S81-no136", "OPS0"] and all(len(t["sha"]) == 64 for t in W.TIERS), "four tiers")
+o = W.defaults_for(W.SCENARIOS["tal"])
+check(o["site"] == "BEN" and o["failat"] == 290.0, "TAL: Ben Guerir by default, the engine fails at 290 s")
+o.update(layout="")
+argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check("--flight" in argv and argv[argv.index("--abort-site") + 1] == "BEN" and "--incorporate-at-land" not in argv, "TAL: STS-81 flight, BEN, no GPS incorporation")
+check(env["FLY_NO_GPS"] == "1" and env["FLY_TACAN"] == "1" and env["YAGPC_NAVAIDS"].endswith("sts081-ben118-mls-navaids.txt"), "TAL: no GPS, TACAN, the MLS navaids")
+o.update(site="zza")
+argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check(argv[argv.index("--abort-site") + 1] == "ZZA" and env["YAGPC_NAVAIDS"].endswith("sts081-ben118-mls-navaids.txt"), "TAL at another site keeps STS-81's navaids")
+for scn, drv in (("rendezvous", "fly_return.py"), ("undock", "fly_undock.py"), ("landing", "fly_return.py"), ("launch", "fly_sts134.py"), ("ipl", "fly_sts134.py")):
+    o = W.defaults_for(W.SCENARIOS[scn])
+    o.update(layout="")
+    argv, env = W.build(scn, dict(W.SCENARIOS[scn]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+    check(argv[2].endswith(drv) and (("--mission" in argv and argv[argv.index("--mission") + 1] == "sts081-rndz.json") or "--flight" in argv),
+          "%s: %s with STS-81's mission file" % (scn, drv))
+check("runway" not in W.SCENARIOS["landing"]["opts"] and "pilot" in W.SCENARIOS["landing"]["opts"], "landing: no runway question, the capture lands on 33")
+check(W.STARTS["landing"][0][2].startswith("ST5-deorbit-prep-S81/") and W.SCENARIOS["undock"]["stop"][1] == ["SEPX"], "starts and the undock stop")
+W.use_combo(M134, M134["combos"][0])
+check("rtls" in W.SCENARIOS and W.SCENARIOS["landing"]["opts"].count("runway") == 1, "STS-134's table is back, its landing runway question intact")
 
 WM.MISSIONS[:] = SAVED
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))

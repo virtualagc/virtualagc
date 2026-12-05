@@ -282,6 +282,11 @@ def scenarios_for(combo):
         if over is None:
             table.pop(k, None)
         elif k in table:
+            over = dict(over)
+            if "opts" in over and over["opts"] is None:         # the same options as the STS-134 scenario less the ones it does not offer
+                del over["opts"]
+                if over.pop("no_runway", True) and k == "landing":
+                    table[k]["opts"] = [x for x in table[k]["opts"] if x != "runway"]
             table[k].update(over)
         else:
             table[k] = dict(over)
@@ -664,10 +669,12 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         env["FLY_LANDING_RUNWAY"] = "33"
     if "engine" in o:
         env["YAGPC_SSME_FAIL"] = "%d@%g" % (o["engine"], o["failat"])
-    if scn_id == "tal" and o.get("site") and o["site"].upper() != "ZZA":
-        # another TAL site: the crew keys it (SPEC 50 ITEM 40, no tape change); the world needs that site's runway, so the file with every
-        # site in the tape's table stands in for the Zaragoza-only one
-        argv[argv.index("--abort-site") + 1] = o["site"].upper()
+    env.update(sc.get("env", {}))
+    if scn_id == "tal" and o.get("site"):
+        argv[argv.index("--abort-site") + 1] = o["site"].upper()        # the crew keys it (SPEC 50 ITEM 40, no tape change)
+    if scn_id == "tal" and o.get("site") and o["site"].upper() != "ZZA" and not sc.get("navaids_fixed"):
+        # another TAL site: the world needs that site's runway, so the file with every site in the tape's table stands in for the
+        # Zaragoza-only one (a mission whose navaids file already holds its sites keeps it: navaids_fixed)
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, "sts134-abort-navaids.txt")
     elif sc.get("env_sites"):
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, sc["env_sites"])
