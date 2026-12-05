@@ -914,6 +914,21 @@ def choose_mission(a, asker, settings):
 
 
 # ---------------------------------------------------------------- main
+def scrub_check(folder):
+    """--scrub-check: tools/scrub_check.py on the snapshot archives in FOLDER, or beside the wizard."""
+    sys.path.insert(0, os.path.join(YAGPC2, "tools"))
+    import scrub_check as SC
+    if folder:
+        folder = os.path.abspath(os.path.expanduser(folder))
+        if not os.path.isdir(folder):
+            sys.exit("flightwizard: no folder %s" % folder)
+    folders = [folder] if folder else [HERE, os.path.join(LOCAL, "snapshots")]
+
+    def ask(prompt):
+        return getpass.getpass(prompt)
+    return SC.check(WM.MISSIONS, folders, plain_volumes(), ask)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("words", nargs="*", metavar="[MISSION] [SCENARIO]",
@@ -934,10 +949,15 @@ def main():
     ap.add_argument("--port-base", type=int, help="the simulator's first TCP port (default: a free one)")
     ap.add_argument("--tapes-dir", help="where the OI340700-OPS*.7z are (default: this directory); for tests")
     ap.add_argument("--no-save", action="store_true", help="do not remember the answers")
+    ap.add_argument("--scrub-check", nargs="?", const="", metavar="FOLDER",
+                    help="open the encrypted snapshot archives (those in FOLDER; without one, the ones beside the wizard) and "
+                         "check that no snapshot's memory holds code its password's tier leaves out; PASS or FAIL, then exit")
     ap.add_argument("--clean", action="store_true",
                     help="end the simulation (or what is left of it) running on the selected port base, --port-base N or, with none, the wizard's "
                          "first choice, %d: only that base, no other run; lists the processes and asks first unless --yes; starts nothing" % DEFAULT_PORT_BASE)
     a = ap.parse_args()
+    if a.scrub_check is not None:
+        sys.exit(scrub_check(a.scrub_check))
     if a.clean:
         return clean_runs(a.port_base, a.yes)
     if a.hand_controllers:
