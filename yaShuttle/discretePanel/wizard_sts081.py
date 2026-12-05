@@ -19,13 +19,13 @@ TARGETS_RNDZ = os.path.join(FLIGHTS, "sts081-targets.txt")
 TARGETS_UNDOCK = os.path.join(FLIGHTS, "sts081-targets-undock.txt")
 
 TIERS = [
-    {"name": "S81-whole", "sha": "49df36aea65d9dc63aeda9b580248de0db78e836bf1121ab1cbfa1a509c6cbfb", "archive": "STS081-OPS1.7z",
+    {"name": "S81-whole", "sha": "49df36aea65d9dc63aeda9b580248de0db78e836bf1121ab1cbfa1a509c6cbfb", "archive": "OI340700-STS81-OPS1.7z",
      "has": {"launch", "landing", "orbit", "prelaunch"}, "text": "the whole volume: launch and the transoceanic abort, landing, orbit"},
-    {"name": "S81-no16", "sha": "e72d83eff3f252dfbdba43853162f0d5d1488e1fdb4d08a32fe2f1e0f670d327", "archive": "STS081-OPS3.7z",
+    {"name": "S81-no16", "sha": "e72d83eff3f252dfbdba43853162f0d5d1488e1fdb4d08a32fe2f1e0f670d327", "archive": "OI340700-STS81-OPS3.7z",
      "has": {"landing", "orbit", "prelaunch"}, "text": "no OPS 1/6: landing and orbit, no launch or aborts"},
-    {"name": "S81-no136", "sha": "8d6bb59cb32e1bfaecd7c5fa96edb88904b8783a93cf7e18b8baea9fe3cc4310", "archive": "STS081-OPS2.7z",
+    {"name": "S81-no136", "sha": "8d6bb59cb32e1bfaecd7c5fa96edb88904b8783a93cf7e18b8baea9fe3cc4310", "archive": "OI340700-STS81-OPS2.7z",
      "has": {"orbit", "prelaunch"}, "text": "no OPS 1/3/6: orbit, rendezvous and docking, undocking"},
-    {"name": "OPS0", "sha": "4b88e66ca94fdcb2b6d3ad149e15bb841d2886407fcde07966fb369c09eac966", "archive": "STS081-OPS0.7z",
+    {"name": "OPS0", "sha": "4b88e66ca94fdcb2b6d3ad149e15bb841d2886407fcde07966fb369c09eac966", "archive": "OI340700-STS81-OPS0.7z",
      "has": {"prelaunch"}, "text": "the boot volume with OPS 9: the IPL and the pre-launch"},
 ]
 
@@ -53,7 +53,7 @@ COMBOS = [
     {
         "pass": "OI340700", "pass_label": "OI-34 (OI340700)", "pass_short": "OI-34", "controls": "glass",
         "tiers": TIERS, "ops0": TIERS[3],
-        "snapshot_archive": "STS081-snapshots.7z", "snapshot_folder": "STS081-snapshots", "snapshot_index": "STS081-snapshot-index.json",
+        "snapshot_archive": "STS81-OI34-snapshots.7z", "snapshot_folder": "STS81-OI34-snapshots", "snapshot_index": "STS81-OI34-snapshot-index.json",
         "settings_prefix": "sts081:", "run_prefix": "sts081-",
         "order": ["ipl", "prelaunch", "launch", "tal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,

@@ -130,14 +130,14 @@ def build_index(roots):
 
 def dev_password(archive):
     """The password for ARCHIVE from the developer's environment, or None.  Not for users, and not documented to them:
-    PASSWORDx holds the password of OI340700-OPSx.7z (x = 0..3), and the snapshot archive's is PASSWORD2, so that
+    PASSWORDx holds the password of OI340700-OPSx.7z (x = 0..3), and the snapshot archives' is PASSWORD2, so that
     a development session can use the encrypted volumes without the passwords ever being typed, printed, logged or
     written down.  Callers try this BEFORE prompting and fall back to the prompt if it does not open the archive.
     Never print, log or pass on a command line what this returns."""
-    m = re.match(r"OI340700-OPS([0-3])\.7z$", os.path.basename(archive), re.I)
+    m = re.match(r"OI340700(?:-STS81)?-OPS([0-3])\.7z$", os.path.basename(archive), re.I)
     if m:
         name = "PASSWORD" + m.group(1)
-    elif os.path.basename(archive).lower().startswith("sts134-snapshots"):
+    elif os.path.basename(archive).lower().startswith(("sts134-snapshots", "sts81-oi34-snapshots")):
         name = "PASSWORD2"
     else:
         return None
