@@ -2071,6 +2071,8 @@ class FineEarth(object):
             print("portview: 500 m Blue Marble tile %d on the GPU" % idx)
 
     def bind(self, U):
+        if U.get("uBm0", -1) == -1:
+            return                               # the tiles' samplers are compiled out (Resources.build): nothing to bind
         for k in range(8):
             GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT0 + k)
             t = self.tiles.get(k)
@@ -2143,7 +2145,18 @@ class Resources(object):
                               "uGain", "uEarthshine", *disk)
         self.moonTex = upload("Moon", make_srgb_texture, self.moon)
         self.moon = None
-        self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS)
+        # The Earth program samples 21 textures, 8 of them the 500 m Blue Marble tiles (FineEarth).  A GL that allows fewer in a fragment shader
+        # (macOS: 16) cannot link it, so there the tiles' samplers are compiled out -- the ordinary map everywhere, the picture it had before the
+        # 500 m layer -- and FineEarth stays off.  Where the GL links it, the program is the same as before.
+        self.bm500_units = True
+        try:
+            self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS)
+        except RuntimeError as e:
+            if "sampler" not in str(e).lower():
+                raise
+            self.bm500_units = False
+            print("portview: %s -- so no 500 m Blue Marble layer (the ordinary map)" % str(e).strip().splitlines()[0][:160])
+            self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS.replace("#version 410 core\n", "#version 410 core\n#define NO_BM500\n", 1))
         self.earthU = uniforms(self.earthProg, "uCamToEF", "uOrigin", "uSun", "uTan", "uDay",
                                "uNight", "uTrans", "uWater", "uSunE", "uNightGain", "uLit", "uMoonGain", "uNightAmb",
                                "uMoonEF", "uCTop", "uCGround", "uSiteOn", "uCamEnu", "uEfToEnu",
@@ -2189,6 +2202,8 @@ class Resources(object):
         self.earthDayTex = None
         self.earthMonth = None
         self.fine = FineEarth()
+        if not self.bm500_units:
+            self.fine.on = False                 # its samplers are compiled out (above)
         self.preloadMonth = None               # the flight's month, loaded in build()
         self.modelProg = compile_program(MODEL_VS, MODEL_FS, MODEL_GS)
         self.modelU = uniforms(self.modelProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uTex",
@@ -2693,7 +2708,9 @@ uniform vec3 uSun;              // the Sun's direction, Earth-fixed
 uniform vec2 uTan;
 uniform sampler2D uDay, uNight, uTrans, uWater;
 uniform float uSunE, uNightGain, uLit, uMoonGain, uNightAmb;
+#ifndef NO_BM500                    // defined by Resources.build() where the GL cannot link the 21 samplers (macOS allows 16)
 uniform sampler2D uBm0, uBm1, uBm2, uBm3, uBm4, uBm5, uBm6, uBm7;   // the 500 m Blue Marble tiles resident (FineEarth): A1 B1 C1 D1 / A2 B2 C2 D2
+#endif
 uniform int uBmMask;                // bit k: tile k is on the GPU
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
@@ -2793,6 +2810,9 @@ vec3 earthSample(sampler2D t, vec2 uv, vec2 gx, vec2 gy) {
 
 // The 500 m Blue Marble where its tile is resident, the ordinary map elsewhere.  A tile is 90 x 90 degrees; row 1 is the north.
 vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
+#ifdef NO_BM500
+    return coarse;
+#else
     if (uBmMask == 0) return coarse;
     float lonD = degrees(lon) + 180.0;
     float latD = degrees(lat);
@@ -2816,6 +2836,7 @@ vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
     else if (idx == 6) f = textureGrad(uBm6, uv, g1, g2).rgb;
     else f = textureGrad(uBm7, uv, g1, g2).rgb;
     return mix(f, coarse, smoothstep(0.8, 1.25, cpp));              // fades in over the coarse map's magnified range: no seam
+#endif
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
