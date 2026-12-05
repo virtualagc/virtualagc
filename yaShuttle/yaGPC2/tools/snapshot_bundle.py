@@ -150,6 +150,8 @@ def read_password(confirm, archive=None):
     if pw:
         return pw
     pw = getpass.getpass("archive password: ")
+    if confirm and not pw.strip():
+        sys.exit("snapshot_bundle: an empty password; no archive is made")
     if confirm and getpass.getpass("again: ") != pw:
         sys.exit("snapshot_bundle: the two entries differ")
     return pw
