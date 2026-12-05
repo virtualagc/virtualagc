@@ -8,6 +8,7 @@
 # shell, so cl.exe/nmake are on PATH):
 #   nmake /f NMakefile
 #   nmake /f NMakefile test
+#   nmake /f NMakefile pgo TRAIN="..."   (optional; see the pgo target)
 #   nmake /f NMakefile clean
 #
 # HOW THE POSIX CODE BUILDS HERE.  The sources are written to POSIX --
@@ -90,7 +91,7 @@ WIN32_DIR = src\win32
 WARN = /W4 /we4477 /we4313 /wd4324 /wd4456 /wd4457 /wd4706 /wd4127 /wd4146 /wd4090 /wd4244 /wd4267
 CFLAGS = /nologo /std:c11 $(WARN) /O2 /Zi /D_CRT_SECURE_NO_WARNINGS \
 	/D_CRT_NONSTDC_NO_WARNINGS /DHAVE_PTHREADS \
-	/FI posix_compat.h /I $(WIN32_DIR) /I src /I $(INTEGRATION_DIR)
+	/FI posix_compat.h /I $(WIN32_DIR) /I src /I $(INTEGRATION_DIR) $(PGO_CFLAGS)
 LDFLAGS =
 # Winsock, and timeBeginPeriod.
 LDLIBS = ws2_32.lib winmm.lib
@@ -413,7 +414,38 @@ $(TEST_BIN_DIR)\test_schedule.exe: test\test_schedule.c $(LIBFILE) $(INTEGRATION
 $(TEST_BIN_DIR)\example_gpcops_paced_run.exe: test\example_gpcops_paced_run.c $(LIBFILE) $(INTEGRATION_DIR)\yaGpcIntegration.h test\fixtures\hello.fcm $(TEST_BIN_DIR)
 	$(TEST_CC) test\example_gpcops_paced_run.c $(LIBFILE) $(LDLIBS)
 
+# Optional profile-guided build of the emulator alone (MSVC's PGO); a plain
+# build is unchanged.  TRAIN is a command that flies a representative
+# simulation with the instrumented yaGPC2.exe, which stands in its usual place
+# while TRAIN runs, and lets the emulator exit normally (that is when it writes
+# its .pgc profile).  The flight software volumes are not in the repository, so
+# there is no default.  From the same developer prompt as any build:
+#
+#   nmake /f NMakefile pgo TRAIN="set NSTS_MEDS_HEADLESS=1&& cd ..\discretePanel && python flightwizard.py STS-134 rendezvous --yes --no-save --run --set start=dock30 --set rate=3"
+#
+# yaGPC2.exe is then the optimized build until a source file changes or you
+# clean.  The profile and objects are kept in build-pgo\.
+PGO_DIR = build-pgo
+PGO_PGD = $(PGO_DIR)\yaGPC2.pgd
+
+!IF !DEFINED(TRAIN)
+pgo:
+	@echo nmake pgo needs TRAIN="command that runs a simulation"; see NMakefile
+	@exit 2
+!ELSE
+pgo:
+	if exist "$(PGO_DIR)" rmdir /s /q "$(PGO_DIR)"
+	if exist "$(BIN)" del "$(BIN)"
+	$(MAKE) /nologo /f NMakefile $(BIN) BUILD_DIR=$(PGO_DIR) PGO_CFLAGS=/GL LDFLAGS="/link /LTCG /GENPROFILE:PGD=$(PGO_PGD)"
+	set "VCPROFILE_PATH=$(MAKEDIR)\$(PGO_DIR)" && $(TRAIN)
+	if not exist "$(PGO_DIR)\*.pgc" (del "$(BIN)" & echo nmake pgo: training gave no profile; run nmake for the normal build & exit 1)
+	del "$(BIN)"
+	$(MAKE) /nologo /f NMakefile $(BIN) BUILD_DIR=$(PGO_DIR) PGO_CFLAGS=/GL LDFLAGS="/link /LTCG /USEPROFILE:PGD=$(PGO_PGD)"
+	@echo nmake pgo: $(BIN) is the profile-guided build
+!ENDIF
+
 clean:
+	if exist "$(PGO_DIR)" rmdir /s /q "$(PGO_DIR)"
 	if exist "$(BUILD_DIR)" rmdir /s /q "$(BUILD_DIR)"
 	if exist "$(BIN)" del "$(BIN)"
 	if exist "$(LIBFILE)" del "$(LIBFILE)"
