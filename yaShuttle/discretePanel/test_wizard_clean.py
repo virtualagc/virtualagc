@@ -25,18 +25,16 @@ def stand_in(base):
     return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", "--port-base", str(base)])
 
 
-a, b, c = stand_in(39211), stand_in(39411), stand_in(44411)       # two in the wizard's range, one in someone else's
+a, b, c = stand_in(39211), stand_in(30000), stand_in(44411)       # one on a chosen base, one on the default base, one on another
 time.sleep(0.5)
 try:
-    pids = {p[0] for p in W.run_processes(None)}
-    check(a.pid in pids and b.pid in pids and c.pid not in pids, "the wizard's range finds its own runs, not another range's")
-    check({p[0] for p in W.run_processes({44411})} == {c.pid}, "a given base finds only that base")
-    check(os.getpid() not in pids, "never itself")
+    check({p[0] for p in W.run_processes({39211})} == {a.pid}, "a base finds only the processes on that base")
+    check(os.getpid() not in {p[0] for p in W.run_processes({39211, 30000, 44411})}, "never itself")
     check(W.clean_runs(39211, True) == 0, "--clean --port-base ends that run")
     time.sleep(0.5)
-    check(a.poll() is not None and b.poll() is None, "the other base is untouched")
-    check(W.clean_runs(None, True) == 0 and (time.sleep(0.5) or b.poll() is not None), "--clean with no base ends every wizard-range run")
-    check(c.poll() is None, "a run outside the wizard's range survives")
+    check(a.poll() is not None and b.poll() is None and c.poll() is None, "no other base is touched")
+    check(W.clean_runs(None, True) == 0 and (time.sleep(0.5) or b.poll() is not None), "--clean with no base means the default base, 30000")
+    check(c.poll() is None, "a run on another base survives")
     check(W.clean_runs(39999, True) == 0, "nothing to end is not an error")
 finally:
     for p in (a, b, c):

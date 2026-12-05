@@ -701,12 +701,12 @@ def star_env(o, env):
 
 
 # ---------------------------------------------------------------- leftover runs
-WIZARD_PORTS = (30000, 39999)          # the port bases the wizard's own runs use (free_base starts at 30000); 40000-49999 are other users' runs
+DEFAULT_PORT_BASE = 30000              # the first port base the wizard tries (free_base): the one a --port-base-less run, and --clean, mean
 
 
-def run_processes(bases=None):
+def run_processes(bases):
     """[(pid, port base, command)] of the processes of simulations: any whose command line has `--port-base N`, N in BASES (a collection of
-    numbers; None for the wizard's own range).  The wizard itself, its parents and this command's own `ps` are never listed.  Needs `ps`
+    numbers).  The wizard itself, its parents and this command's own `ps` are never listed.  Needs `ps`
     (Linux, macOS, WSL); an environment-only base (NSTS_BUS_PORT_BASE without the option) is not seen."""
     try:
         out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], stdout=subprocess.PIPE, universal_newlines=True).stdout
@@ -730,17 +730,20 @@ def run_processes(bases=None):
         if re.match(r"(/\S*/)?(bash|sh|zsh|dash|fish)\s", cmd):         # a shell that only wraps a run (bash -c "... --port-base N") is not the run
             continue
         n = int(m.group(1))
-        if (WIZARD_PORTS[0] <= n <= WIZARD_PORTS[1]) if bases is None else (n in bases):
+        if n in bases:
             found.append((pid, n, cmd))
     return found
 
 
 def clean_runs(port_base, yes):
-    """--clean: end what runs on PORT_BASE (every wizard-range run if None).  The driver first, then simulatePASS (SIGINT is how it is asked to
+    """--clean: end what runs on PORT_BASE (the wizard's default if None) and on no other.  The driver first, then simulatePASS (SIGINT is how it is asked to
     quit and clean up), then whatever is left, then SIGKILL for what ignores that."""
     import signal
-    found = run_processes(None if port_base is None else {port_base})
-    where = ("port base %d" % port_base) if port_base is not None else ("the wizard's range %d-%d" % WIZARD_PORTS)
+    if port_base is None:
+        port_base = DEFAULT_PORT_BASE
+        print("(no --port-base: the wizard's default, %d)" % port_base)
+    found = run_processes({port_base})
+    where = "port base %d" % port_base
     if not found:
         print("flightwizard: nothing running on %s." % where)
         return 0
@@ -789,7 +792,7 @@ def clean_runs(port_base, yes):
     send(left, signal.SIGKILL)
     wait(left, 2)
     still = [p for p in pids if alive(p)]
-    again = run_processes(None if port_base is None else {port_base})
+    again = run_processes({port_base})
     print("%d process(es) ended%s." % (len(pids) - len(still), "; %d would not die: %s" % (len(still), " ".join(map(str, still))) if still else ""))
     if again:
         print("(%d more have appeared or are left; run --clean again)" % len(again))
@@ -938,8 +941,8 @@ def main():
     ap.add_argument("--tapes-dir", help="where the OI340700-OPS*.7z are (default: this directory); for tests")
     ap.add_argument("--no-save", action="store_true", help="do not remember the answers")
     ap.add_argument("--clean", action="store_true",
-                    help="end the simulations (or what is left of them) running on --port-base, or, with none, every run in the wizard's own range "
-                         "%d-%d; lists them and asks first unless --yes; starts nothing" % WIZARD_PORTS)
+                    help="end the simulation (or what is left of it) running on the selected port base, --port-base N or, with none, the wizard's "
+                         "first choice, %d: only that base, no other run; lists the processes and asks first unless --yes; starts nothing" % DEFAULT_PORT_BASE)
     a = ap.parse_args()
     if a.clean:
         return clean_runs(a.port_base, a.yes)
