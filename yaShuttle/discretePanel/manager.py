@@ -23,17 +23,14 @@ WHAT IT DOES.
              size, colours -- is saved with it.
     Caption  Start the caption box (subtitles.py) with the look the layout
              file holds, or Stop the one this window started.
-    Speed    0x (pause) and 0.25x to 4x simulated time per wall second, changed while the
-             vehicle runs -- fast through long quiet stretches (about 4x is
-             what a 2026 host manages; more asks for what it can do).
+    Speed    a slider, 0x (pause) to 10x simulated time per wall second, changed while
+             the vehicle runs -- fast through long quiet stretches -- with the
+             rate asked for beside the rate the run is actually reaching (more
+             than the host can do just gets what it can).
     Hand     Start the hand controllers (handcontrollers.py) for one
              station -- CDR, PLT or Aft -- or Stop them: the RHC and THC, from
              a joystick or, without one, a window of virtual controllers.  So
              a run started without simulatePASS's --rhc can still be flown.
-
-There is deliberately no pause: yaGPC2 has none of its own, and stopping its
-process leaves the displays timing out and the emulator racing to catch up
-afterwards.
 
 WHAT IT SHOWS.  A line naming the programs of this simulation that are up
 (found by their --port-base), refreshed every few seconds, and a line saying
@@ -41,10 +38,13 @@ what happened last.
 """
 
 import argparse
+import collections
 import glob
 import json
 import os
 import signal
+import socket
+import struct
 import re
 import subprocess
 import tempfile
@@ -73,7 +73,11 @@ C_NOTE = "#b0c4de"
 C_STATUS = "#c0c0c0"
 # The space around a button, used again between rows of them.
 BUTTON_GAP = 2
-RATES = (0, 0.25, 0.5, 1, 2, 3, 4)     # the SPEED buttons: simulated seconds per wall second; 0 holds the run (a pause)
+RATE_MAX = 10.0                  # the SPEED slider: simulated seconds per wall second, 0 (a pause) to this
+RATE_STEP = 0.1
+# the vehicle's truth feed (groundstation.py's names for it), whose vehicle time gives the rate actually reached
+TRUTH_GROUP = "239.255.1.1"
+TRUTH_OFFSET = 98
 # macOS COUNTS IN POINTS, two physical pixels each on a Retina screen, where
 # Linux Tk counts physical pixels -- so every margin and gap below, written in
 # Linux's pixels, came out twice as big there.  pad() halves them on macOS.
@@ -89,6 +93,63 @@ def pad(n):
 # at the bottom so they cut into its colour and not its text.
 BOTTOM_MARGIN = 12 if MAC else 0
 C_STATUS_FG = "#101010"
+
+
+class RateMeter:
+    """Simulated seconds per wall second over the last WINDOW seconds, from (wall time, vehicle time) pairs."""
+    WINDOW = 3.0
+    STALE = 1.5          # no vehicle time for this long: nothing is moving
+
+    def __init__(self):
+        self.seen = collections.deque()
+
+    def add(self, wall, vehicle):
+        if self.seen:
+            w, t = self.seen[-1]
+            if wall <= w:
+                return
+            # a restore sets vehicle time back or far ahead: start over
+            if vehicle < t or vehicle - t > 100.0 * (wall - w) + 1.0:
+                self.seen.clear()
+        self.seen.append((wall, vehicle))
+        while len(self.seen) > 2 and wall - self.seen[1][0] >= self.WINDOW:
+            self.seen.popleft()
+
+    def rate(self, now):
+        """None until there is a second's worth; 0.0 when the vehicle time has stopped arriving or advancing."""
+        if not self.seen:
+            return None
+        if now - self.seen[-1][0] > self.STALE:
+            return 0.0
+        (w0, t0), (w1, t1) = self.seen[0], self.seen[-1]
+        return (t1 - t0) / (w1 - w0) if w1 - w0 >= 1.0 else None
+
+
+class TruthListener:
+    """The latest vehicle time on this run's truth feed, with when it arrived; latest is None until one has."""
+
+    def __init__(self, port_base):
+        self.latest = None
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        except (AttributeError, OSError):
+            pass
+        s.bind(("", port_base + TRUTH_OFFSET))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                     socket.inet_aton(TRUTH_GROUP) + socket.inet_aton(os.environ.get("NSTS_BUS_IFACE", "127.0.0.1")))
+        self.sock = s
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            try:
+                d = self.sock.recv(65536)
+            except OSError:
+                return
+            if d[:4] == b"TRU1" and len(d) >= 12:
+                self.latest = (time.monotonic(), struct.unpack(">d", d[4:12])[0])
 
 
 def shrink_fonts(root, points):
@@ -379,14 +440,32 @@ class Manager(object):
         # when asked for 8 -- and MEDS2 kept taking every fill throughout; 8x
         # and 16x are here for faster hosts (Ron, 2026-10-06): asking for more
         # than the host can do just gets what it can.
-        # The rates a run is watched at (owner, 2026-12-02): slow enough to see a flare, up to what a host can do.  The button of the rate in
-        # force is drawn differently, as the pacer has it (the rate file simulatePASS writes), so it need not be read off the clocks.
+        # A SLIDER rather than a button per rate (owner, 2026-12-05: hosts keep getting faster).  It follows the rate in force as the pacer
+        # has it (the rate file simulatePASS writes), so a rate set from a script shows here too; a new one is sent when the slider is
+        # let go.  Under it, the rate asked for and the rate the vehicle's time is actually advancing at.
         self._section("SPEED", bold)
         row = self._row()
-        self._rate_buttons = {}
-        for x in RATES:
-            self._rate_buttons[x] = self._button(row, "%gx" % x, lambda x=x: self.set_rate(x), width=4)
-        self._rate_shown = None
+        self.rate_scale = tk.Scale(row, from_=0, to=RATE_MAX, resolution=RATE_STEP, orient="horizontal", showvalue=False,
+                                   bg="#3c3c3c", activebackground="#505050", troughcolor="#1b1b1b", highlightthickness=0, bd=2,
+                                   command=lambda _v: self._rate_dragged())
+        self.rate_scale.set(1.0)
+        self.rate_scale.pack(fill="x", expand=True)
+        self.rate_text = tk.StringVar(value="set 1x")
+        row = self._row()
+        tk.Label(row, textvariable=self.rate_text, bg=C_BG, fg=C_FG, anchor="w", width=1).pack(fill="x", expand=True)
+        self._rate_held = False          # the person has hold of the slider
+        self._rate_now = None            # the rate in force, from the rate file
+        self._rate_sent = None           # (rate, when): shown until the file agrees
+        for event in ("<ButtonPress-1>", "<ButtonPress-2>", "<ButtonPress-3>", "<KeyPress>"):
+            self.rate_scale.bind(event, lambda _e: setattr(self, "_rate_held", True), add="+")
+        for event in ("<ButtonRelease-1>", "<ButtonRelease-2>", "<ButtonRelease-3>", "<KeyRelease>"):
+            self.rate_scale.bind(event, lambda _e: self.root.after_idle(self._rate_released), add="+")
+        self._rate_meter = RateMeter()
+        try:
+            self._truth = TruthListener(self.args.port_base if self.args.port_base is not None else D.PORT_BASE)
+        except OSError as e:
+            self._truth = None
+            print("manager: cannot hear the truth feed (%s): no achieved rate" % e, flush=True)
         self.root.after(200, self._rate_poll)
 
         self._section("SIMULATION", bold)
@@ -1330,27 +1409,49 @@ class Manager(object):
 
     def set_rate(self, x):
         if self._session("rate %g" % x):
+            self._rate_sent = (x, time.monotonic())
             self.say("PAUSED (0x): the simulation is held; any other speed resumes it" if x == 0 else
                      "Speed %gx asked for: simulated seconds per wall second" % x)
 
+    def _rate_dragged(self):
+        if self._rate_held:
+            self._rate_caption(float(self.rate_scale.get()))
+
+    def _rate_released(self):
+        self._rate_held = False
+        x = round(float(self.rate_scale.get()), 1)
+        if self._rate_now is None or abs(x - self._rate_now) > 1e-6:
+            self.set_rate(x)
+
+    def _rate_caption(self, asked):
+        got = self._rate_meter.rate(time.monotonic())
+        self.rate_text.set("set %gx%s     actual %s" % (asked, " (paused)" if asked == 0 else "",
+                                                       "--" if got is None else "%.1fx" % got))
+
     def _rate_poll(self):
-        """Mark the button of the rate in force (twice a second): the value in simulatePASS's rate file, which is what the pacer reads, so a rate
-        set from a script or another window shows as well as one set here.  It is the rate ASKED for; a host that cannot keep up does less."""
+        """Twice a second: the rate in force (simulatePASS's rate file, which is what the pacer reads) on the slider, and the rate the
+        vehicle's time is advancing at in the caption.  A host that cannot keep up shows an actual rate below the one set."""
         try:
             with open(os.path.join(tempfile.gettempdir(), "simulatePASS-rate-%d" % (self.args.port_base if self.args.port_base is not None else D.PORT_BASE))) as fh:
                 now = float(fh.read().split()[0])
         except (OSError, ValueError, IndexError):
             now = None
-        self._rate_shown = now
-        for x, b in self._rate_buttons.items():       # every time: a label drawn as a button (macOS) repaints itself on hover
-            on = now is not None and abs(x - now) < 1e-6
-            try:
-                if on:
-                    b.configure(bg="#2f6690", activebackground="#3d7bab", relief="sunken", bd=3)
-                else:
-                    b.configure(bg="#3c3c3c", activebackground="#505050", relief="raised", bd=2)
-            except tk.TclError:
-                pass
+        self._rate_now = now
+        if self._truth is not None and self._truth.latest is not None:
+            self._rate_meter.add(*self._truth.latest)
+        if self._rate_sent is not None:
+            x, when = self._rate_sent
+            if (now is not None and abs(now - x) < 1e-6) or time.monotonic() - when > 3.0:
+                self._rate_sent = None
+        if self._rate_held:
+            self._rate_caption(float(self.rate_scale.get()))
+        else:
+            asked = self._rate_sent[0] if self._rate_sent else now
+            if asked is None:
+                asked = float(self.rate_scale.get())
+            else:
+                self.rate_scale.set(min(asked, RATE_MAX))
+            self._rate_caption(asked)
         self.root.after(500, self._rate_poll)
 
     def end_simulation(self):
