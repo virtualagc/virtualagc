@@ -107,6 +107,10 @@ if os.environ.get("NSTS_MEDS_SWITCH"):
     # thread (default 0.005).  A test for a GUI thread starved by the bus-pump thread.
     sys.setswitchinterval(float(os.environ["NSTS_MEDS_SWITCH"]))
 _MEDS_BATCH = os.environ.get("NSTS_MEDS_BATCH", "1") not in ("", "0")
+# PROVISIONAL (an outside reviewer's recollection, 2026-12-04, not documented): in MM 101-104 the A/E PFD showed no PRI/SEC range boxes.
+# PASS marks the range words valid only in MM 304/305/602/603 (GD3HSISC; STS-83-0020V1-34 3.14.2), so in powered flight the boxes
+# are drawn as the red "invalid" rectangles; this hides them.  Off by default.  --hide-ascent-range or NSTS_MEDS_HIDE_ASCENT_RANGE=1.
+HIDE_ASCENT_RANGE = os.environ.get("NSTS_MEDS_HIDE_ASCENT_RANGE", "") not in ("", "0")
 _MEDS_BATCH_FAILED = [False]
 _beat_last = {}
 _beat_gaps = {}
@@ -11402,6 +11406,8 @@ class Screen_AE_PFD(MDUScreen):
         d = self.data()
         g = Object3D()
         g.name = "range"
+        if HIDE_ASCENT_RANGE and d.get('majorMode') in (101, 102, 103, 104):
+            return g                    # provisional, see HIDE_ASCENT_RANGE
         x0, x1 = RNG_X
         # the primary label is the selected landing site (message 1 words 25
         # to 27), the secondary HAC-C in the TAEM mode: "In the TAEM mode, a
@@ -15411,6 +15417,10 @@ def buildParser():
     p.add_argument('--no-edgekeys', dest='noEdgekeys', action='store_true',
                    help='no edgekey pushbuttons under each display (F1-F6 still '
                         'press the edgekeys); also NSTS_MDU_EDGEKEYS=0')
+    p.add_argument('--hide-ascent-range', dest='hideAscentRange', action='store_true',
+                   help='PROVISIONAL: no PRI/SEC range boxes (the red "invalid" rectangles) on the A/E PFD in MM 101-104, '
+                        'as an outside reviewer recalls the ascent display; undocumented, off by default; '
+                        'also NSTS_MEDS_HIDE_ASCENT_RANGE=1')
     p.add_argument('--no-idp-box', dest='noIdpBox', action='store_true',
                    help='hide the IDP identifier box and keyboard bars at the '
                         'foot of DPS pages; also NSTS_DPS_IDP_BOX=0')
@@ -15442,6 +15452,9 @@ def main(argv=None):
     if args.title:
         global WINDOW_TITLE
         WINDOW_TITLE = args.title
+    if args.hideAscentRange:
+        global HIDE_ASCENT_RANGE
+        HIDE_ASCENT_RANGE = True
     if args.noIdpBox:
         global SHOW_IDP_BOX
         SHOW_IDP_BOX = False

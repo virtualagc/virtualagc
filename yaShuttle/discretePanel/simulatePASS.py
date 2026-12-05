@@ -1860,6 +1860,9 @@ def main():
                     help="MDU size; the panel, keyboard and CAM scale with it (default 512)")
     ap.add_argument("--scale", type=float, default=0.8, metavar="F",
                     help="MEDS2.py text size factor (default 0.8)")
+    ap.add_argument("--hide-ascent-range", action="store_true",
+                    help="PROVISIONAL, off by default: no PRI/SEC range boxes on the A/E PFD in MM 101-104 (an outside reviewer's "
+                         "recollection, not in the documents; MEDS2.py --hide-ascent-range)")
     ap.add_argument("--crts", type=int, choices=(1, 2, 3, 4), default=None,
                     help="display windows CRT1 up to CRT4: 1-4 (default 2 with more than "
                          "one GPC, else 1).  CRT4 is the aft display, on IDP 4 and the aft "
@@ -2040,6 +2043,8 @@ def main():
                          "TIG -- which a clock that starts at 'now' makes "
                          "impossible to know in advance")
     args = ap.parse_args()
+    if args.hide_ascent_range:
+        os.environ["NSTS_MEDS_HIDE_ASCENT_RANGE"] = "1"      # MEDS2.py reads it (every display it starts inherits it)
     if args.station == "auto":      # all windows to begin with; 'all' is the same until a script's handover
         args.station = "all"
     # SIGINT IS HOW 'quit' ARRIVES (session_listener signals this process),

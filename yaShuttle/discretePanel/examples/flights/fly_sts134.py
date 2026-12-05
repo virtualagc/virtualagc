@@ -807,20 +807,49 @@ class Flight:
             return
         self.launch_config_done = True
         self.pfd_on_crt2()
-        self.play("+0     omseng left arm/press\n+1     omseng right arm/press\n", "oms-arm")
+        # THE ADI ATTITUDE SWITCHES (F6, F8) are REF for launch (the Ascent Checklist's switch lists, "ADI ATT - REF"); PASS passes the
+        # position to the PFD, whose top right reads it: REF until the roll, LVLH after (ascent timeline "R180  LVLH").  Part of this
+        # script, since a script played meanwhile stops this one.
+        self.play("+0     omseng left arm/press\n+1     omseng right arm/press\n+1     adi l att ref\n+1     adi r att ref\n", "oms-arm")
         # WAIT FOR IT TO FINISH: the right engine is a +1 s line, and a script played meanwhile STOPS this one
         # (panelO6.py 5571) and drops its last line without a word.  The next play (MSG RESET) arrived within a second on
         # the Raspberry Pi 5, the right OMS engine stayed OFF, never fired in the OMS assist, and PASS raised R OMS PC
         # (ledger #359, Claude-pi navedit-D).  Linux got away with it because waiting for the panel's receipt took over
         # a second.
         self.script_done("oms-arm", 30)
-        self.say("crew: OMS ENG (two) ARM/PRESS (launch configuration)")
+        self.say("crew: OMS ENG (two) ARM/PRESS, ADI ATT (two) REF (launch configuration)")
         self.play("+3     keys MSG_RESET\n+3     keys MSG_RESET\n", "msg-reset-launch")
+
+    def roll_complete(self, text):
+        """True once the roll to heads-down is done (the ascent timeline's "R180"): after liftoff, the body +Z (the belly) has swung
+        into the pitch plane, pointing up, as far as the pitch allows.  From the vehicle model's latest state line (quaternion body
+        to inertial; +X is the thrust axis, +Z out the belly)."""
+        row = None
+        for row in re.finditer(r"vehdyn-state: t=[\d.]+ gmt=([\-\d.]+) r_ft=(\S+) (\S+) (\S+) v_fts=\S+ \S+ \S+ mass_kg=\S+ "
+                               r"q=(\S+) (\S+) (\S+) (\S+)", text[-20000:]):
+            pass
+        if row is None:
+            return False
+        g = float(row.group(1))
+        r = [float(row.group(i)) for i in (2, 3, 4)]
+        w, x, y, z = [float(row.group(i)) for i in (5, 6, 7, 8)]
+        n = (r[0] ** 2 + r[1] ** 2 + r[2] ** 2) ** 0.5
+        bx = ((1 - 2 * (y * y + z * z)) * r[0] + 2 * (x * y + z * w) * r[1] + 2 * (x * z - y * w) * r[2]) / n
+        bz = (2 * (x * z + y * w) * r[0] + 2 * (y * z - x * w) * r[1] + (1 - 2 * (x * x + y * y)) * r[2]) / n
+        return g >= T0 + 10 and bx < 0.97 and bz >= 0.95 * max(0.0, 1 - bx * bx) ** 0.5
 
     def ascent(self):
         self.launch_config()
         aborted = not getattr(self.a, "abort", None)
+        lvlh = False
         while "ET SEPARATION at" not in self.log_text():
+            if not lvlh and self.roll_complete(self.log_text()):
+                # the roll is done: the commander and pilot select LVLH on their ADI ATTITUDE switches (ascent timeline "R180  LVLH"; it also
+                # keeps the ADI off the pitch = 90 degree discontinuity)
+                self.play("+0     adi l att lvlh\n+1     adi r att lvlh\n", "adi-lvlh")
+                self.script_done("adi-lvlh", 30)
+                self.say("crew: roll complete (R180): ADI ATT (two) LVLH")
+                lvlh = True
             if not aborted:
                 m = re.search(r"eiu: ME\d FAILED at t=[\d.]+", self.log_text())
                 if m:
