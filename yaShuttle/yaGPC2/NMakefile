@@ -437,7 +437,8 @@ pgo:
 	if exist "$(PGO_DIR)" rmdir /s /q "$(PGO_DIR)"
 	if exist "$(BIN)" del "$(BIN)"
 	$(MAKE) /nologo /f NMakefile $(BIN) BUILD_DIR=$(PGO_DIR) PGO_CFLAGS=/GL LDFLAGS="/link /LTCG /GENPROFILE:PGD=$(PGO_PGD)"
-	set "VCPROFILE_PATH=$(MAKEDIR)\$(PGO_DIR)" && $(TRAIN)
+	set VCPROFILE_PATH=$(MAKEDIR)\$(PGO_DIR)
+	cmd /c "$(TRAIN)"
 	if not exist "$(PGO_DIR)\*.pgc" (del "$(BIN)" & echo nmake pgo: training gave no profile; run nmake for the normal build & exit 1)
 	del "$(BIN)"
 	$(MAKE) /nologo /f NMakefile $(BIN) BUILD_DIR=$(PGO_DIR) PGO_CFLAGS=/GL LDFLAGS="/link /LTCG /USEPROFILE:PGD=$(PGO_PGD)"
