@@ -164,7 +164,7 @@ def preflight():
     absent = [f for f in ESSENTIAL if not have(f)]
     if absent:
         return ("its essential assets are missing (%s); unpack portview-essential.7z in this directory "
-                "(a portview-essential/ folder made by your unpacker is fine; see textures/LICENSE.md)%s"
+                "(a portview-essential/ folder made by your unpacker is fine; or let portview.py --setup do it; see textures/LICENSE.md)%s"
                 % (", ".join(absent), ("; found %s in %s but no portview/cache inside it holding them" % (", ".join(seen), here))
                    if seen else "; no portview-essential* folder in %s" % here))
     return None
@@ -192,12 +192,23 @@ def optional_missing(here):
 
 
 if __name__ == "__main__":
+    if "--setup" in sys.argv[1:]:       # unpack (and fetch) the picture archives; needs nothing the rest of portview does
+        _here = os.path.dirname(os.path.abspath(__file__))
+        _spec = importlib.util.spec_from_file_location("portview_setup_assets", os.path.join(_here, "portview", "setup_assets.py"))
+        _mod = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_mod)
+        _i = sys.argv.index("--setup")
+        _rc = _mod.main(sys.argv[_i + 1:], _here, {"essential": ESSENTIAL, "optional_missing": optional_missing})
+        _why = preflight()
+        _opt = optional_missing(_here)
+        print("portview: not ready -- " + _why if _why else "portview: ready" + (", basic (without %s)" % ", ".join(_opt) if _opt else ""))
+        sys.exit(_rc or (1 if _why else 0))
     _why = preflight()
     if "--check" in sys.argv[1:]:
         if _why is None:
             _opt = optional_missing(os.path.dirname(os.path.abspath(__file__)))
             print("portview: ready" if not _opt else
-                  "portview: ready, basic (without %s; portview-optional.7z adds them)" % ", ".join(_opt))
+                  "portview: ready, basic (without %s; portview-optional.7z adds them: portview.py --setup)" % ", ".join(_opt))
         else:
             print("portview: not started -- " + _why)
         sys.exit(0 if _why is None else 1)
