@@ -149,8 +149,8 @@ are only twelve: no set per mission or ground track is needed, only the flight's
   twelve), unpacked into `discretePanel/` (`cache/bm500/raw/`).  `portview/prepare_bm500.py` (maintainer only) fetches them
   from NASA; users never do.
 - **Converted once on the user's machine** by `portview/convert_bm500.py` (numpy and Pillow, no GPU): each tile becomes four
-  quarters of 10800 x 10800 in BC1 with their mipmaps (`cache/bm500/bc1q/`, about 2.4 GB a month; about 3 GB of memory
-  while a tile is worked).  portview starts it in the background for the flight's month, nearest tiles first
+  quarters of 10800 x 10800 in BC1 with their mipmaps (`cache/bm500/bc1q/`, about 2.4 GB a month; 3 GB of memory on Linux and 4.2 GB on macOS
+  while a tile is worked; two tiles at a time only on machines with 30 GiB or more, otherwise one).  portview starts it in the background for the flight's month, nearest tiles first
   (`cache/bm500/convert.log`).  BC1 and quarters because every desktop GL takes them: macOS's OpenGL has no BC7, and Macs
   and many Intel GPUs take no texture over 16384.  (Apple's M-series can use BC7 through Metal; it is Apple's OpenGL 4.1
   that lacks it.)
@@ -166,7 +166,12 @@ are only twelve: no set per mission or ground track is needed, only the flight's
 - **Measured**: the one-array drawing with the earlier BC7 tiles gave the same values as the eight-sampler code (Quadro
   P1000); BC1 against those BC7 tiles, 43 to 54 dB PSNR.  macOS (M1 Max) ran the BC1 quarters at 60 frames/s with or
   without them, no seams at tile or quarter edges; that was the version converting from BC7.  The JPEG version is checked
-  on Linux; Mac and Windows checks of it were pending when this was written.
+  on Linux (Quadro P1000 through EGL, and a software renderer), macOS (M1 Max: all eight January tiles in 262 s, pieces
+  resident from 26 s, 60 frames/s, no GL errors) and native Windows 11 (two tiles in 85 s).  On Windows a tree kill (the
+  simulation ending, a timeout) took the background converter with it, so portview starts it there with `--detach` (a
+  launcher that exits, so `taskkill /T` cannot follow); the Windows check of that passed: converter and workers survived
+  `taskkill /T /F` of portview, no console windows, all quarters made.  portview says when the flight's month has no 500 m
+  pictures (`portview-bm500-MM.7z`) and draws the ordinary map.
 - **Open**: `--snapshot` saves its PNG but does not exit (Linux and macOS).
 
 Test: `discretePanel/test_bm500_convert.py`.

@@ -581,7 +581,7 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   without capture) where the unscrubbed set hard mates.  `tools/scrub_base.py` resets the 170,226 addresses of the 9 November scrub
   (`tools/sites/sts134-scrub-addresses.json`) in the base: matching windows 12,619 -> 0.  Resetting every unowned word also passed the
   search, but PASS stopped on an invalid instruction at restore.  The STS-134 coast and rendezvous are being re-flown from the scrubbed
-  base; STS-81's one snapshot is still to be fixed.
+  base; STS-81's one snapshot is fixed the same way (6 December, below).
 - **Speed** (i7-12700; STS-134 OPS 2 restore at `--rate 10`, 60 s): clang -O2 3.29/3.43X; gcc 3.33X; clang -O3 -flto 3.80X; with PGO
   4.62X (pinning to the fast cores adds nothing); PGO with the display windows frozen 5.38/5.29X, -O2 frozen 3.65/3.79X.  Bus traffic
   with one GPC: IP1 about 3,300 datagrams per simulated second with nothing but yaGPC2 listening, DK1-3 about 300 each, DK4 none; the
@@ -593,6 +593,33 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   checks passed on Mac, WSL (clang; gcc untried) and native Windows; the Pi was not checked.  OPEN: on the Mac the PLAIN build at a
   requested 10X (reaching about 4.4X) captured but did not hard mate, twice ("A7L: RING ALIGNED never lit (dampers off)"); WSL's
   plain build, slower still, did mate, so low speed alone does not explain it.  Cause not investigated.
+
+### Snapshot archives re-flown and rebuilt (2026-12-06)
+
+- **STS-134 re-fly from the scrubbed base.**  Ascent from the shipped `sts134-imu` to OPS 2 on T1, the base scrubbed with
+  `scrub_base.py` (12,619 matching windows to 0), then the coast to NC4 and the rendezvous to the hard mate on T1-no136, all at 3X.
+  The coast was stopped once at coast-048 by a simulatePASS signal race while a converter test loaded the machine (the session
+  command's own signal, arriving after the command was taken, was treated as Ctrl-C; fixed in `_sigint`) and resumed from
+  coast-047 after NC2.  The rendezvous leg's first try failed at the uplink because the targets file was given by a relative name
+  the simulation could not read; run again with the full path.  All 160 new ST2 and ST4 snapshots pass `check_snapshot_tape.py`
+  (ST2: 0 left-out windows; ST4: 5; allowed 16).  The 95 coast snapshots have empty fault pages; the rendezvous ones hold "TGT EL ANG 1"
+  from the arrival capture on and "G33 RNDZ RADAR 1" from RPM on, against twelve or more entries in the shipped ST4 before.  A flight
+  resumed from `sts134r-dock30` hard mated (TCS 5.7 ft).
+- **STS-81's end-of-ascent base.**  `ST1-ascent-S81/sts081-ops2` held 946 windows of left-out code.  It was scrubbed with the STS-134
+  address list (both flights run OI-34 07.00) against a fresh OPS 2 reference made for STS-81 (`fly_rndz134.py --mission sts081-rndz.json
+  --to IPL` on S81-no136): 13,925 words reset, 946 windows to 0.  Restored and flown into ORBIT at 3X it ran 5,705 s with empty fault
+  pages.  The wizard's COAST scenario starts from the latest snapshot that is not IPL or ST6 at or before the time named, so this base
+  is STS-81's only coast start before flight day 4 (STS-81 has no coast snapshots: its rendezvous starts from a fresh boot at flight
+  day 4).  STS-134's coast snapshots are 30 minutes apart (80 of them, a few 60) and the return coast's 4 hours.
+- **Archives under the changed passwords.**  The owner changed `PASSWORD2` and `PASSWORD3`; `OI340700-OPS2.7z`, `OI340700-OPS3.7z`,
+  `OI340700-STS81-OPS2.7z`, `OI340700-STS81-OPS3.7z`, `STS134-snapshots.7z` and `STS81-OI34-snapshots.7z` were rebuilt (each tape
+  archive holds its tier's one volume; `-ms=off -mhe=on`, the password piped to 7z's prompt).  Each opens with its own password only
+  (OPS2: PASSWORD2, not 1 or 3; OPS3: PASSWORD3; snapshots: PASSWORD2) and not without one; OPS1 still opens with PASSWORD1.  OPS0 was
+  not tested (the permission classifier refused a PASSWORD0 test).  `flightwizard.py --scrub-check` passes: 194 STS-134 snapshots
+  (most matches in one: 5) and 73 STS-81 snapshots (0), planted-code control found.  The four OPS 3 snapshots of STS-81's ST5
+  (deorbit, ei, entry, tig1) were dropped as for STS-134.  `OI340700-OPS3.7z`, never committed before, and the seven STS-81 archive
+  files (`OI340700-STS81-OPS0..3.7z`, `STS81-OI34-snapshots.7z` and its index and manifest) are now in the repository.  The older
+  archives remain in git history under the old passwords.
 
 ## Derived data and how it was obtained
 
