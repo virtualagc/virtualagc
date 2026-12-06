@@ -222,7 +222,7 @@ def take_lock():
 
 
 def default_jobs():
-    """Tiles converted at once: each needs about 3.5 GB while it is worked and a simulation may be flying beside, so one for every 16 GB of
+    """Tiles converted at once: each needs 3 to 4.5 GB while it is worked (3.1 measured on Linux, 4.2 on macOS) and a simulation may be flying beside, so one for every 16 GB of
     memory, and never more than two."""
     jobs = max(1, min(2, (os.cpu_count() or 4) // 4))
     try:
@@ -236,7 +236,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--month", type=int, help="1-12 (default: every month whose pictures are here)")
     ap.add_argument("--tiles", default=",".join(TILES), help="which, and in what order (default all eight)")
-    ap.add_argument("--jobs", type=int, default=default_jobs(), help="tiles converted at once (default %(default)s; each takes about 3.5 GB of memory)")
+    ap.add_argument("--jobs", type=int, default=default_jobs(), help="tiles converted at once (default %(default)s; each takes 3 to 4.5 GB of memory)")
     a = ap.parse_args()
     months = [a.month] if a.month else range(1, 13)
     jobs = [(m, t) for m in months for t in a.tiles.split(",") if os.path.exists(source_path(m, t)) and not tile_converted(m, t)]
