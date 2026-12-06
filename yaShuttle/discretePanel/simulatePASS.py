@@ -305,6 +305,17 @@ def _sigint(signum, frame):
     down').  So a signal that arrives with a command pending is ignored
     unless the main thread is parked in input(), the one place that needs
     it; Ctrl-C with nothing pending is Ctrl-C."""
+    # THE SIGNAL CAN ALSO LAND AFTER THE COMMAND IS TAKEN: under a loaded
+    # host the listener is held up between recording it and signalling, the
+    # polling main thread takes it and clears it, and the signal then arrived
+    # with nothing pending (2026-12-05, a coast lost at its 48th save).  So the
+    # listener counts its signals, and one it sent is never mistaken for
+    # Ctrl-C.
+    if SESSION.get("wakes", 0) > 0:
+        SESSION["wakes"] -= 1
+        if not SESSION.get("in_input"):
+            return
+        raise KeyboardInterrupt
     if SESSION["action"] is not None and not SESSION.get("in_input"):
         return
     raise KeyboardInterrupt
@@ -621,6 +632,8 @@ def session_listener(port_base, stop_event):
         if word != "quit" and not rest:
             log("session command %s needs a directory" % word)
             continue
+        if os.name != "nt":
+            SESSION["wakes"] = SESSION.get("wakes", 0) + 1        # counted before the command can be seen (_sigint)
         SESSION["action"], SESSION["dir"] = word, rest
         log("session command: %s %s" % (word, rest))
         if os.name == "nt":
@@ -632,7 +645,7 @@ def session_listener(port_base, stop_event):
         try:
             os.kill(os.getpid(), signal.SIGINT)
         except OSError:
-            pass
+            SESSION["wakes"] -= 1
 
 
 def in_foreground():
