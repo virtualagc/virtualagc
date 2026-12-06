@@ -127,16 +127,49 @@ one Sun-visibility test per object per frame.
 
 `portview/fetch_assets.py` is the maintainer's record of how each large input was made (the Milky Way map, 200 MB as
 float16; the Hipparcos catalogue, ~4 MB prepared; Blue Marble NG, 12 months; Black Marble; DE440s; the sites' imagery).
-Users never run it: the results are shipped as two archives, `portview-essential.7z` (the star catalogue, ephemeris, land/
-water mask, night lights and every model: small) and `portview-optional.7z` (the Milky Way, the twelve Blue Marble months
-and the sites: large), made by `portview/pack_archives.py` and kept on www.ibiblio.org/apollo (see `textures/LICENSE.md`).
+Users never run it: the results are shipped as archives, `portview-essential.7z` (the star catalogue, ephemeris, land/
+water mask, night lights and every model: small), `portview-optional.7z` (the Milky Way, the twelve Blue Marble months
+and the sites) and, for the 500 m Earth, one `portview-bm500-MM.7z` for each month (see below), made by
+`portview/pack_archives.py` and kept on www.ibiblio.org/apollo (see `textures/LICENSE.md`).
 portview needs only the essential files: with nothing else it draws the stars and a flat land-and-water Earth (from the
 mask; `FLAT_LAND`, `FLAT_WATER`), and `--check` reports `ready, basic (without ...)`.  Each optional item is used when
-present.  An unpacker's wrapper folder (`portview-essential/`, `portview-optional/`) is adopted into place.  `moon.jpg` is
+present.  An unpacker's wrapper folder (`portview-essential/`, `portview-optional/`, `portview-bm500-MM/`) is adopted into place.  `moon.jpg` is
 gone: the Moon is a plain grey disk (a `textures/moon.jpg`, if one is present, is still used); `starfield.jpg` is not used.
 KSC's imagery (`sites/ksc/`, 119 MB) and `models/` (the ISS, the gantry) are in the essential archive: 215 MB unpacked
-against about 1037 MB for the optional one; `--check` tests `sites/zza` for "the other sites' imagery".  No Git LFS.  Not done: a higher-resolution Earth (Blue Marble NG's full 86400 x 43200 grid, ~464 m/pixel, against the 16384 x
-8192 cut, ~2.4 km/pixel, the largest single GL texture) would need tiled streaming and a third optional archive.
+against about 1.3 GB for the optional one (982 MB packed); `--check` tests `sites/zza` for "the other sites' imagery".  No
+Git LFS.
+
+### The 500 m Blue Marble (2026-11-28; remade 2026-12-05)
+
+Blue Marble NG's full grid is 86400 x 43200 (about 464 m a pixel) against the ordinary map's 16384 x 8192 (about 2.4 km).
+NASA publishes it as eight 21600 x 21600 tiles a month, each 90 degrees square, so a month is the whole Earth and there
+are only twelve: no set per mission or ground track is needed, only the flight's month.
+
+- **Distributed** as NASA's JPEGs, one archive a month, `portview-bm500-MM.7z` (347 to 376 MB, stored; about 4.3 GB for all
+  twelve), unpacked into `discretePanel/` (`cache/bm500/raw/`).  `portview/prepare_bm500.py` (maintainer only) fetches them
+  from NASA; users never do.
+- **Converted once on the user's machine** by `portview/convert_bm500.py` (numpy and Pillow, no GPU): each tile becomes four
+  quarters of 10800 x 10800 in BC1 with their mipmaps (`cache/bm500/bc1q/`, about 2.4 GB a month; about 3 GB of memory
+  while a tile is worked).  portview starts it in the background for the flight's month, nearest tiles first
+  (`cache/bm500/convert.log`).  BC1 and quarters because every desktop GL takes them: macOS's OpenGL has no BC7, and Macs
+  and many Intel GPUs take no texture over 16384.  (Apple's M-series can use BC7 through Metal; it is Apple's OpenGL 4.1
+  that lacks it.)
+- **Drawn** from one array texture, so one sampler: the first version's eight (280881cf3) took the Earth shader from 13 to
+  21, over macOS's 16, and portview died in `initializeGL` there.  The quarters within about 2200 km of the sub-point are
+  streamed in, as many as video memory allows (`NSTS_PORTVIEW_BM500_TILES`); `NSTS_PORTVIEW_BM500=off` turns the layer off.
+- **Month**: the flight's.  `flightwizard.py` warns when the mission's month (May for STS-134, January for STS-81) is not
+  installed and offers the nearest installed one (default no; `NSTS_PORTVIEW_BM500_MONTH`).  The months differ mostly by
+  snow: between 30 and 57 degrees north, half the land looks noticeably different in May from January (the 16384 maps);
+  hardly any of the ocean changes.  So a substituted month can show against the ordinary map around it.
+- **KSC's ring 3** (101 to 60 W, 11 to 47 N; 4000 km in 8192 pixels, about 488 m) is drawn over the layer, so with KSC's
+  imagery loaded the eastern United States and the Gulf show the ring, at about the same resolution.
+- **Measured**: the one-array drawing with the earlier BC7 tiles gave the same values as the eight-sampler code (Quadro
+  P1000); BC1 against those BC7 tiles, 43 to 54 dB PSNR.  macOS (M1 Max) ran the BC1 quarters at 60 frames/s with or
+  without them, no seams at tile or quarter edges; that was the version converting from BC7.  The JPEG version is checked
+  on Linux; Mac and Windows checks of it were pending when this was written.
+- **Open**: `--snapshot` saves its PNG but does not exit (Linux and macOS).
+
+Test: `discretePanel/test_bm500_convert.py`.
 
 ### Star options and memory (2026-11-13)
 
