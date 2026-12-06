@@ -101,6 +101,7 @@ import os
 import shutil
 import socket
 import struct
+import subprocess
 import sys
 import time
 
@@ -1888,55 +1889,79 @@ def bv_to_rgb(bv):
     return 0.5 * rgb + 0.5
 
 
-from OpenGL.raw.GL.VERSION.GL_1_3 import glCompressedTexSubImage2D as _raw_sub   # a raw pointer: PyOpenGL's wrapper rejects the mapped blocks
+from OpenGL.raw.GL.VERSION.GL_1_3 import glCompressedTexImage3D as _raw_img3      # raw pointers: PyOpenGL's wrappers reject the mapped
+from OpenGL.raw.GL.VERSION.GL_1_3 import glCompressedTexSubImage3D as _raw_sub3     # blocks, and no data at all
 
 
 class FineEarth(object):
     """THE 500 m BLUE MARBLE, OPTIONAL.  NASA's Blue Marble NG at 500 m is eight 21600 x 21600 tiles a month, each 90 x 90 degrees; portview/
-    prepare_bm500.py (a maintainer step) makes BC7 files of them (cache/bm500/bm5/, 622 MB a tile with its mipmaps).  Here the tiles near the eye
-    are streamed onto the GPU a few megabytes a frame -- those within ~2200 km of the sub-point, nearest first, as many as the video memory
-    allows (NSTS_PORTVIEW_BM500_TILES; the NVIDIA memory query when there is one, else 2) -- and the Earth shader (bmFine) uses a tile once it is
-    complete, the ordinary map elsewhere and until then.  Without the files, without GL_ARB_texture_compression_bptc, or with
-    NSTS_PORTVIEW_BM500=off, nothing changes.  Where the resolution matters (the pixel a few hundred metres across, under the track) the tile
-    is used; toward the horizon, where a pixel is kilometres, its mipmaps are the coarse map's equal."""
-    UNIT0 = 16
+    prepare_bm500.py (a maintainer step) makes BC7 files of them (cache/bm500/bm5/, 622 MB a tile with its mipmaps), and BC7 is the only form
+    they are distributed in.  A GL without BC7 (macOS) or whose largest texture is under 21600 pixels gets them as quarters of 10800 x 10800 in
+    BC1 (cache/bm500/bc1q/), made once on that machine by portview/convert_bm500.py, which is started here in the background when a month's
+    quarters are missing.  Either way the pieces near the eye -- those within ~2200 km of the sub-point, nearest first, as many as the video
+    memory allows (NSTS_PORTVIEW_BM500_TILES; the NVIDIA memory query when there is one) -- are streamed a few megabytes a frame into the layers
+    of ONE array texture (one sampler: macOS allows a fragment shader 16 and the Earth's already uses 13), and the Earth shader (bmFine) uses a
+    piece once it is complete, the ordinary map elsewhere and until then.  Without the files, or with NSTS_PORTVIEW_BM500=off, nothing changes.
+    NSTS_PORTVIEW_BM500_FORMAT=bc1 uses the quarters on a GL that could take the originals (testing).  Where the resolution matters (the pixel a
+    few hundred metres across, under the track) the piece is used; toward the horizon, where a pixel is kilometres, its mipmaps are the coarse
+    map's equal."""
+    UNIT = 16
+    PIECES = 32                             # the most there are: 8 columns x 4 rows of quarters
     BAND_BYTES = 24 * 2 ** 20
     REACH = 2200e3 / 6371e3
+    TILES = ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")
+    BC7 = 0x8E8D
 
     def __init__(self):
         self.on = None                      # decided at the first tick (it needs the GL context)
         self.month = None
-        self.max_tiles = 2
-        self.tiles = {}                     # index -> dict(tid, f, w, h, levels, offs, level, row, done)
-        self.mask = 0
+        self.split = 1                      # pieces along a tile's side: 1 the BC7 tiles themselves, 2 the BC1 quarters
+        self.max_layers = 2
+        self.storage = True                 # GL_ARB_texture_storage (not in macOS's GL)
+        self.tex = None                     # the array texture, made when the first piece's size is known
+        self.shape = None                   # its (width, height, levels, format)
+        self.free = []                      # its layers not in use
+        self.tiles = {}                     # piece -> dict(layer, offs, level, row, done, mm)
         self.dummy = None
         self.bad = set()
+        self.converter = None
+        self.converted = set()              # months a conversion has been started for, this run
 
-    @staticmethod
-    def path(month, idx):
-        return os.path.join(CACHE, "bm500", "bm5", "bm500_%02d_%s.bm5" % (month, ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")[idx]))
+    def path(self, month, piece):
+        cols = 4 * self.split
+        col, row = piece % cols, piece // cols
+        tile = self.TILES[(row // self.split) * 4 + col // self.split]
+        if self.split == 1:
+            return os.path.join(CACHE, "bm500", "bm5", "bm500_%02d_%s.bm5" % (month, tile))
+        return os.path.join(CACHE, "bm500", "bc1q", "bm500_%02d_%s%d.bm5" % (month, tile, (row % 2) * 2 + col % 2))
 
     def _decide(self):
         self.on = False
         if os.environ.get("NSTS_PORTVIEW_BM500", "auto") == "off" or (TEXTURES['mode'] == 'reduced' and not TEXTURES.get('fine') and os.environ.get("NSTS_PORTVIEW_BM500") != "on"):
             return
-        if not os.path.isdir(os.path.join(CACHE, "bm500", "bm5")):
+        if not any(os.path.isdir(os.path.join(CACHE, "bm500", d)) for d in ("bm5", "bc1q")):
             return
         try:
             exts = {GL.glGetStringi(GL.GL_EXTENSIONS, i).decode() for i in range(GL.glGetIntegerv(GL.GL_NUM_EXTENSIONS))}
+            largest = int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE))
         except Exception:
             return
-        if "GL_ARB_texture_compression_bptc" not in exts or "GL_ARB_texture_storage" not in exts:
-            print("portview: no 500 m Blue Marble (this GL has no BPTC texture compression)")
+        bptc = "GL_ARB_texture_compression_bptc" in exts
+        native = bptc and largest >= 21600 and os.environ.get("NSTS_PORTVIEW_BM500_FORMAT") != "bc1"
+        if not native and ("GL_EXT_texture_compression_s3tc" not in exts or largest < 10800):
+            print("portview: no 500 m Blue Marble (this GL has neither BC7 with 21600-pixel textures nor S3TC with 10800)")
             return
-        n = int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0"))
+        self.split = 1 if native else 2
+        self.storage = "GL_ARB_texture_storage" in exts
+        layer_mib, usual, most = (650.0, 2, 8) if native else (85.0, 6, 16)
+        n = int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0")) * self.split ** 2
         free_mib = -1.0
         if not n:
-            n = 2
+            n = usual
             if "GL_NVX_gpu_memory_info" in exts:
                 try:
                     free_mib = GL.glGetIntegerv(0x9049) / 1024.0                   # CURRENT_AVAILABLE_VIDMEM_NVX, KiB
-                    n = int(min(8, (free_mib - 1200.0) // 650.0))            # none when the room is not there: paging the tile in every frame is worse than the ordinary map
+                    n = int(min(most, (free_mib - 1200.0) // layer_mib))     # none when the room is not there: paging the piece in every frame is worse than the ordinary map
                 except Exception:
                     pass
         if TEXTURES['mode'] == 'full' and os.environ.get("NSTS_PORTVIEW_BM500") != "on" and "GL_NVX_gpu_memory_info" in exts:
@@ -1949,115 +1974,176 @@ class FineEarth(object):
         if n < 1:
             print("portview: no 500 m Blue Marble (%.0f MiB of video memory free)" % free_mib)
             return
-        self.max_tiles = n
-        tid = GL.glGenTextures(1)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
-        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA8, 1, 1, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, np.zeros(4, np.uint8))
-        self.dummy = tid
+        self.max_layers = min(n, self.PIECES)
         self.on = True
-        print("portview: the 500 m Blue Marble tiles will be streamed in (up to %d on the GPU)" % n)
+        if native:
+            print("portview: the 500 m Blue Marble tiles will be streamed in (up to %d on the GPU)" % self.max_layers)
+        else:
+            print("portview: this GL cannot take the 500 m Blue Marble as distributed (%s): using BC1 quarters (up to %d on the GPU)"
+                  % ("no BC7" if not bptc else "largest texture %d" % largest if largest < 21600 else "asked", self.max_layers))
 
-    def _drop(self, idx):
-        t = self.tiles.pop(idx, None)
+    def _convert(self, month, order):
+        """Start portview/convert_bm500.py for this month's missing quarters, nearest tiles first.  It runs on its own and outlives the
+        window if need be (a quarter once made is kept); a quarter is used as soon as its file appears."""
+        if month in self.converted or (self.converter is not None and self.converter.poll() is None):
+            return
+        cols = 4 * self.split
+        tiles = []
+        for piece in order:                       # nearest piece first, so its tile is made first
+            tile = self.TILES[(piece // cols // self.split) * 4 + (piece % cols) // self.split]
+            if tile in tiles or not os.path.exists(os.path.join(CACHE, "bm500", "bm5", "bm500_%02d_%s.bm5" % (month, tile))):
+                continue
+            if not all(os.path.exists(os.path.join(CACHE, "bm500", "bc1q", "bm500_%02d_%s%d.bm5" % (month, tile, q))) for q in range(4)):
+                tiles.append(tile)
+        self.converted.add(month)
+        if not tiles:
+            return
+        log = os.path.join(CACHE, "bm500", "convert.log")
+        try:
+            with open(log, "a") as out:
+                self.converter = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "portview", "convert_bm500.py"), "--month", str(month),
+                                                   "--tiles", ",".join(tiles)], stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as e:
+            print("portview: cannot start the 500 m tile conversion: %s" % e)
+            return
+        print("portview: converting this month's 500 m tiles %s for this GPU, once, in the background (a few minutes; progress in %s)"
+              % (", ".join(tiles), log))
+
+    def _drop(self, piece):
+        t = self.tiles.pop(piece, None)
         if t is not None:
-            GL.glDeleteTextures([t["tid"]])
-            self.mask &= ~(1 << idx)
+            self.free.append(t["layer"])
+
+    def _forget(self):
+        """Every piece off the GPU and the array with them."""
+        self.tiles.clear()
+        if self.tex is not None:
+            GL.glDeleteTextures([self.tex])
+        self.tex, self.shape, self.free = None, None, []
 
     def tick(self, o_ef, month):
         if self.on is None:
             self._decide()
         if not self.on or month is None:
             return
-        use = month
-        if not any(os.path.exists(self.path(m, i)) for m in (month,) for i in range(8)):
-            return                          # no tiles of this month: the ordinary map
-        if use != self.month:
-            for idx in list(self.tiles):
-                self._drop(idx)
-            self.month = use
+        if month != self.month:
+            self.tiles.clear()
+            self.free = list(range(self.max_layers)) if self.tex is not None else []
+            self.month = month
         lon = math.degrees(math.atan2(o_ef[1], o_ef[0]))
         lat = math.degrees(math.atan2(o_ef[2], math.hypot(o_ef[0], o_ef[1])))
         if os.environ.get("NSTS_PORTVIEW_BM500_LOG") and time.time() - getattr(self, "_logT", 0.0) > 20.0:
             self._logT = time.time()
             print("portview: 500 m layer: eye at lon %.1f lat %.1f; resident %s" % (lon, lat, sorted(self.tiles)))
-        want = []
-        for idx in range(8):
-            col, row = idx % 4, idx // 4
-            lo, la = -180.0 + 90.0 * col, (0.0 if row == 0 else -90.0)
-            d = (lon - lo) % 360.0                       # the nearest longitude in the tile, wrapping
-            cl = lon if d <= 90.0 else (lo if (360.0 - d) < (d - 90.0) else lo + 90.0)
-            ca = max(la, min(la + 90.0, lat))
+        cols, span = 4 * self.split, 90.0 / self.split
+        near = []
+        for piece in range(cols * 2 * self.split):
+            lo, la = -180.0 + span * (piece % cols), 90.0 - span * (piece // cols + 1)
+            d = (lon - lo) % 360.0                       # the nearest longitude in the piece, wrapping
+            cl = lon if d <= span else (lo if (360.0 - d) < (d - span) else lo + span)
+            ca = max(la, min(la + span, lat))
             a1, a2 = math.radians(lat), math.radians(ca)
             dl = math.radians(lon - cl)
             ang = math.acos(max(-1.0, min(1.0, math.sin(a1) * math.sin(a2) + math.cos(a1) * math.cos(a2) * math.cos(dl))))
-            if ang <= self.REACH and os.path.exists(self.path(self.month, idx)):
-                want.append((ang, idx))
-        want = [i for _, i in sorted(want)][:self.max_tiles]
-        for idx in list(self.tiles):
-            if idx not in want and len(self.tiles) >= self.max_tiles:
-                self._drop(idx)
+            near.append((ang, piece))
+        near.sort()
+        if self.split > 1:
+            self._convert(month, [p for _, p in near])
+        want = [p for ang, p in near if ang <= self.REACH and os.path.exists(self.path(month, p))][:self.max_layers]
+        for piece in list(self.tiles):
+            if piece not in want and len(self.tiles) >= self.max_layers:
+                self._drop(piece)
         loading = [i for i, t in self.tiles.items() if not t["done"]]
         if not loading:
-            for idx in want:
-                if idx not in self.tiles and len(self.tiles) < self.max_tiles and idx not in self.bad:
-                    if self._guard(idx, self._begin):
-                        loading = [idx]
+            for piece in want:
+                if piece not in self.tiles and len(self.tiles) < self.max_layers and piece not in self.bad:
+                    if self._guard(piece, self._begin):
+                        loading = [piece]
                     break
-        for idx in loading:
-            self._guard(idx, self._step)
+        for piece in loading:
+            self._guard(piece, self._step)
 
-    def _guard(self, idx, fn):
-        """fn(idx), and if the GL refuses (a software renderer's 16384-pixel limit, say), the tile is given up for this run: the ordinary map there."""
+    def _guard(self, piece, fn):
+        """fn(piece), and if the GL or the file refuses, the piece is given up for this run: the ordinary map there."""
         try:
-            fn(idx)
+            fn(piece)
             return True
         except Exception as e:
-            print("portview: the 500 m tile %d failed (%s); the ordinary map there" % (idx, str(e).splitlines()[0][:100]))
-            self.bad.add(idx)
-            self._drop(idx)
+            print("portview: the 500 m piece %d failed (%s); the ordinary map there" % (piece, (str(e).splitlines() or [type(e).__name__])[0][:100]))
+            self.bad.add(piece)
+            self._drop(piece)
             return False
 
-    def _begin(self, idx):
-        f = open(self.path(self.month, idx), "rb")
-        head = f.read(20)
-        assert head[:4] == b"BM5\0"
-        w, h, levels, fmt = struct.unpack("<4I", head[4:20])
-        offs, pos = [], 20
-        for lv in range(levels):
-            f.seek(pos)
-            n = struct.unpack("<I", f.read(4))[0]
-            offs.append((pos + 4, n))
-            pos += 4 + n
-        tid = GL.glGenTextures(1)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
-        GL.glTexStorage2D(GL.GL_TEXTURE_2D, levels, fmt, w, h)
-        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
-        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
-        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
-        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
+    def _allocate(self, w, h, levels, fmt):
+        """The array texture, with as many of max_layers as the GL will give."""
+        block = 16 if fmt == self.BC7 else 8
+        while True:
+            tid = GL.glGenTextures(1)
+            GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, tid)
+            try:
+                if self.storage:
+                    GL.glTexStorage3D(GL.GL_TEXTURE_2D_ARRAY, levels, fmt, w, h, self.max_layers)
+                else:
+                    for lv in range(levels):
+                        lw, lh = max(1, w >> lv), max(1, h >> lv)
+                        _raw_img3(GL.GL_TEXTURE_2D_ARRAY, lv, fmt, lw, lh, self.max_layers, 0, ((lw + 3) // 4) * ((lh + 3) // 4) * block * self.max_layers, None)
+                break
+            except Exception:
+                GL.glDeleteTextures([tid])
+                if self.max_layers <= 1:
+                    raise
+                self.max_layers //= 2
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MAX_LEVEL, levels - 1)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
         try:
-            GL.glTexParameterf(GL.GL_TEXTURE_2D, 0x84FE, min(8.0, GL.glGetFloatv(0x84FF)))
+            GL.glTexParameterf(GL.GL_TEXTURE_2D_ARRAY, 0x84FE, min(8.0, GL.glGetFloatv(0x84FF)))
         except GL.GLError:
             pass
-        f.close()
-        self.tiles[idx] = dict(tid=tid, w=w, h=h, levels=levels, fmt=fmt, offs=offs, level=levels - 1, row=0, done=False,
-                               mm=np.memmap(self.path(self.month, idx), dtype=np.uint8, mode="r"))
+        self.tex, self.shape, self.free = tid, (w, h, levels, fmt), list(range(self.max_layers))
 
-    def _step(self, idx):
-        t = self.tiles[idx]
+    def _begin(self, piece):
+        path = self.path(self.month, piece)
+        with open(path, "rb") as f:
+            head = f.read(20)
+            assert head[:4] == b"BM5\0"
+            w, h, levels, fmt = struct.unpack("<4I", head[4:20])
+            offs, pos = [], 20
+            for lv in range(levels):
+                f.seek(pos)
+                n = struct.unpack("<I", f.read(4))[0]
+                offs.append((pos + 4, n))
+                pos += 4 + n
+        if self.shape is not None and self.shape != (w, h, levels, fmt):
+            raise ValueError("%s is not the others' size" % os.path.basename(path))
+        if self.tex is None:
+            self._allocate(w, h, levels, fmt)
+        if not self.free:
+            return
+        mm = np.memmap(path, dtype=np.uint8, mode="r")
+        self.tiles[piece] = dict(layer=self.free.pop(), offs=offs, level=levels - 1, row=0, done=False, mm=mm)
+
+    def _step(self, piece):
+        t = self.tiles.get(piece)
+        if t is None:
+            return
+        w, h, _, fmt = self.shape
+        block = 16 if fmt == self.BC7 else 8
         budget = self.BAND_BYTES
-        GL.glBindTexture(GL.GL_TEXTURE_2D, t["tid"])
+        GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, self.tex)
         while budget > 0 and t["level"] >= 0:
             lv = t["level"]
-            lw, lh = max(1, t["w"] >> lv), max(1, t["h"] >> lv)
+            lw, lh = max(1, w >> lv), max(1, h >> lv)
             off, n = t["offs"][lv]
-            brow = max(4, (budget // max(1, ((lw + 3) // 4) * 16)) * 4)      # rows (a multiple of 4) that fit the budget
+            blocks_w = (lw + 3) // 4
+            brow = max(4, (budget // max(1, blocks_w * block)) * 4)          # rows (a multiple of 4) that fit the budget
             y0 = t["row"]
             y1 = min(lh, y0 + brow)
-            blocks_w = (lw + 3) // 4
             b0, b1 = y0 // 4, (y1 + 3) // 4
-            data = np.ascontiguousarray(t["mm"][off + b0 * blocks_w * 16: off + b1 * blocks_w * 16])
-            _raw_sub(GL.GL_TEXTURE_2D, lv, 0, y0, lw, y1 - y0, t["fmt"], data.nbytes, data.ctypes.data_as(ctypes.c_void_p))
+            data = np.ascontiguousarray(t["mm"][off + b0 * blocks_w * block: off + b1 * blocks_w * block])
+            _raw_sub3(GL.GL_TEXTURE_2D_ARRAY, lv, 0, y0, t["layer"], lw, y1 - y0, 1, fmt, data.nbytes, data.ctypes.data_as(ctypes.c_void_p))
             budget -= data.nbytes
             if y1 >= lh:
                 t["level"] -= 1
@@ -2067,18 +2153,26 @@ class FineEarth(object):
         if t["level"] < 0:
             t["done"] = True
             t["mm"] = None
-            self.mask |= 1 << idx
-            print("portview: 500 m Blue Marble tile %d on the GPU" % idx)
+            print("portview: 500 m Blue Marble piece %d on the GPU" % piece)
 
     def bind(self, U):
-        if U.get("uBm0", -1) == -1:
-            return                               # the tiles' samplers are compiled out (Resources.build): nothing to bind
-        for k in range(8):
-            GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT0 + k)
-            t = self.tiles.get(k)
-            GL.glBindTexture(GL.GL_TEXTURE_2D, t["tid"] if (t is not None and t["done"]) else (self.dummy or 0))
-            GL.glUniform1i(U["uBm%d" % k], self.UNIT0 + k)
-        GL.glUniform1i(U["uBmMask"], self.mask)
+        """The array (a one-texel stand-in until there is one: a sampler left on a 2D texture's unit stops the draw) and which layer holds what."""
+        if self.dummy is None:
+            self.dummy = GL.glGenTextures(1)
+            GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT)
+            GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, self.dummy)
+            GL.glTexImage3D(GL.GL_TEXTURE_2D_ARRAY, 0, GL.GL_RGBA8, 1, 1, 1, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, np.zeros(4, np.uint8))
+            GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
+        layers = np.full(self.PIECES, -1, np.int32)
+        for piece, t in self.tiles.items():
+            if t["done"]:
+                layers[piece] = t["layer"]
+        GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT)
+        GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, self.tex if self.tex is not None else self.dummy)
+        GL.glUniform1i(U["uBm"], self.UNIT)
+        GL.glUniform1i(U["uBmSplit"], self.split)
+        GL.glUniform1i(U["uBmAny"], int((layers >= 0).any()))
+        GL.glUniform1iv(U["uBmLayer"], self.PIECES, layers)
         GL.glActiveTexture(GL.GL_TEXTURE0)
 
 
@@ -2145,18 +2239,7 @@ class Resources(object):
                               "uGain", "uEarthshine", *disk)
         self.moonTex = upload("Moon", make_srgb_texture, self.moon)
         self.moon = None
-        # The Earth program samples 21 textures, 8 of them the 500 m Blue Marble tiles (FineEarth).  A GL that allows fewer in a fragment shader
-        # (macOS: 16) cannot link it, so there the tiles' samplers are compiled out -- the ordinary map everywhere, the picture it had before the
-        # 500 m layer -- and FineEarth stays off.  Where the GL links it, the program is the same as before.
-        self.bm500_units = True
-        try:
-            self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS)
-        except RuntimeError as e:
-            if "sampler" not in str(e).lower():
-                raise
-            self.bm500_units = False
-            print("portview: %s -- so no 500 m Blue Marble layer (the ordinary map)" % str(e).strip().splitlines()[0][:160])
-            self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS.replace("#version 410 core\n", "#version 410 core\n#define NO_BM500\n", 1))
+        self.earthProg = compile_program(FULLSCREEN_VS, EARTH_FS)
         self.earthU = uniforms(self.earthProg, "uCamToEF", "uOrigin", "uSun", "uTan", "uDay",
                                "uNight", "uTrans", "uWater", "uSunE", "uNightGain", "uLit", "uMoonGain", "uNightAmb",
                                "uMoonEF", "uCTop", "uCGround", "uSiteOn", "uCamEnu", "uEfToEnu",
@@ -2165,7 +2248,7 @@ class Resources(object):
                                "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uRwyA", "uRwyB",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
-                               "uBm0", "uBm1", "uBm2", "uBm3", "uBm4", "uBm5", "uBm6", "uBm7", "uBmMask")
+                               "uBm", "uBmSplit", "uBmAny", "uBmLayer")
         self.earthPlainProg = compile_program(FULLSCREEN_VS, EARTH_PLAIN_FS)
         self.earthPlainU = uniforms(self.earthPlainProg, "uCamToEF", "uOrigin", "uTan")
         self.transTex = make_lut_texture(transmittance_table())
@@ -2202,8 +2285,6 @@ class Resources(object):
         self.earthDayTex = None
         self.earthMonth = None
         self.fine = FineEarth()
-        if not self.bm500_units:
-            self.fine.on = False                 # its samplers are compiled out (above)
         self.preloadMonth = None               # the flight's month, loaded in build()
         self.modelProg = compile_program(MODEL_VS, MODEL_FS, MODEL_GS)
         self.modelU = uniforms(self.modelProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uTex",
@@ -2708,10 +2789,10 @@ uniform vec3 uSun;              // the Sun's direction, Earth-fixed
 uniform vec2 uTan;
 uniform sampler2D uDay, uNight, uTrans, uWater;
 uniform float uSunE, uNightGain, uLit, uMoonGain, uNightAmb;
-#ifndef NO_BM500                    // defined by Resources.build() where the GL cannot link the 21 samplers (macOS allows 16)
-uniform sampler2D uBm0, uBm1, uBm2, uBm3, uBm4, uBm5, uBm6, uBm7;   // the 500 m Blue Marble tiles resident (FineEarth): A1 B1 C1 D1 / A2 B2 C2 D2
-#endif
-uniform int uBmMask;                // bit k: tile k is on the GPU
+uniform sampler2DArray uBm;         // the 500 m Blue Marble pieces resident (FineEarth), a layer each
+uniform int uBmSplit;               // pieces along a 90-degree tile's side: 1 the tiles, 2 their quarters
+uniform int uBmAny;                 // any resident at all
+uniform int uBmLayer[32];           // the layer holding piece row * 4 uBmSplit + column (rows from the north, columns from 180 W), or -1
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
 uniform float uFloodCd, uFloodExp, uFloodGain;
@@ -2808,35 +2889,25 @@ vec3 earthSample(sampler2D t, vec2 uv, vec2 gx, vec2 gy) {
     return mix(bicubic(t, uv), m, smoothstep(0.5, 1.0, texelsPerPixel));
 }
 
-// The 500 m Blue Marble where its tile is resident, the ordinary map elsewhere.  A tile is 90 x 90 degrees; row 1 is the north.
+// The 500 m Blue Marble where its piece is resident, the ordinary map elsewhere.  A piece is 90 / uBmSplit degrees square.
 vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
-#ifdef NO_BM500
-    return coarse;
-#else
-    if (uBmMask == 0) return coarse;
+    if (uBmAny == 0) return coarse;
     float lonD = degrees(lon) + 180.0;
-    float latD = degrees(lat);
-    int col = int(clamp(floor(lonD / 90.0), 0.0, 3.0));
-    int row = latD >= 0.0 ? 0 : 1;
-    int idx = row * 4 + col;
-    if ((uBmMask & (1 << idx)) == 0) return coarse;
+    float fromN = 90.0 - degrees(lat);
+    float split = float(uBmSplit), span = 90.0 / split;
+    int cols = 4 * uBmSplit;
+    int col = int(clamp(floor(lonD / span), 0.0, float(cols - 1)));
+    int row = int(clamp(floor(fromN / span), 0.0, float(2 * uBmSplit - 1)));
+    int layer = uBmLayer[row * cols + col];
+    if (layer < 0) return coarse;
     // Where a pixel already spans more than a texel of the ordinary 16384 x 8192 map (high up, the limb, a sideways view) the 500 m map adds nothing,
     // and the lookup is skipped -- the pixels that need it are the ones under the Orbiter (the owner saw ~10 frames/s with it on every pixel).
     float cpp = max(length(gx * vec2(16384.0, 8192.0)), length(gy * vec2(16384.0, 8192.0)));
     if (cpp > 1.25) return coarse;
-    vec2 uv = vec2((lonD - 90.0 * float(col)) / 90.0, ((row == 0 ? 90.0 : 0.0) - latD) / 90.0);
-    vec2 g1 = gx * vec2(4.0, 2.0), g2 = gy * vec2(4.0, 2.0);        // the coarse map's whole 360 x 180 degrees to this tile's 90 x 90
-    vec3 f;
-    if (idx == 0) f = textureGrad(uBm0, uv, g1, g2).rgb;            // one trilinear fetch: no bicubic on the fine map (its texel is 417 m)
-    else if (idx == 1) f = textureGrad(uBm1, uv, g1, g2).rgb;
-    else if (idx == 2) f = textureGrad(uBm2, uv, g1, g2).rgb;
-    else if (idx == 3) f = textureGrad(uBm3, uv, g1, g2).rgb;
-    else if (idx == 4) f = textureGrad(uBm4, uv, g1, g2).rgb;
-    else if (idx == 5) f = textureGrad(uBm5, uv, g1, g2).rgb;
-    else if (idx == 6) f = textureGrad(uBm6, uv, g1, g2).rgb;
-    else f = textureGrad(uBm7, uv, g1, g2).rgb;
+    vec2 uv = vec2((lonD - span * float(col)) / span, (fromN - span * float(row)) / span);
+    vec2 scale = vec2(4.0, 2.0) * split;                             // the coarse map's whole 360 x 180 degrees to this piece
+    vec3 f = textureGrad(uBm, vec3(uv, float(layer)), gx * scale, gy * scale).rgb;   // one trilinear fetch: no bicubic on the fine map (its texel is 417 m)
     return mix(f, coarse, smoothstep(0.8, 1.25, cpp));              // fades in over the coarse map's magnified range: no seam
-#endif
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {

@@ -31,6 +31,11 @@ ESSENTIAL_DIRS = ["portview/cache/models",                # every vehicle model,
                   "portview/cache/sites/ksc"]             # KSC: where STS-134 launched and where the RTLS flights land
 
 
+# What is in the cache but is no user's to download: NASA's 500 m source pictures, which only prepare_bm500.py reads (4.3 GB of them), and the
+# BC1 quarters convert_bm500.py makes on a machine that cannot take the tiles as distributed (BC7, the one format shipped).
+NOT_SHIPPED = ("portview/cache/bm500/raw/", "portview/cache/bm500/bc1q/")
+
+
 def members():
     """(essential, optional): lists of paths relative to ROOT, every file under portview/cache once."""
     essential = [f for f in ESSENTIAL_FILES if os.path.exists(os.path.join(ROOT, f))]
@@ -38,7 +43,9 @@ def members():
     allfiles = []
     for dp, dn, fn in os.walk(cache):
         for f in fn:
-            allfiles.append(os.path.relpath(os.path.join(dp, f), ROOT))
+            rel = os.path.relpath(os.path.join(dp, f), ROOT).replace(os.sep, "/")
+            if not rel.startswith(NOT_SHIPPED) and not (rel.startswith("portview/cache/bm500/") and rel.endswith((".log", ".pid"))):
+                allfiles.append(rel)
     ess = set(essential)
     for d in ESSENTIAL_DIRS:
         ess |= {f for f in allfiles if f.startswith(d + "/")}
