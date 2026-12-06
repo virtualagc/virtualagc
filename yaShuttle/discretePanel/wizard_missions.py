@@ -36,6 +36,7 @@ MISSIONS = [
     {
         "id": "STS-134",
         "menu": "STS-134 (Endeavour, May 2011)",
+        "month": 5,                      # of the flight: which imagery of the Earth it wants
         "intended_pass": "OI340700",      # the flight software the mission flew with: the menu says nothing of it
         "title": "STS-134 (Endeavour, May 2011): launch, the ISS rendezvous and docking, undocking, return and landing",
         "combos": [
@@ -50,6 +51,7 @@ MISSIONS = [
     {
         "id": "STS-81",
         "menu": "STS-81 (Atlantis, January 1997)",
+        "month": 1,
         "intended_pass": None,            # STS-81 flew an earlier release than any we have: every entry names its software
         "title": "STS-81 (Atlantis, January 1997): launch, the Mir rendezvous and docking, undocking, return and landing; the Transoceanic aborts",
         "combos": [],           # filled in as the STS-81 volumes and snapshot set are shipped (wizard_sts081.py)

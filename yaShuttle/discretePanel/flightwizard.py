@@ -836,6 +836,37 @@ def ensure_textures(asker):
     return False
 
 
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+
+def imagery_month(month, asker, env):
+    """The 500 m Blue Marble for a flight in `month` (portview-bm500-MM.7z, optional).  When that month is not installed, say so, and offer the
+    nearest month that is; -> the month to use instead, or None.  NSTS_PORTVIEW_BM500_MONTH already set, or NSTS_PORTVIEW_BM500=off: no
+    question."""
+    if env.get("NSTS_PORTVIEW_BM500") == "off" or env.get("NSTS_PORTVIEW_BM500_MONTH"):
+        return None
+    sys.path.insert(0, os.path.join(HERE, "portview"))
+    try:
+        import convert_bm500 as bm500
+    except ImportError:                          # numpy or Pillow missing: portview says so itself
+        return None
+    have = bm500.months_available()
+    if month in have:
+        return None
+    wanted = "portview-bm500-%02d.7z" % month
+    print("The 500 m imagery of the Earth for this flight's month, %s, is not installed (%s from\n"
+          "https://www.ibiblio.org/apollo/Downloads/, about 360 MB, unpacked into %s)." % (MONTH_NAMES[month - 1], wanted, HERE))
+    other = bm500.closest_month(month, have)
+    if other is None:
+        print("The views use the ordinary, coarser map.\n")
+        return None
+    print("The closest month installed is %s.  Its snow and vegetation may differ visibly from the coarser %s map around it."
+          % (MONTH_NAMES[other - 1], MONTH_NAMES[month - 1]))
+    use = asker.ask("Use the %s 500 m imagery instead?" % MONTH_NAMES[other - 1], False, bool)
+    print()
+    return other if use else None
+
+
 def layouts():
     return sorted(f for f in os.listdir(HERE) if f.endswith(".layout"))
 
@@ -1145,6 +1176,12 @@ def interview_and_run(a, asker, settings):
                 mine["portview"] = False
             else:
                 sys.exit(1)
+
+    if mine.get("portview") and MISSION.get("month"):
+        textures_check()                             # portview moves a folder an unpacker made into place
+        other = imagery_month(MISSION["month"], asker, os.environ)
+        if other:
+            venv = dict(venv, NSTS_PORTVIEW_BM500_MONTH=str(other))
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     run = os.path.join(LOCAL, "runs", "%s%s-%s" % (COMBO.get("run_prefix", ""), scn_id, stamp))

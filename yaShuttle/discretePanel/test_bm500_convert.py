@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The 500 m Blue Marble converter's BC1 encoder and mipmap step, decoded again with Pillow."""
+"""The 500 m Blue Marble converter: its BC1 encoder and mipmaps (decoded again with Pillow), a whole small tile, and the choice of month."""
 import os
+import struct
 import sys
+import tempfile
 import unittest
 
 import numpy as np
@@ -33,6 +35,43 @@ class BC1Test(unittest.TestCase):
         self.assertEqual(C.halve(a).shape, (2, 2, 3))
         self.assertEqual(C.halve(C.halve(C.halve(a))).shape, (1, 1, 3))
         self.assertTrue((C.halve(a) == 90).all())
+        big = np.random.RandomState(1).randint(0, 256, (1200, 8, 3)).astype(np.uint8)          # more than one strip
+        self.assertTrue((C.halve(big)[300:] == C.halve(big[600:])).all())
+
+
+class TileTest(unittest.TestCase):
+    def test_a_tile_becomes_four_quarters_in_the_right_places(self):
+        with tempfile.TemporaryDirectory() as d:
+            keep = C.RAW, C.OUT
+            C.RAW, C.OUT = d, d
+            try:
+                a = np.zeros((64, 64, 3), np.uint8)
+                colours = ((200, 40, 40), (40, 200, 40), (40, 40, 200), (200, 200, 40))        # NW, NE, SW, SE
+                for q, c in enumerate(colours):
+                    a[32 * (q // 2): 32 * (q // 2) + 32, 32 * (q % 2): 32 * (q % 2) + 32] = c
+                Image.fromarray(a).save(C.source_path(5, "B1"), quality=100, subsampling=0)
+                self.assertEqual(C.months_available(), [])
+                self.assertIsNone(C.convert_tile((5, "B1"))[2])
+                self.assertTrue(C.tile_converted(5, "B1"))
+                for q, c in enumerate(colours):
+                    with open(C.quarter_path(5, "B1", q), "rb") as f:
+                        data = f.read()
+                    w, h, levels, fmt = struct.unpack("<4I", data[4:20])
+                    self.assertEqual((w, h, levels, fmt), (32, 32, 6, C.BC1_SRGB))
+                    n = struct.unpack("<I", data[20:24])[0]
+                    self.assertEqual(n, 8 * 8 * 8)
+                    self.assertLessEqual(np.abs(decode(data[24:24 + n], 32, 32)[4:28, 4:28] - np.array(c)).max(), 6)
+            finally:
+                C.RAW, C.OUT = keep
+
+
+class MonthTest(unittest.TestCase):
+    def test_closest_month(self):
+        self.assertIsNone(C.closest_month(5, []))
+        self.assertEqual(C.closest_month(5, [1, 7, 11]), 7)
+        self.assertEqual(C.closest_month(1, [11, 5]), 11)            # round the year
+        self.assertEqual(C.closest_month(5, [4, 6]), 4)              # equally near: the earlier
+        self.assertEqual(C.closest_month(1, [12, 2]), 12)
 
 
 if __name__ == "__main__":

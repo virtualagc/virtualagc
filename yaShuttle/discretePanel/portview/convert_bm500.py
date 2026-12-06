@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Convert portview's 500 m Blue Marble tiles for graphics hardware that cannot use them as distributed.
+"""Convert NASA's 500 m Blue Marble pictures into the textures portview streams onto the graphics card.
 
     convert_bm500.py [--month N] [--tiles A1,B1,...] [--jobs N]
 
-The tiles (cache/bm500/bm5/bm500_MM_T.bm5) are distributed in one format only: BC7, 21600 x 21600 pixels.  A GPU without BC7
-(GL_ARB_texture_compression_bptc: macOS's OpenGL has none), or whose largest texture is smaller than that, needs them as four quarters of 10800
-x 10800 in BC1 (S3TC, which has existed everywhere for twenty years), written to cache/bm500/bc1q/.  It is done once: a finished quarter is
-never made again.  portview.py starts this by itself when it needs to; it can also be run by hand, e.g. before a flight.
+The pictures are distributed as NASA publishes them, one archive per month (portview-bm500-MM.7z, about 360 MB): eight JPEGs of 21600 x 21600
+pixels (A1 B1 C1 D1 across the northern hemisphere from 180 W, A2 B2 C2 D2 across the southern) in cache/bm500/raw/.  Each becomes four
+quarters of 10800 x 10800 with their mipmaps, compressed to BC1 (S3TC, which every desktop graphics card takes; quarters because many take no
+texture wider than 16384), in cache/bm500/bc1q/ -- about 310 MB a tile, 2.4 GB a month.  It is done once: a finished quarter is never made
+again.  portview.py starts this by itself for the month it needs; it can also be run by hand, e.g. before a flight.
 
-BC1 is half the size of BC7 (about 2.4 GB of disk for a month's eight tiles) and visibly coarser.  Needs numpy and Pillow, no graphics card.
+Needs numpy and Pillow, no graphics card.
 
-File format, as the .bm5 tiles: b"BM5\\0", uint32 width, height, levels, GL internal format; then, per level from 0, uint32 byte count and the blocks.
+File format (.bm5): b"BM5\\0", uint32 width, height, levels, GL internal format; then, per level from 0, uint32 byte count and the blocks.
 """
 import argparse
 import multiprocessing
@@ -25,18 +26,16 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache", "bm500")
-SRC = os.path.join(CACHE, "bm5")
+RAW = os.path.join(CACHE, "raw")
 OUT = os.path.join(CACHE, "bc1q")
 TILES = ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")
-BC7_SRGB = 0x8E8D
 BC1_SRGB = 0x8C4C                    # GL_COMPRESSED_SRGB_S3TC_DXT1_EXT
 QUARTER_BYTES = 8 * 10800 * 10800 // 16 * 4 // 3       # one output file, about
-DECODED_LEVELS = 5                   # levels 0-4 of a tile halve exactly into quarters (1350 -> 675); below, they are made from level 4
-STRIP = 512                          # pixel rows converted at a time
+STRIP = 512                          # pixel rows worked at a time
 
 
 def source_path(month, tile):
-    return os.path.join(SRC, "bm500_%02d_%s.bm5" % (month, tile))
+    return os.path.join(RAW, "world.2004%02d.3x21600x21600.%s.jpg" % (month, tile))
 
 
 def quarter_path(month, tile, q):
@@ -44,46 +43,18 @@ def quarter_path(month, tile, q):
     return os.path.join(OUT, "bm500_%02d_%s%d.bm5" % (month, tile, q))
 
 
-def read_levels(path):
-    """(width, height, format, [(offset, bytes) per level])."""
-    with open(path, "rb") as f:
-        head = f.read(20)
-        if head[:4] != b"BM5\0":
-            raise ValueError("%s is not a .bm5 tile" % path)
-        w, h, levels, fmt = struct.unpack("<4I", head[4:20])
-        offs, pos = [], 20
-        for _ in range(levels):
-            f.seek(pos)
-            n = struct.unpack("<I", f.read(4))[0]
-            offs.append((pos + 4, n))
-            pos += 4 + n
-    return w, h, fmt, offs
+def tile_converted(month, tile):
+    return all(os.path.exists(quarter_path(month, tile, q)) for q in range(4))
 
 
-def decode_bc7(mm, off, width, x0, y0, w, h):
-    """The pixel rectangle (x0, y0, w, h) of a BC7 level `width` pixels wide, as an (h, w, 3) array."""
-    bw = (width + 3) // 4
-    bx0, bx1, by0, by1 = x0 // 4, (x0 + w + 3) // 4, y0 // 4, (y0 + h + 3) // 4
-    rows = mm[off + by0 * bw * 16: off + by1 * bw * 16].reshape(by1 - by0, bw, 16)
-    data = rows[:, bx0:bx1].tobytes()
-    img = Image.frombytes("RGBA", ((bx1 - bx0) * 4, (by1 - by0) * 4), data, "bcn", 7)
-    a = np.asarray(img)[y0 - by0 * 4: y0 - by0 * 4 + h, x0 - bx0 * 4: x0 - bx0 * 4 + w, :3]
-    return a
+def months_available():
+    """The months whose eight tiles are all here, as pictures or already converted."""
+    return [m for m in range(1, 13) if all(os.path.exists(source_path(m, t)) or tile_converted(m, t) for t in TILES)]
 
 
-def _flat_table(bits):
-    """For each 8-bit value the pair of `bits`-bit ends whose two-thirds point comes nearest it."""
-    n = np.arange(1 << bits)
-    e = (n << (8 - bits)) | (n >> (2 * bits - 8))
-    third = (2 * e[:, None] + e[None, :]) / 3.0
-    spread = np.abs(e[:, None] - e[None, :])
-    cost = np.abs(third.reshape(1, -1) - np.arange(256)[:, None]) + 0.03 * spread.reshape(1, -1)
-    best = np.argmin(cost, axis=1)
-    return np.stack([best >> bits, best & ((1 << bits) - 1)], axis=1).astype(np.uint16)
-
-
-_FLAT5, _FLAT6 = _flat_table(5), _flat_table(6)
-FLAT = 4                             # a block no channel of which varies more than this is one colour (the ocean): matched by the tables
+def closest_month(month, among):
+    """The month in `among` fewest months from `month` round the year (the earlier of two equally near), or None."""
+    return min(among, key=lambda m: (min((m - month) % 12, (month - m) % 12), (m - month) % 12 <= 6)) if among else None
 
 
 def encode_bc1(rgb):
@@ -137,71 +108,85 @@ def encode_bc1(rgb):
     return out.tobytes()
 
 
+def _flat_table(bits):
+    """For each 8-bit value the pair of `bits`-bit ends whose two-thirds point comes nearest it."""
+    n = np.arange(1 << bits)
+    e = (n << (8 - bits)) | (n >> (2 * bits - 8))
+    third = (2 * e[:, None] + e[None, :]) / 3.0
+    spread = np.abs(e[:, None] - e[None, :])
+    cost = np.abs(third.reshape(1, -1) - np.arange(256)[:, None]) + 0.03 * spread.reshape(1, -1)
+    best = np.argmin(cost, axis=1)
+    return np.stack([best >> bits, best & ((1 << bits) - 1)], axis=1).astype(np.uint16)
+
+
+_FLAT5, _FLAT6 = _flat_table(5), _flat_table(6)
+FLAT = 4                             # a block no channel of which varies more than this is one colour (the ocean): matched by the tables
+
+
 _TO_LINEAR = np.where(np.arange(256) / 255.0 <= 0.04045, np.arange(256) / 255.0 / 12.92,
                       ((np.arange(256) / 255.0 + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
 def halve(rgb):
-    """The next mipmap level down: 2 x 2 averaged in linear light (an odd last row or column is dropped)."""
-    h, w = max(1, rgb.shape[0] // 2), max(1, rgb.shape[1] // 2)
+    """The next mipmap level down: 2 x 2 averaged in linear light (an odd last row or column is dropped), a strip at a time."""
     if rgb.shape[0] < 2:
         rgb = np.repeat(rgb, 2, axis=0)
     if rgb.shape[1] < 2:
         rgb = np.repeat(rgb, 2, axis=1)
-    lin = _TO_LINEAR[rgb[:2 * h, :2 * w]]
-    m = lin.reshape(h, 2, w, 2, 3).mean(axis=(1, 3))
-    s = np.where(m <= 0.0031308, m * 12.92, 1.055 * np.power(m, 1 / 2.4) - 0.055)
-    return np.clip(np.rint(s * 255.0), 0, 255).astype(np.uint8)
+    h, w = rgb.shape[0] // 2, rgb.shape[1] // 2
+    out = np.empty((h, w, 3), np.uint8)
+    for y in range(0, h, STRIP // 2):
+        n = min(STRIP // 2, h - y)
+        lin = _TO_LINEAR[rgb[2 * y: 2 * (y + n), :2 * w]]
+        m = lin.reshape(n, 2, w, 2, 3).mean(axis=(1, 3))
+        s = np.where(m <= 0.0031308, m * 12.92, 1.055 * np.power(m, 1 / 2.4) - 0.055)
+        out[y: y + n] = np.clip(np.rint(s * 255.0), 0, 255)
+    return out
 
 
-def convert_quarter(job):
-    """(month, tile, q) -> the quarter's file; returns (name, seconds, error or None)."""
-    month, tile, q = job
-    out = quarter_path(month, tile, q)
-    name = os.path.basename(out)
-    t0 = time.time()
-    if os.path.exists(out):
-        return name, 0.0, None
+def write_quarter(rgb, out):
+    """One square quarter picture, with its whole mipmap chain, into the file `out` (made whole or not at all)."""
+    size = rgb.shape[0]
+    levels = size.bit_length()
     tmp = "%s.tmp%d" % (out, os.getpid())
     try:
-        w, h, fmt, offs = read_levels(source_path(month, tile))
-        if fmt != BC7_SRGB or w != h or w % 2:
-            raise ValueError("unexpected tile %dx%d format %#x" % (w, h, fmt))
-        mm = np.memmap(source_path(month, tile), dtype=np.uint8, mode="r")
-        size = w // 2
-        levels = size.bit_length()
-        prev = None
         with open(tmp, "wb") as f:
             f.write(b"BM5\0" + struct.pack("<4I", size, size, levels, BC1_SRGB))
             for lv in range(levels):
-                side = max(1, size >> lv)
-                where = f.tell()
-                f.write(struct.pack("<I", 0))
-                if lv < DECODED_LEVELS and lv < len(offs):
-                    full = max(1, w >> lv)
-                    x0, y0 = (q % 2) * side, (q // 2) * side
-                    keep = [] if lv == DECODED_LEVELS - 1 else None
-                    for y in range(0, side, STRIP):
-                        rgb = decode_bc7(mm, offs[lv][0], full, x0, y0 + y, side, min(STRIP, side - y))
-                        f.write(encode_bc1(rgb))
-                        if keep is not None:
-                            keep.append(np.array(rgb))
-                    if keep is not None:
-                        prev = np.concatenate(keep)
-                else:
-                    prev = halve(prev)
-                    f.write(encode_bc1(prev))
-                end = f.tell()
-                f.seek(where)
-                f.write(struct.pack("<I", end - where - 4))
-                f.seek(end)
+                if lv:
+                    rgb = halve(rgb)
+                side = rgb.shape[0]
+                f.write(struct.pack("<I", ((side + 3) // 4) ** 2 * 8))
+                for y in range(0, side, STRIP):
+                    f.write(encode_bc1(rgb[y: y + STRIP]))
         os.replace(tmp, out)
-    except Exception as e:                    # noqa: one quarter's failure is reported and the others carry on
-        try:
+    finally:
+        if os.path.exists(tmp):
             os.unlink(tmp)
-        except OSError:
-            pass
-        return name, time.time() - t0, str(e)
+
+
+def convert_tile(job):
+    """(month, tile) -> its four quarters; returns (name, seconds, error or None)."""
+    month, tile = job
+    name = "%02d %s" % (month, tile)
+    t0 = time.time()
+    try:
+        Image.MAX_IMAGE_PIXELS = None
+        with Image.open(source_path(month, tile)) as img:
+            w, h = img.size
+            if h != w or w % 2:
+                raise ValueError("unexpected picture %dx%d" % (w, h))
+            half = w // 2
+            img.load()                        # the whole picture once, about 1.9 GB as Pillow holds it; then a quarter at a time
+            for q in range(4):
+                if not os.path.exists(quarter_path(month, tile, q)):
+                    x, y = (q % 2) * half, (q // 2) * half
+                    with img.crop((x, y, x + half, y + half)) as part:
+                        a = np.asarray(part if part.mode == "RGB" else part.convert("RGB"))
+                    write_quarter(a, quarter_path(month, tile, q))
+                    del a
+    except Exception as e:                    # noqa: one tile's failure is reported and the others carry on
+        return name, time.time() - t0, str(e) or type(e).__name__
     return name, time.time() - t0, None
 
 
@@ -236,35 +221,51 @@ def take_lock():
     return True
 
 
+def default_jobs():
+    """Tiles converted at once: each needs about 3.5 GB while it is worked and a simulation may be flying beside, so one for every 16 GB of
+    memory, and never more than two."""
+    jobs = max(1, min(2, (os.cpu_count() or 4) // 4))
+    try:
+        jobs = max(1, min(jobs, int(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / (15.0 * 2 ** 30))))
+    except (AttributeError, ValueError, OSError):
+        jobs = 1
+    return jobs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--month", type=int, help="1-12 (default: every month with tiles)")
+    ap.add_argument("--month", type=int, help="1-12 (default: every month whose pictures are here)")
     ap.add_argument("--tiles", default=",".join(TILES), help="which, and in what order (default all eight)")
-    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 4), help="quarters converted at once (default a quarter of the cores)")
+    ap.add_argument("--jobs", type=int, default=default_jobs(), help="tiles converted at once (default %(default)s; each takes about 3.5 GB of memory)")
     a = ap.parse_args()
     months = [a.month] if a.month else range(1, 13)
-    jobs = [(m, t, q) for m in months for t in a.tiles.split(",") if os.path.exists(source_path(m, t)) for q in range(4)
-            if not os.path.exists(quarter_path(m, t, q))]
+    jobs = [(m, t) for m in months for t in a.tiles.split(",") if os.path.exists(source_path(m, t)) and not tile_converted(m, t)]
     if not jobs:
         print("convert_bm500: nothing to convert", flush=True)
         return 0
     os.makedirs(OUT, exist_ok=True)
-    need, free = len(jobs) * QUARTER_BYTES, shutil.disk_usage(OUT).free
+    need, free = 4 * len(jobs) * QUARTER_BYTES, shutil.disk_usage(OUT).free
     if free < need + 2 ** 30:
         print("convert_bm500: %.1f GB of disk needed and %.1f GB free; nothing converted" % (need / 1e9, free / 1e9), flush=True)
         return 1
     if not take_lock():
         print("convert_bm500: another conversion is already running", flush=True)
         return 0
+    for f in os.listdir(OUT):                  # half-made files of a conversion that was stopped
+        if ".tmp" in f:
+            try:
+                os.unlink(os.path.join(OUT, f))
+            except OSError:
+                pass
     if hasattr(os, "nice"):
         os.nice(10)                           # a simulation may be flying beside this
-    print("convert_bm500: %d quarter tile(s) to make, %.1f GB, %d at a time" % (len(jobs), need / 1e9, a.jobs), flush=True)
+    print("convert_bm500: %d tile(s) to convert, %.1f GB, %d at a time" % (len(jobs), need / 1e9, a.jobs), flush=True)
     t0, failed = time.time(), 0
     try:
         with multiprocessing.Pool(max(1, a.jobs)) as pool:
-            for n, (name, secs, err) in enumerate(pool.imap_unordered(convert_quarter, jobs), 1):
+            for n, (name, secs, err) in enumerate(pool.imap_unordered(convert_tile, jobs), 1):
                 failed += err is not None
-                print("convert_bm500: %d/%d %s %s" % (n, len(jobs), name, "FAILED: " + err if err else "in %.0f s" % secs), flush=True)
+                print("convert_bm500: %d/%d tile %s %s" % (n, len(jobs), name, "FAILED: " + err if err else "in %.0f s" % secs), flush=True)
     finally:
         try:
             os.unlink(os.path.join(OUT, "converting.pid"))

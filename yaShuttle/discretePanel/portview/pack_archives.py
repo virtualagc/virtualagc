@@ -31,9 +31,20 @@ ESSENTIAL_DIRS = ["portview/cache/models",                # every vehicle model,
                   "portview/cache/sites/ksc"]             # KSC: where STS-134 launched and where the RTLS flights land
 
 
-# What is in the cache but is no user's to download: NASA's 500 m source pictures, which only prepare_bm500.py reads (4.3 GB of them), and the
-# BC1 quarters convert_bm500.py makes on a machine that cannot take the tiles as distributed (BC7, the one format shipped).
-NOT_SHIPPED = ("portview/cache/bm500/raw/", "portview/cache/bm500/bc1q/")
+# The 500 m Blue Marble goes in an archive of its own for each month (portview-bm500-MM.7z: NASA's eight JPEGs, stored, as they are already
+# compressed), so that a user downloads the months of the missions flown; nothing else under cache/bm500/ is shipped (the textures
+# convert_bm500.py makes of them stay on the machine that made them).
+BM500 = "portview/cache/bm500/"
+
+
+def bm500_months():
+    """{month: [its eight pictures]} for the months that are complete here."""
+    out = {}
+    for m in range(1, 13):
+        files = ["%sraw/world.2004%02d.3x21600x21600.%s.jpg" % (BM500, m, t) for t in ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")]
+        if all(os.path.exists(os.path.join(ROOT, f)) for f in files):
+            out[m] = files
+    return out
 
 
 def members():
@@ -44,7 +55,7 @@ def members():
     for dp, dn, fn in os.walk(cache):
         for f in fn:
             rel = os.path.relpath(os.path.join(dp, f), ROOT).replace(os.sep, "/")
-            if not rel.startswith(NOT_SHIPPED) and not (rel.startswith("portview/cache/bm500/") and rel.endswith((".log", ".pid"))):
+            if not rel.startswith(BM500):
                 allfiles.append(rel)
     ess = set(essential)
     for d in ESSENTIAL_DIRS:
@@ -71,10 +82,12 @@ def main():
             sys.exit("pack_archives: %s is not in %s" % (need, ROOT))
     # the repository's own small textures/ files (adi_ball.png, LICENSE.md) are in git, not in either archive
     out = {}
-    for name, files in (("portview-essential.7z", essential), ("portview-optional.7z", optional)):
+    archives = [("portview-essential.7z", essential, "-mx=5"), ("portview-optional.7z", optional, "-mx=5")]
+    archives += [("portview-bm500-%02d.7z" % m, files, "-mx=0") for m, files in sorted(bm500_months().items())]
+    for name, files, level in archives:
         size = sum(os.path.getsize(os.path.join(ROOT, f)) for f in files)
         print("%-24s %5d files, %8.1f MB before compression" % (name, len(files), size / 1e6))
-        out[name] = {"files": files, "bytes": size}
+        out[name] = {"files": files, "bytes": size, "level": level}
     if a.dry_run:
         return
     os.makedirs(a.out, exist_ok=True)
@@ -85,7 +98,7 @@ def main():
         listing = path + ".list"
         with open(listing, "w") as f:
             f.write("\n".join(d["files"]) + "\n")
-        r = subprocess.run(["7z", "a", "-t7z", "-mx=5", "-y", path, "@" + listing], cwd=ROOT,
+        r = subprocess.run(["7z", "a", "-t7z", d.pop("level"), "-y", path, "@" + listing], cwd=ROOT,
                            stdout=subprocess.DEVNULL)
         os.unlink(listing)
         if r.returncode != 0:
