@@ -1998,7 +1998,8 @@ class FineEarth(object):
         try:
             with open(log, "a") as out:
                 self.converter = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "portview", "convert_bm500.py"), "--month", str(month),
-                                                   "--tiles", ",".join(tiles)], stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                                                   "--tiles", ",".join(tiles)] + (["--detach"] if os.name == "nt" else []),
+                                                  stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as e:
             print("portview: cannot start the 500 m conversion: %s" % e)
             return
@@ -2027,6 +2028,9 @@ class FineEarth(object):
             self.tiles.clear()
             self.free = list(range(self.max_layers)) if self.tex is not None else []
             self.month = month
+            if not any(os.path.exists(self.source(month, t)) or os.path.exists(os.path.join(CACHE, "bm500", "bc1q", "bm500_%02d_%s0.bm5" % (month, t)))
+                       for t in self.TILES):
+                print("portview: no 500 m pictures for month %d (portview-bm500-%02d.7z): the ordinary map" % (month, month))
         lon = math.degrees(math.atan2(o_ef[1], o_ef[0]))
         lat = math.degrees(math.atan2(o_ef[2], math.hypot(o_ef[0], o_ef[1])))
         if os.environ.get("NSTS_PORTVIEW_BM500_LOG") and time.time() - getattr(self, "_logT", 0.0) > 20.0:

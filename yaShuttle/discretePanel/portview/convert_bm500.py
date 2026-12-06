@@ -18,6 +18,7 @@ import multiprocessing
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import time
 
@@ -232,7 +233,18 @@ def default_jobs():
     return jobs
 
 
+def detach(args):
+    """Start this program again, with `args`, as a process of nobody's, and leave.  portview uses it on Windows, where a simulation being
+    ended kills a program's whole tree (taskkill /T follows each process's parent): the converter's parent is this one, already gone."""
+    how = ({"creationflags": 0x08000000 | 0x00000200} if os.name == "nt"        # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+           else {"start_new_session": True})
+    subprocess.Popen([sys.executable, "-u", os.path.abspath(__file__)] + args, stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr, **how)
+    return 0
+
+
 def main():
+    if "--detach" in sys.argv[1:]:
+        return detach([a for a in sys.argv[1:] if a != "--detach"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--month", type=int, help="1-12 (default: every month whose pictures are here)")
     ap.add_argument("--tiles", default=",".join(TILES), help="which, and in what order (default all eight)")
