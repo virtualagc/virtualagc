@@ -64,6 +64,7 @@
  *              2022-11-17 RSB  Added Aurora 88.
  *              2024-05-21 RSB  Added Comanche 72.
  *              2025-01-11 RSB  Added a Tic-tac-toe "mission".
+ *              2026-12-07 RSB  Added Solarium 54.
  *
  * This file was originally generated using the wxGlade RAD program.
  * However, it is now maintained entirely manually, and any ability to
@@ -134,6 +135,7 @@ enum
   ID_FIRSTMISSION,
   ID_APOLLO1CMBUTTON = ID_FIRSTMISSION,
   ID_APOLLO3CMBUTTON,
+  ID_SOLARIUM54BUTTON,
   ID_APOLLO4CMBUTTON,
   ID_APOLLO5LMBUTTON,
   ID_APOLLO6CMBUTTON,

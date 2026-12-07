@@ -208,6 +208,7 @@
 #		2024-05-21 RSB	Added Comanche 72 and Manche72R3.
 #		2025-01-11 RSB	Added TicTacToe.
 #		2025-07-19 RSB	Added HAS_CLOCK_GETTIME option for WIN32 builds.
+#		2026-12-07 RSB	Added Solarium 54
 #
 # The build box is always Linux for cross-compiles.  For native compiles:
 #	Use "make MACOSX=yes" for Mac OS X.
@@ -247,7 +248,7 @@
 # 	"make FORCE_clang=yes FORCE_cc=/usr/bin/clang-3.9 FORCE_CC=/usr/bin/clang++-3.9".
 
 # NVER is the overall version code for the release.
-NVER:=\\\"2026-03-26\\\"
+NVER:=\\\"2026-12-07\\\"
 DATE:=`date +%Y%m%d`
 
 # DON'T CHANGE THE FOLLOWING SWITCH *********************************
@@ -485,7 +486,7 @@ MISSIONS += Luminary096 LM131R1 Sunrise45 Sunrise69 Aurora88
 MISSIONS += Corona261 Skylark048 Comanche067 Comanche072 Manche72R3
 MISSIONS += TicTacToe
 # ifndef MACOSX
-MISSIONS += Solarium055 TRIVIUM TRIVIUM-repaired
+MISSIONS += Solarium055 TRIVIUM TRIVIUM-repaired Solarium054
 # endif
 export MISSIONS
 

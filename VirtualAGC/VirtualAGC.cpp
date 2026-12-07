@@ -200,6 +200,10 @@
  *              2025-04-29 RSB	Apparently, running Borealis has been running
  *              		Aurora12 instead.  Fixed that.
  *              2025-04-30 RSB	Changed method of detecting file existence.
+ *              2026-12-07 RSB	Solarium054 and Solarium055 are now known not
+ *              		to be identical, but Solarium055 was
+ *              		nevertheless used for Apollo 4 and 6, while
+ *              		Solarium054 was not flown at all.
  *
  * This file was originally generated using the wxGlade RAD program.
  * However, it is now maintained entirely manually, and cannot be managed
@@ -308,9 +312,12 @@ static missionAlloc_t missionConstants[ID_AGCCUSTOMBUTTON
                 "Click this to select the AS-202 unmanned CM mission. "
                 "Note that this software is presently tentative.",
 		ENABLED, CM, BLOCK1, TELEMETRY_PERIPHERALS, "Corona261", "CM0.ini" },
+	    { "SOLARIUM 54 (CM)", "Solarium054/MAIN.agc.html",
+		"Click this to select the SOLARIUM 54, originally intended for the unmanned Apollo 4 "
+		"Block 1 CM mission, but not ultimately flown and instead replaced by SOLARIUM 55.",
+		    ENABLED, CM, BLOCK1, TELEMETRY_PERIPHERALS, "Solarium054", "CM0.ini" },
             { "Apollo 4 Command Module", "Solarium055/MAIN.agc.html",
-                "Click this to select the unmanned Apollo 4 Block 1 CM mission, running software SOLARIUM 55, "
-                    "which is believed to be identical to SOLARIUM 54.",
+                "Click this to select the unmanned Apollo 4 Block 1 CM mission, running software SOLARIUM 55.",
 		    ENABLED, CM, BLOCK1, TELEMETRY_PERIPHERALS, "Solarium055", "CM0.ini" },
             { "Apollo 5 Lunar Module", "Sunburst120/MAIN.agc.html",
                 "Click this to select the unmanned Apollo 5 LM mission, running software SUNBURST 120.",
@@ -954,6 +961,7 @@ EVT_RADIOBUTTON(ID_STARTUPRESUMEBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_CUSTOMRESUMEBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO1CMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO3CMBUTTON, VirtualAGC::ConsistencyEvent)
+EVT_RADIOBUTTON(ID_SOLARIUM54BUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO4CMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO5LMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO6CMBUTTON, VirtualAGC::ConsistencyEvent)
