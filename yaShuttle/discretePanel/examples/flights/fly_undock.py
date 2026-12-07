@@ -41,6 +41,7 @@ import numpy as np
 import dock_autopilot as D       # extends fly_rndz134 with the A7L helpers
 import fly_rndz134 as R
 import rerndz as RR
+import pilotmode                 # who flies: the app or a person (--pilot-mode)
 import rndz_instruments as ins
 
 FLOWN_BURNS = bool(os.environ.get("UNDOCK_FLOWN_BURNS"))      # UNDOCK_FLOWN_BURNS=1: NH2 -1.8 0 0 and MC5 0.1 0 0.5 ft/s as flown (History ch. 21), from the run's own state; NSR, TPI computed
@@ -238,8 +239,41 @@ class Undock(R.Rendezvous):
                  % (UNDOCK_GMT, d, h, m, s, round(wt)))
 
 
+    def manual_watch(self, label, dv, what, least=None):
+        """A PERSON FLIES THIS (--pilot-mode manual, STICK ONLY): nothing is sent to the hand controllers.  The program says what the app would
+        have done, then watches the truth's relative velocity (LVLH) and goes on when the wanted change has been made -- within the larger of 0.12
+        ft/s and 15% of it, or past it by that much -- or, for a pulse with no size (dv None), when the velocity has changed by `least`.  The
+        wait is a person's, not the app's: FLY_MANUAL_LEG_S (default 90 min), after which the sequence goes on from wherever the vehicle is.
+        The cue-card keystrokes and the DAP and switch changes between these steps stay the program's.  Returns the change got (LVLH, ft/s)."""
+        limit = float(os.environ.get("FLY_MANUAL_LEG_S") or 5400.0)
+        s0 = self.lvlh_state()
+        t0 = self.truth()["t"]
+        n = None if dv is None else float(np.linalg.norm(dv))
+        tol = None if n is None else max(0.12, 0.15 * n)
+        self.say("%s: MANUAL -- you fly this with the hand controllers; nothing is sent to them.  %s%s; the program goes on when it is done "
+                 "(or after %.0f min)" % (label, what, "" if dv is None else ": delta-V %+.2f %+.2f %+.2f ft/s (LVLH), |%.2f|" % (*dv, n), limit / 60.0))
+        while True:
+            self.wait_sim(2)
+            self._burn_tick()
+            got = self.lvlh_state()[3:] - s0[3:]
+            if dv is None:
+                if float(np.linalg.norm(got)) >= (least or 0.08):
+                    break
+            elif float(np.linalg.norm(np.array(dv, float) - got)) <= tol or float(np.dot(got, dv)) / max(n, 1e-9) > n + tol:
+                break
+            if self.truth()["t"] - t0 > limit:
+                self.say("%s: MANUAL -- the %.0f min ran out" % (label, limit / 60.0))
+                break
+        got = self.lvlh_state()[3:] - s0[3:]
+        self.say("%s: MANUAL -- done: delta-V got %+.2f %+.2f %+.2f ft/s (|%.2f|)" % (label, *got, float(np.linalg.norm(got))))
+        return got
+
     def thc_pulse(self, ax, sgn, n=1, gap=10.0, name="und-pulse"):
         """n THC pulses on the aft THC along body axis ax (x, y, z), sign sgn, gap seconds apart."""
+        if pilotmode.is_manual():
+            self.manual_watch(name, None, "give %d aft-THC pulse%s along body %s%s (the book's +Z pulse: out from the port)"
+                              % (n, "" if n == 1 else "s", "+" if sgn > 0 else "-", ax.upper()), least=0.08 * n)       # the book's pulse is about 0.10 ft/s; the separation's own drift is 0.03 in the first minutes
+            return
         st_ax, pos = D.AFT_STICK[ax]
         neg = "+" if pos == "-" else "-"
         stick = (pos if sgn > 0 else neg) + st_ax
@@ -427,6 +461,11 @@ class Undock(R.Rendezvous):
         gmt = self.truth()["gmt"]
         if not st["on"]:
             return
+        if pilotmode.is_manual():                  # a person flies the pitch (the RHC is theirs); the program only reports the error
+            if not st.get("manual_said") or gmt - st["manual_said"] >= 300.0:
+                st["manual_said"] = gmt
+                self.say("FLYAROUND RHC: MANUAL -- you fly the pitch with the aft RHC; Mir is %+.1f deg off -Z" % e)
+            return
         if False and st["dir"] and st["e0"] is not None and st["t0"] is not None and gmt - st["t0"] > 5.0 and not st["checked"]:      # the learning flipped a right sign on Mir's own drift (fa22): the sign is fixed now
             if (e - st["e0"]) * st["dir"] > 0.5:                # it moved the wrong way
                 st["sign"] = -st["sign"]
@@ -515,6 +554,9 @@ class Undock(R.Rendezvous):
 
     def lvlh_pulses(self, dv, label, nmax=12):
         """dv (ft/s, LVLH) as aft-THC pulses along the body axes (the learned pulse size each)."""
+        if pilotmode.is_manual():
+            self.manual_watch(label, dv, "make this change with aft-THC pulses")
+            return [0, 0, 0]
         axes, q = self.body_axes_lvlh()
         return D.thc_pulses_aft(self, list(dv), axes, q, label, nmax=nmax)
 
@@ -548,7 +590,10 @@ class Undock(R.Rendezvous):
         s0 = self.lvlh_state()
         want = dv.copy()
         mass_scale = 120.7 / 97.4
-        for attempt in range(3):
+        manual = pilotmode.is_manual()
+        if manual:                                  # a person flies the burn (the DAP keying and the wait for TIG above stay the program's)
+            self.manual_watch(label, dv, "fly this burn with the aft THC" + ("" if fixed_hold is None else " (as flown: +X for %.2f s)" % fixed_hold))
+        for attempt in range(0 if manual else 3):
             axes, q = self.body_axes_lvlh()
             m = [float(sum(want[k] * axes[k][i] for k in range(3))) for i in range(3)]
             b = ins.to_body(ins.qmat(q), m)

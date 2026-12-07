@@ -205,8 +205,11 @@ def scenario_table():
         title="Undocking and fly-around, from the hatch closed to the separation burn SEP3",
         need="orbit", snap="ST3b-undock-return/sts134r-start", capture="sts134r-start", driver="fly_undock.py",
         args=["--from", "SEPCFG", "--targets", TARGETS_UNDOCK], stop=("--to", ["SEP3"], "SEP3"), logsfx="",
-        opts=COMMON + ["predictor"], crts_default=4, views_default="front,up,left,right,aft,cctv,rpop",
-        note="About 5.5 hours of flight time.")
+        opts=COMMON + ["predictor", "pilot"], modes=PROXOPS_MODES, pilot_default="app", crts_default=4,
+        views_default="front,up,left,right,aft,cctv,rpop",
+        note="About 5.5 hours of flight time.  'pilot' chooses who flies the undocking pulses, the burns and trims of the fly-around and the "
+             "separation burns with the hand controllers (and the fly-around's pitch with the aft RHC): the piloting app, or you (the DAP "
+             "and switch changes and the cue-card keystrokes stay the program's).")
     t["return"] = dict(
         title="Return coast: from the separation burn SEP3, through the days on orbit, to the deorbit preparations (ORBIT)",
         need="orbit", snap="ST3b-undock-return/sts134r-sep3", capture="sts134r-sep3", driver="fly_return.py",

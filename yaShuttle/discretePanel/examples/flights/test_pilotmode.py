@@ -196,5 +196,82 @@ for site, navaids in (("ZZA", "zza-navaids.txt"), ("MRN", "sts134-abort-navaids.
     argv, env = W.build("tal", dict(sc), o, "/t/T1.mmv", "/r", 40000, {}, [], {})[:2]
     check(argv[argv.index("--abort-site") + 1] == site.upper() and env["YAGPC_NAVAIDS"].endswith(navaids), "wizard tal site=%s -> %s" % (site, navaids))
 
+# ---------------------------------------------------------------- undocking (fly_undock.py): the stick actions
+sc = W.SCENARIOS["undock"]
+check(sc.get("modes") == ("app", "manual") and W.defaults_for(sc)["pilot"] == "app", "undock offers app and manual, app by default")
+for m in ("app", "manual"):
+    o = W.defaults_for(sc)
+    o.update(pilot=m, layout="")
+    argv = W.build("undock", dict(sc), o, "/t/T1.mmv", "/r", 40000, {}, [], {})[0]
+    check(("--pilot-mode" in argv) == (m == "manual"), "undock %s: --pilot-mode only when it is not the default" % m)
+
+import numpy as np  # noqa: E402
+import fly_undock as U  # noqa: E402
+
+
+class FakeUndock(U.Undock):
+    """The undock driver's stick methods over a synthetic relative state: what is played to the hand controllers, and how the wait ends."""
+
+    def __init__(self, drift):
+        self.a = types.SimpleNamespace(rate=1000.0)
+        self.said, self.played, self.t, self.v, self.drift = [], [], 0.0, np.zeros(3), np.array(drift, float)
+        self._rhc = {"on": True, "dir": 0, "e0": None, "t0": None, "checked": True, "sign": 1, "n": 0}
+
+    def say(self, m):
+        self.said.append(m)
+
+    def play(self, text, name=None):
+        self.played.append(text)
+
+    def script_done(self, *a, **k):
+        pass
+
+    def wait_sim(self, s):
+        self.t += s
+        self.v = self.v + self.drift * s                  # what the person does with the stick, per second
+
+    def truth(self):
+        return {"t": self.t, "gmt": self.t}
+
+    def lvlh_state(self):
+        return np.concatenate([np.zeros(3), self.v])
+
+    def mir_pitch_err(self):
+        return 5.0
+
+    def dap_both(self, *a, **k):
+        pass
+
+    def _burn_tick(self):
+        pass
+
+
+def undock_call(mode, drift, call):
+    clean()
+    os.environ["FLY_PILOT_MODE"] = mode
+    os.environ["FLY_MANUAL_LEG_S"] = "300"
+    u = FakeUndock(drift)
+    got = call(u)
+    clean()
+    return u, got
+
+
+u, got = undock_call("manual", [0.0, 0.0, 0.02], lambda u: u.thc_burn((0.0, 0.0, 0.3), "TESTBURN"))
+check(not u.played and abs(got[2] - 0.3) <= 0.12 and any("MANUAL" in m for m in u.said), "manual thc_burn: nothing played, ends when the dv is made (%.2f)" % got[2])
+u, got = undock_call("manual", [0.0, 0.0, 0.0], lambda u: u.thc_burn((0.0, 0.0, 0.3), "TESTBURN"))
+check(not u.played and any("ran out" in m for m in u.said), "manual thc_burn: a person who never touches the stick times out")
+u, got = undock_call("manual", [0.0, 0.0, 0.1], lambda u: u.thc_burn((0.0, 0.0, 0.3), "TESTBURN"))
+check(abs(got[2] - 0.3) <= 0.3, "manual thc_burn: ends on overshoot as well (%.2f)" % got[2])
+u, got = undock_call("manual", [0.0, 0.0, 0.01], lambda u: u.thc_pulse("z", +1, 1, name="und-pulse-1"))
+check(not u.played, "manual thc_pulse: nothing played")
+u, got = undock_call("manual", [0.0, 0.0, 0.01], lambda u: u.lvlh_pulses((0.0, 0.0, 0.2), "TESTTRIM"))
+check(not u.played and got == [0, 0, 0], "manual lvlh_pulses: nothing played")
+u, got = undock_call("manual", [0.0, 0.0, 0.0], lambda u: u.rhc_control())
+check(not u.played and any("MANUAL" in m for m in u.said), "manual rhc_control: no RHC burst, the error is reported")
+u, got = undock_call("app", [0.0, 0.0, 0.0], lambda u: u.thc_pulse("z", +1, 1, name="und-pulse-1"))
+check(len(u.played) == 1 and "thc aft" in u.played[0], "app thc_pulse: the scripted pulse is played")
+u, got = undock_call("app", [0.0, 0.0, 0.0], lambda u: u.rhc_control())
+check(len(u.played) == 1 and "rhc aft pitch" in u.played[0], "app rhc_control: the RHC burst is played")
+
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)
