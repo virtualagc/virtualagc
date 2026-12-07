@@ -705,17 +705,12 @@ DEFAULT_PORT_BASE = 30000              # the first port base the wizard tries (f
 def run_processes(bases):
     """[(pid, port base, command)] of the processes of simulations: any whose command line has `--port-base N`, N in BASES (a collection of
     numbers).  The wizard itself, its parents and this command's own `ps` are never listed.  Needs `ps`
-    (Linux, macOS, WSL); an environment-only base (NSTS_BUS_PORT_BASE without the option) is not seen."""
-    try:
-        out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], stdout=subprocess.PIPE, universal_newlines=True).stdout
-    except OSError:
-        sys.exit("flightwizard: --clean needs the `ps` command")
+    (Linux, macOS, WSL), or on Windows PowerShell's Get-CimInstance; an environment-only base (NSTS_BUS_PORT_BASE without the option)
+    is not seen."""
     rows, parent = [], {}
-    for line in out.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
-            parent[int(parts[0])] = int(parts[1])
-            rows.append((int(parts[0]), parts[2]))
+    for pid, ppid, cmd in _process_table():
+        parent[pid] = ppid
+        rows.append((pid, cmd))
     mine, p = set(), os.getpid()
     while p and p not in mine:                      # this process and its ancestors
         mine.add(p)
@@ -731,6 +726,30 @@ def run_processes(bases):
         if n in bases:
             found.append((pid, n, cmd))
     return found
+
+
+def _process_table():
+    """[(pid, ppid, command line)] of every process: `ps` on Linux, macOS and WSL; Win32_Process through PowerShell on Windows, where
+    the `ps` of Git Bash or MSYS2 lists only its own processes and plain PowerShell has none."""
+    if os.name == "nt":
+        ps = ("Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, "
+              "($_.CommandLine -replace '[\\r\\n]', ' ') }")
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], stdout=subprocess.PIPE,
+                                 universal_newlines=True).stdout
+        except OSError:
+            sys.exit("flightwizard: --clean needs PowerShell on Windows")
+    else:
+        try:
+            out = subprocess.run(["ps", "-axo", "pid=,ppid=,command="], stdout=subprocess.PIPE, universal_newlines=True).stdout
+        except OSError:
+            sys.exit("flightwizard: --clean needs the `ps` command")
+    table = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            table.append((int(parts[0]), int(parts[1]), parts[2]))
+    return table
 
 
 def clean_runs(port_base, yes):
@@ -756,20 +775,36 @@ def clean_runs(port_base, yes):
         except EOFError:
             sys.exit("\nflightwizard: no answer (standard input closed)")
 
-    def alive(pid):
-        try:
-            os.kill(pid, 0)
-        except OSError:
-            return False
-        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, universal_newlines=True).stdout
-        return bool(out.strip()) and not out.strip().startswith("Z")
+    if os.name == "nt":
+        # Windows has no signals to send another process (os.kill with anything but a console event TERMINATES it, so even
+        # os.kill(pid, 0) is not a test): ask with taskkill, then force, the whole tree each time.
+        def alive(pid):
+            return any(p == pid for p, _, _ in _process_table())
 
-    def send(pids, sig):
-        for pid in pids:
+        def send(pids, sig):
+            for pid in pids:
+                subprocess.run(["taskkill", "/PID", str(pid), "/T"] + (["/F"] if sig == "kill" else []),
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        SIGTERM = SIGINT = "ask"
+        SIGKILL = "kill"
+    else:
+        def alive(pid):
             try:
-                os.kill(pid, sig)
+                os.kill(pid, 0)
             except OSError:
-                pass
+                return False
+            out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, universal_newlines=True).stdout
+            return bool(out.strip()) and not out.strip().startswith("Z")
+
+        def send(pids, sig):
+            for pid in pids:
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    pass
+
+        SIGTERM, SIGINT, SIGKILL = signal.SIGTERM, signal.SIGINT, signal.SIGKILL
 
     def wait(pids, secs):
         for _ in range(int(secs * 5)):
@@ -780,14 +815,14 @@ def clean_runs(port_base, yes):
     pids = [f[0] for f in found]
     drivers = [f[0] for f in found if re.search(r"(fly_|pilot_)\w*\.py", f[2])]
     sims = [f[0] for f in found if "simulatePASS.py" in f[2]]
-    send(drivers, signal.SIGTERM)
+    send(drivers, SIGTERM)
     wait(drivers, 2)
-    send(sims, signal.SIGINT)
+    send(sims, SIGINT)
     wait(pids, 5)
-    send([p for p in pids if alive(p)], signal.SIGTERM)
+    send([p for p in pids if alive(p)], SIGTERM)
     wait(pids, 3)
     left = [p for p in pids if alive(p)]
-    send(left, signal.SIGKILL)
+    send(left, SIGKILL)
     wait(left, 2)
     still = [p for p in pids if alive(p)]
     again = run_processes({port_base})
