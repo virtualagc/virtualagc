@@ -109,35 +109,35 @@
       0.414214,
       0.335347,
       0.335323,
-      0.331565,
-      0.33112,
-      0.331106,
-      0.333144,
-      0.335975,
-      0.326932,
-      0.323898,
-      0.329008,
-      0.331025,
-      0.335741,
-      0.340114,
-      0.347622,
-      0.355571,
-      0.357985,
-      0.354503,
-      0.34699,
-      0.342163,
-      0.319592,
-      0.265453,
-      0.180801,
-      0.160645,
-      0.165622,
-      0.158447,
-      0.153187,
-      0.145742,
+      0.317098,
+      0.316657,
+      0.316643,
+      0.318664,
+      0.32147,
+      0.312504,
+      0.309495,
+      0.314562,
+      0.311769,
+      0.316432,
+      0.320755,
+      0.313737,
+      0.321525,
+      0.32389,
+      0.320479,
+      0.313118,
+      0.308386,
+      0.286244,
+      0.251488,
+      0.192089,
+      0.171855,
+      0.17685,
+      0.169649,
+      0.155421,
+      0.147971,
       0.141286,
       0.117247
      ],
-     "name": "THET(1,1-30), tan(theta/4): shaped by flight to STS-134's ASCENT ADI - NOMINAL cue card (Ascent Checklist CC 10-11, ASC-14a/134; the same on every OI-34 flight's card): pitch 69/62/52/39/30 deg, H 10/27/51/85/126 kft, Hdot 670/1007/1441/1902/2200 ft/s at T+30/50/70/90/110. Flight p10: 70.1/63.3/56.1/38.9/29.3 deg, 8.9/25.8/49.9/84.3/126.4 kft, 646/1001/1460/1928/2226 ft/s; max-q 716 psf (STS-134: 733.1 at T+60); second stage within ~5 kft of the card from Vi 10,000 on. THET is applied before the yaw turn and load relief takes several degrees at max-q, so it runs well above the flown pitch (to 78.8 deg near Vrel 1,280). Was the tape's table with the pitch-over scaled 0.88 (max-q ~950 psf)."
+     "name": "THET(1,1-30), tan(theta/4).  RE-SHAPED 2026-12-07 (ledger #370) with the same changes as STS-134's table that day, from the previous table (a copy of STS-134's 2026-10 table, with its rise to 78.8 deg near Vrel 1,280-1,696 ft/s that lofted the stack): -3 deg at Vrel 330-1,138, -4 at 1,259-1,436, -7 at 1,524-2,128, -3 at 2,300, +2.5 at 2,530-3,450, +0.5 at 4,025-4,370.  Flight s81fin (from the fresh-IPL COUNT capture, DOLILU re-uplinked, S81-whole, SSMEs at 104.0%, rate 3): max-q 676 psf at T+54 (was 645; flown 719 at T+53, Missions Summary 717 P / 719 A); guided MECO at T+514.28 with the ET low-level sensors still wet (was a low-level depletion cutoff at 514.68; flown shutdown 511.81).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
     }
    ]
   },
@@ -175,14 +175,14 @@
      "E": [
       66.0,
       770.0,
-      1447.0,
+      1425.0,
       10000.0
      ],
-     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle"
+     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle; QPOLY(3) 1,425 (was 1,447) for the 2026-12-07 pitch table: flight s81fin 70% at T+31.12, 104% at T+60.72 (flown 31.11 / 60.71)"
     },
     {
      "E": 20.75,
-     "name": "TREF_ADJUST: guidance saw 488 ft/s at T+20.73 in flight sts135a (TREF 21.0 gave TDEL -0.27 s and a 68% bucket: 72 + 6000 x -0.27 / 405)"
+     "name": "TREF_ADJUST: guidance sees TDEL +0.45 s on the simulated vehicle, so adaptive throttling raises the 67% bucket I-load to the flown 70% (+ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +3).  STS-81 flew TDEL -0.04 P / -0.238 A in the Missions Summary's sign, +0.238 in PASS's: predicted inside the 0.21 s deadband (bucket 67, the predicted profile), actual outside it (bucket 70).  Our larger TDEL with the same +3 says our QPOLY spacing (655 ft/s) is wider than the flight's (<= 450): ledger #370."
     }
    ]
   },
@@ -193,11 +193,11 @@
     {
      "I": [
       104,
-      70,
+      67,
       104,
       104
      ],
-     "name": "THROT(1-4): 104, 70 (the flown max-q bucket, Table I), 104, 104"
+     "name": "THROT(1-4): 104, 67, 104, 104 -- the bucket I-load is 67, STS-81's PREDICTED profile (Missions Summary: predicted 100/104/104/67/104, actual 100/104/104/70/104): adaptive throttling raised it to 70 on the day (TDEL above), as it does here.  Was 70 (the flown bucket loaded directly)."
     }
    ]
   },
