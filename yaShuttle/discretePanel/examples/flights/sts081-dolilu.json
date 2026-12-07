@@ -174,15 +174,15 @@
     {
      "E": [
       66.0,
-      770.0,
-      1425.0,
+      782.0,
+      1473.0,
       10000.0
      ],
-     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle; QPOLY(3) 1,425 (was 1,447) for the 2026-12-07 pitch table: flight s81fin 70% at T+31.12, 104% at T+60.72 (flown 31.11 / 60.71)"
+     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle, re-read 2026-12-07 on the re-shaped pitch table and the flight base axial force: flight s81fb3 70->69% at T+31.28, 104% at T+61.36 (flown 31.11 / 60.71)"
     },
     {
-     "E": 20.75,
-     "name": "TREF_ADJUST: guidance sees TDEL +0.45 s on the simulated vehicle, so adaptive throttling raises the 67% bucket I-load to the flown 70% (+ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +3).  STS-81 flew TDEL -0.04 P / -0.238 A in the Missions Summary's sign, +0.238 in PASS's: predicted inside the 0.21 s deadband (bucket 67, the predicted profile), actual outside it (bucket 70).  Our larger TDEL with the same +3 says our QPOLY spacing (655 ft/s) is wider than the flight's (<= 450): ledger #370."
+     "E": 20.8,
+     "name": "TREF_ADJUST: guidance sees TDEL +0.24 s, STS-81's flown value (Missions Summary -0.04 P / -0.238 A, printed with the opposite sign to PASS's CGGV_TDEL_ADJUST: predicted inside the 0.21 s deadband, bucket 67; actual outside it, bucket 70).  Flight s81fb3: TDEL +0.242, adaptive throttling raises the 67% I-load by ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +2 to 69 (flown 70): +3 from the flown TDEL needs QPOLY3 - QPOLY2 <= 428 ft/s, our vehicle's Vrel span between the flown times is 691 -- ledger #370"
     }
    ]
   },
