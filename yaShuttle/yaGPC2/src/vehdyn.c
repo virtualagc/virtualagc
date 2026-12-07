@@ -615,6 +615,31 @@ static const double CAB_TAB[][2] = {  /* base, (yy) / (q S) */
     { 1.86, 0.026 }, { 2.0, 0.021 }, { 2.23, 0.010 }, { 2.42, -0.004 }, { 2.7, -0.013 },
     { 3.0, -0.017 }, { 3.35, -0.025 }, { 3.7, -0.036 }, { 10.0, -0.036 } };
 #define CAB_NT (int)(sizeof CAB_TAB / sizeof CAB_TAB[0])
+/* THE FLIGHTS' BASE FORCE, which replaces the table above (ledger #370).
+ * That table is the wind-tunnel prediction, and the flights refuted it:
+ * "Flight base pressures from each component of the launch vehicle were
+ * found to be higher than the predicted value obtained from wind tunnel
+ * test data ... base axial force, being less than predicted, also
+ * contributed to the lofting by an increase in vehicle performance"
+ * (NASA CP-2283 Part 1, 1983, "Space Shuttle Launch Vehicle Aerodynamic
+ * Uncertainties", p. 61; fig. 17 of "Techniques for Assessment of Ascent
+ * Aerodynamic Characteristics", p. 31: the whole vehicle's base axial force
+ * peaked near 145,000 lb in STS-1's flight data against the data book's
+ * 330,000).  This is that paper's fig. 6, the launch vehicle base axial
+ * force coefficient extracted from STS-2's flight (p. 73), digitized
+ * against geodetic altitude as it is plotted; the prediction beside it in
+ * that figure is the table above (0.21 near 20,000 ft).  With it STS-134
+ * flies max-q 730 psf (flown 733.1), the card's altitude and climb rate
+ * to T+110 within ~1 kft and 40 ft/s, and a drag loss of 339 ft/s to ET
+ * separation.  YAGPC_VEHDYN_BASE=ofp restores the prediction, for
+ * comparison only. */
+static const double CABF_TAB[][2] = {  /* geodetic altitude ft, STS-2 flight */
+    { 0, 0.094 }, { 10000, 0.087 }, { 15000, 0.074 }, { 20000, 0.067 }, { 25000, 0.080 }, { 30000, 0.061 },
+    { 35000, 0.039 }, { 40000, 0.022 }, { 45000, 0.006 }, { 50000, -0.006 }, { 60000, -0.024 },
+    { 70000, -0.039 }, { 80000, -0.050 }, { 90000, -0.060 }, { 100000, -0.072 }, { 110000, -0.092 },
+    { 120000, -0.120 }, { 130000, -0.153 }, { 140000, -0.198 }, { 150000, -0.283 }, { 160000, -0.387 } };
+#define CABF_NT (int)(sizeof CABF_TAB / sizeof CABF_TAB[0])
+static int baseOfp = -1;           /* YAGPC_VEHDYN_BASE=ofp: the refuted prediction */
 /* Normal force, CN = CNA (alpha - ALPHA0), alpha in degrees.  The OFP has
  * one (alpha, CN) pair per Mach number, so slope and zero-lift angle are not
  * separable there except below Mach 0.4, where alpha swept 8 to 1 deg
@@ -1080,8 +1105,13 @@ static void ascent_loads(double f[3], double tau[3], double *mdotEt, double *mdo
         double sp = sqrt(va[0] * va[0] + va[1] * va[1] + va[2] * va[2]);
         if (sp > 1.0 && rho > 0.0) {
             double mach = sp / sqrt(1.4 * 287.05 * T);
-            double q = 0.5 * rho * sp * sp, D = q * ASC_SREF_M2 *
-                       (interp(CA_TAB, CA_NT, mach) + interp(CAB_TAB, CAB_NT, mach));
+            if (baseOfp < 0) {
+                const char *e = yagpc_getenv("YAGPC_VEHDYN_BASE");
+                baseOfp = (e != NULL && strcmp(e, "ofp") == 0);
+                if (baseOfp) fprintf(stderr, "vehdyn: base axial force: the OFP's wind-tunnel prediction (YAGPC_VEHDYN_BASE=ofp)\n");
+            }
+            double cab = baseOfp ? interp(CAB_TAB, CAB_NT, mach) : interp(CABF_TAB, CABF_NT, geodetic_h_ft(st.r));
+            double q = 0.5 * rho * sp * sp, D = q * ASC_SREF_M2 * (interp(CA_TAB, CA_NT, mach) + cab);
             double R[3][3], dB[3];
             qmat_body(st.q, R);
             for (int i = 0; i < 3; i++)
