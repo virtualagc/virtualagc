@@ -621,6 +621,34 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   files (`OI340700-STS81-OPS0..3.7z`, `STS81-OI34-snapshots.7z` and its index and manifest) are now in the repository.  The older
   archives remain in git history under the old passwords.
 
+### Piloting apps re-verified, undocking modes, the RTLS landing offset (2026-12-06/07)
+
+- **Landings, piloting app, re-verified on current master** (Linux, rate 3, headless, T1 and the STS-81 tapes).  The app's flare
+  began about 90 ft up with its pitch pulses saturated, so Zaragoza, Moron and RTLS 33 touched down at 8-11 ft/s (ZZA 10.7, MRN 10.3,
+  RTLS 33 8.1).  `KF` (sink wanted per foot of height) 0.18 -> 0.12 starts the flare higher (f9dc5b221); 0.10 floated (6.3 ft/s,
+  152 kt) and 0.12 with `U_MAX` 0.4 gave nothing more.  First main touchdown at KF 0.12, app (speed kt / sink ft/s, X, Y ft): KSC15
+  168/3.6 (+5,019, +6), KSC33 169/3.6 (+4,588, -5), RTLS15 168/6.2 (right main; left 2.5), RTLS33 175/3.4, TAL ZZA30 164/3.2
+  (+3,864, +9), MRN20 172/3.2, BEN36 169/5.5, STS-81 KSC 160/3.1, STS-81 Ben Guerir TACAN-only 225/2.5, STS-81 ZZA 185/2.8.
+  Autonomous unchanged.  STS-134's Moron and Ben Guerir TALs, never flown before, land on the centreline (Y -3, +11).  The app is
+  slower than autonomous (164-175 kt against 197-209) and lands 1-3 kft longer: it floats.
+- **Undocking, app or manual** (stage 3; 351fb6b84).  The wizard's `undock` offers app (default) and manual (`--pilot-mode`).
+  Manual is the stick only: `fly_undock.py` sends no THC/RHC input.  The +Z pulse, the separation hold (`und-sep`), the fly-around
+  and SEP burns (`thc_burn`), the truth trims (`lvlh_pulses`) and the fly-around's pitch (`rhc_control`) are watched instead: the
+  program says what the app would have done, waits until the truth's LVLH velocity shows the wanted change (a pulse: 0.08 ft/s; the
+  separation's own drift is 0.03) or `FLY_MANUAL_LEG_S` (default 90 min), then goes on.  The DAP keying, switches and cue-card
+  keystrokes stay the program's.  Verified: app undock from the T1 SEPCFG snapshot at rate 8 reached SEP3 with no errors (SEP1 1.58
+  ft/s got, 1.55 wanted; SEP3 0.89 got, 1.00 wanted); a manual run said MANUAL at the +Z pulse and sent nothing (its first version
+  counted the separation drift as the pulse; the threshold was raised).  The rendezvous gate (`rndz_manual` `fly`) was already in,
+  and the T1 dock30 test flight of 2026-12-05/06 (app, the default) hard mated.  No person has yet flown a whole manual leg.
+- **The RTLS landing 12-17 kft off the runway** (gpc-causes #369), found while re-flying the landings: RTLS33 Y -12,222 ft, RTLS15
+  Y +12,350, autonomous and app alike; TAL (ZZA, MRN, BEN) unaffected, within 11 ft.  A bisect on the same binary and ET-separation
+  GMT pointed at the GMT AND MET ADJUST in `fly_sts134.py` `count()` (adjust off: Y +8 ft, 197.2 kt, X +1,962, the old baseline).
+  The cause was not the adjust itself but OPS 101 PRO coming too late: OPS 1's IMU alignment torques the platforms out about 760 s
+  after OPS 101 PRO and they go inertial at T-4:28, while COUNT starts at T-19:50, so OPS 101 must come within about 160 s; the
+  adjust's 130 s wait used that up.  FIXED (96979adae): the wait is 10 s (`FLY_MET_WAIT`), RTLS runs adjust again, and the count
+  warns if OPS 101 PRO comes after T-1030 s.  With the adjust on: RTLS33 X +1,955 Y +6 ft, RTLS15 X +2,087 Y -6 ft, TAL ZZA30
+  X +1,824 Y +5 ft.  Re-flown on STS-81 (count, ascent and the Ben Guerir TAL): the ascent is identical with and without the adjust.
+
 ## Derived data and how it was obtained
 
 | Data | How | Where |
