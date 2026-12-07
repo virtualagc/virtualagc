@@ -751,7 +751,10 @@ class Flight:
                 # GMT AND MET ADJUST (S0007VL4 49-413..415): the vehicle's MET starts wherever its clock was started, so the ground makes it
                 # equal GMT with the MET delta update, SPEC 2 items 28-31 staged and ITEM 32 EXEC to apply (it takes up to two minutes).
                 # FLY_NO_MET_ADJUST=1 leaves MET as it is.
-                if not os.environ.get("FLY_NO_MET_ADJUST"):
+                # NOT FOR AN RTLS RUN: with the adjust, the RTLS landing came down 12 kft off the runway (Y -12,222 ft at KSC33, +12,350 at KSC15, both
+                # autonomous and the piloting app; 2026-12-06 bisect: adjust off, Y +8 ft and 197 kt as before; TAL at ZZA/MRN/BEN unaffected, within 11 ft).
+                # The cause is not found (ledger); until it is, an RTLS run leaves MET as it is.
+                if not os.environ.get("FLY_NO_MET_ADJUST") and getattr(self.a, "abort", None) != "RTLS":
                     # MET RESET (ITEM 33) zeroes MET at once; MET then runs from that instant, so the delta that makes it equal GMT is the
                     # GMT of the reset.  (The TIME page's clock fields are not in the text the driver receives, so GMT - MET cannot be read.)
                     self.play("+1     keys ITEM 3 3 EXEC\n", "met-reset")
@@ -1662,9 +1665,11 @@ class Flight:
         pf0, pf1 = g("PF_START_FT", 3000.0), g("PF_END_FT", 300.0)
         hd_pf = -(g("PF_SINK", 20.0) + max(0.0, wh - pf1) / (pf0 - pf1) * (-hd_gs - g("PF_SINK", 20.0)))
         hd_pf = max(hd_gs, hd_pf)
-        # the flare: the sink wanted falls linearly with height (TD_SINK at the ground, KF per second of height above) -- an
+        # the flare: the sink wanted falls linearly with height (TD_SINK at the ground, KF per second of height above; 0.12 since 2026-12-06: at 0.18
+        # the flare began about 90 ft up, with the pitch pulses already saturated, and the heavy, fast cases (Zaragoza, Moron, RTLS 33) touched down at 8-11 ft/s;
+        # at 0.12 Zaragoza: 3.2 ft/s) -- an
         # exponential in height started too late for a plant that answers in about two seconds (tal70: -18 ft/s at 34 ft)
-        hd = max(hd_pf, -(g("TD_SINK", 2.5) + g("KF", 0.18) * wh)) if wh < pf1 else (hd_gs if wh > pf0 else hd_pf)
+        hd = max(hd_pf, -(g("TD_SINK", 2.5) + g("KF", 0.12) * wh)) if wh < pf1 else (hd_gs if wh > pf0 else hd_pf)
         hd = min(hd, -g("TD_SINK", 2.5))
         gam_cmd = math.degrees(math.atan2(hd, gs_ft))
         low = wh < g("FLARE_FT", 190.0)             # the flare has its own, faster gains: the preflare's are gentle (a hot loop porpoised)
