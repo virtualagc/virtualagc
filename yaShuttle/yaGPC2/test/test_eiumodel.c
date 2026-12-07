@@ -97,6 +97,17 @@ int main(void) {
     status(1, tIgn + 12.6, &ph, &tc);
     check(ph == 4, "ME1 still mainstage (phase)", ph, 4);
 
+    /* the 104 command: 104.5% on Block II/IIA, or YAGPC_SSME_K104 for a
+     * flight before STS-89 (104%) -- set here before the first throttle
+     * command, which is when the model reads it */
+    setenv("YAGPC_SSME_K104", "104", 1);
+    command(1, (uint16_t)((104 + 6) << 8), tIgn + 13.0);
+    double pc104 = eiu_pc_percent(1, tIgn + 18.0);
+    check(fabs(pc104 - 104.0) < 0.2, "ME1 at YAGPC_SSME_K104's 104% 5 s after the 104 command (%)", pc104, 104.0);
+    command(3, (uint16_t)((72 + 6) << 8), tIgn + 13.0);
+    double pc72 = eiu_pc_percent(3, tIgn + 18.0);
+    check(fabs(pc72 - 72.0) < 0.2, "ME3 at 72% after the 72 command (%)", pc72, 72.0);
+
     printf("eiumodel: %d/%d checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }
