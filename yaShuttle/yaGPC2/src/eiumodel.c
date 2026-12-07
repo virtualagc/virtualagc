@@ -289,9 +289,19 @@ void eiu_command(int busID, uint32_t cmd, const uint16_t *w, int n, double t) {
          * every other command at its face value, and nothing below the 67%
          * minimum power level ("Throttle down to 67 percent for Cutoff",
          * JSC 37461 Appendix A, where PASS sends its KMIN, 65).  A uniform
-         * 104.5/104 scaling would put the 100 command at 2760 psia. */
+         * 104.5/104 scaling would put the 100 command at 2760 psia.
+         * BEFORE STS-89 the 104 command was 104%: STS-81's report says
+         * "three Phase II SSMEs" and "Throttle up to 104 Percent" (STS-134's
+         * says 104.5), so a flight of that era sets YAGPC_SSME_K104=104
+         * (the flight file's env; ledger #370). */
+        static double k104 = -1.0;
+        if (k104 < 0.0) {
+            const char *e = yagpc_getenv("YAGPC_SSME_K104");
+            k104 = (e != NULL && atof(e) >= 100.0 && atof(e) <= 109.0) ? atof(e) : 104.5;
+            if (e != NULL) fprintf(stderr, "eiu: the 104 command runs at %.2f%% (YAGPC_SSME_K104)\n", k104);
+        }
         int k = (int)(c >> 8) - 6;
-        s->target = (k == 104) ? 104.5 : (k < 67) ? 67.0 : (double)k;
+        s->target = (k == 104) ? k104 : (k < 67) ? 67.0 : (double)k;
     } else switch (c) {
     case 0x8F00: s->startEn = true; break;                              /* start enable */
     case 0x8100:                                                        /* start */
