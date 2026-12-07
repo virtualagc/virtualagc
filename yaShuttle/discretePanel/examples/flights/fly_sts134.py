@@ -749,12 +749,15 @@ class Flight:
             self.script_done("crt-timer", 60)
             if sel:
                 # GMT AND MET ADJUST (S0007VL4 49-413..415): the vehicle's MET starts wherever its clock was started, so the ground makes it
-                # equal GMT with the MET delta update, SPEC 2 items 28-31 staged and ITEM 32 EXEC to apply (it takes up to two minutes).
-                # FLY_NO_MET_ADJUST=1 leaves MET as it is.
-                # NOT FOR AN RTLS RUN: with the adjust, the RTLS landing came down 12 kft off the runway (Y -12,222 ft at KSC33, +12,350 at KSC15, both
-                # autonomous and the piloting app; 2026-12-06 bisect: adjust off, Y +8 ft and 197 kt as before; TAL at ZZA/MRN/BEN unaffected, within 11 ft).
-                # The cause is not found (ledger); until it is, an RTLS run leaves MET as it is.
-                if not os.environ.get("FLY_NO_MET_ADJUST") and getattr(self.a, "abort", None) != "RTLS":
+                # equal GMT with the MET delta update, SPEC 2 items 28-31 staged and ITEM 32 EXEC to apply.  FLY_NO_MET_ADJUST=1 leaves MET as it is.
+                # HOW LONG IT MAY TAKE (ledger #369).  OPS 1's IMU alignment is a fixed schedule from OPS 101 PRO: PASS torques the platforms
+                # out about 760 s after it (a +203 arcsec step, t=856 s of a COUNT run, T-5:34) and the platforms go inertial at T-4:28.  This
+                # phase starts at T-19:50, so OPS 101 PRO must come within about 160 s of it.  The first version waited 130 s here ("takes up to
+                # two minutes"), OPS 101 came at T-16:00, the torque-out fell after the platforms were inertial and never happened, PASS assumed
+                # it had, and the alignment was 200 arcsec out: 13 kft of navigation error by an RTLS landing (Y -12 to -17 kft; TAL has GPS and
+                # the landing aids, and hid it).  The same idle in OPS 9 with NO adjust did the same.  The simulator applies the update at once
+                # (MET reference identical after a 2 s and a 20 s wait), so FLY_MET_WAIT (default 10 s) is all it needs.
+                if not os.environ.get("FLY_NO_MET_ADJUST"):
                     # MET RESET (ITEM 33) zeroes MET at once; MET then runs from that instant, so the delta that makes it equal GMT is the
                     # GMT of the reset.  (The TIME page's clock fields are not in the text the driver receives, so GMT - MET cannot be read.)
                     self.play("+1     keys ITEM 3 3 EXEC\n", "met-reset")
@@ -764,13 +767,16 @@ class Flight:
                     d = int(round((g0 + g1) / 2.0))     # the reset fell somewhere between
                     keys = " + ".join(" ".join(f) for f in ("%03d" % (d // 86400), "%02d" % (d % 86400 // 3600), "%02d" % (d % 3600 // 60),
                                                             "%02d" % (d % 60)))
-                    self.play("+1     keys ITEM 2 8 + %s EXEC\n+6     keys ITEM 3 2 EXEC\n+130   keys ITEM 2 EXEC\n+6     keys RESUME\n" % keys, "met-adjust")
+                    self.play("+1     keys ITEM 2 8 + %s EXEC\n+6     keys ITEM 3 2 EXEC\n+%s   keys ITEM 2 EXEC\n+6     keys RESUME\n" % (keys, os.environ.get("FLY_MET_WAIT", "10")), "met-adjust")
                     self.script_done("met-adjust", 260)
                     self.say("ground: MET reset, then set equal to GMT: SPEC 2 items 28-31 delta %d s (reset at GMT %.1f), ITEM 32 EXEC" % (d, g0))
                 else:
                     self.play("+1     keys RESUME\n", "crt-timer-end")
                     self.script_done("crt-timer-end", 60)
             self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
+        if self.truth()["gmt"] > T0 - 1030:
+            self.say("WARNING: OPS 101 PRO this late (after T-1030 s; this is T-%.0f s) misses OPS 1's IMU alignment torque-out; the navigation will be off (ledger #369)"
+                     % (T0 - self.truth()["gmt"]))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
         if os.environ.get("FLY_CRT1_CHECK"):
