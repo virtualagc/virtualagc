@@ -103,7 +103,8 @@ OPTIONS = {
     "failat":   ("seconds after liftoff at which it fails", float, 150.0),
     "runway":   ("runway at KSC (15 or 33)", int, 15),
     "site":     ("TAL landing site (a site code in the tape's runway table: ZZA Zaragoza, MRN Moron, FMI Istres, ...)", str, "ZZA"),
-    "pilot":    ("who flies it: auto (the flight software's autoland), app (the piloting app) or manual (you, with the hand controllers)", str, "auto"),
+    "pilot":    ("who flies it: auto (the flight software's autoland; landings only), app (the piloting app) or manual (you, with the hand controllers)"
+                 " -- landings default to auto, rendezvous and undocking to app", str, "auto"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
     "when":     ("GMT (DDD/HH:MM:SS) or MET (DDD/HH:MM:SS with a leading M, e.g. M001/12:00:00) to be at", str, ""),
