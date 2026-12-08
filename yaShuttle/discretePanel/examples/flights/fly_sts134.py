@@ -111,7 +111,10 @@ FL = {"name": "sts134", "dolilu": "sts134-dolilu.json", "rnp": [2011, 136],
       # The truth flies the air at launch, 12:56Z: the 12Z and 15Z Cape
       # soundings interpolated in time.  PASS's table is from 12Z alone, the
       # last balloon before launch (none earlier is archived for 74794).
-      "env": {"YAGPC_VEHDYN_SOUNDING": "sts134-sounding-74794-20110516-1256Z.csv"}}
+      # ET-122's dry weight: vehdyn's default is the 58,500 lb SLWT figure, below every SLWT the Missions Summary weighed
+      # (59,212 / 59,942 / 59,137 lb on STS-91 / 95 / 88, App. A note); their mean (ledger #370)
+      "env": {"YAGPC_VEHDYN_SOUNDING": "sts134-sounding-74794-20110516-1256Z.csv",
+              "YAGPC_VEHDYN_ET_INERT_LB": "59430"}}
 PHASES = ["IPL", "UPLINK", "IMU", "COUNT", "TERMINAL", "ASCENT", "OMS2", "OPS2", "ORBIT", "DEORBIT", "ENTRY", "LAND"]
 
 # EVERY DISPLAY UNIT THAT EXISTS IS POWERED BEFORE THE COMPUTER IS IPLED, as the checklists do (PASS User's Guide, Table 2-2:
