@@ -145,14 +145,15 @@ def check_graphics(here, a):
         probe = {"ok": False, "why": "no desktop display here (DISPLAY is not set)"}
     else:
         try:
-            r = subprocess.run([sys.executable, os.path.join(here, "portview.py"), "--gl-probe"], capture_output=True, text=True,
+            r = subprocess.run([sys.executable, os.path.join(here, "portview.py"), "--gl-probe", "--json"], capture_output=True, text=True,
                                timeout=120)
             lines = [ln for ln in r.stdout.splitlines() if ln.strip().startswith("{")]
             probe = json.loads(lines[-1]) if lines else {"ok": False, "why": "the probe gave no answer, exit status %d" % r.returncode}
         except (OSError, subprocess.TimeoutExpired, ValueError) as e:
             probe = {"ok": False, "why": str(e)}
     if probe.get("ok") and not probe.get("bm500"):
-        say("the graphics card (%s) can show the 500 m Blue Marble" % probe.get("renderer", "?"))
+        say("the graphics card (%s) can show the 500 m Blue Marble%s" % (probe.get("renderer", "?"),
+            "; but " + probe["bm500Note"] if probe.get("bm500Note") else ""))
         return True
     if probe.get("ok"):
         say("the graphics card (%s, OpenGL %s) cannot show the 500 m Blue Marble: %s.  No 500 m month will be fetched, unpacked "

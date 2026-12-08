@@ -1651,9 +1651,34 @@ def bm500_unusable(exts, largest):
 
 
 def gl_probe():
-    """portview.py --gl-probe: make the same kind of GL context portview draws with, off screen, and print one JSON line
-    about it: {"ok": true, "renderer": ..., "version": ..., "bm500": null or why not}, or {"ok": false, "why": ...}."""
+    """portview.py --gl-probe [--json]: make the same kind of GL context portview draws with, off screen, and say whether the
+    500 m Blue Marble months are worth installing on this computer.  --json (what --setup reads): one line, {"ok": true,
+    "renderer": ..., "version": ..., "bm500": null or why not, "bm500Note": null or a caution}, or {"ok": false, "why": ...}."""
     import json
+    as_json = "--json" in sys.argv[1:]
+
+    def report(d):
+        if as_json:
+            print(json.dumps(d))
+            return
+        if not d["ok"]:
+            print("portview --gl-probe: could not open an OpenGL 4.1 context here (%s).\n"
+                  "Run this from the desktop session where portview itself will run; portview needs that context to draw at all."
+                  % d["why"])
+            return
+        print("Graphics: %s, OpenGL %s; largest texture %d pixels; S3TC (BC1) textures %s."
+              % (d["renderer"], d["version"], d["maxTexture"], "yes" if d["s3tc"] else "no"))
+        if d["bm500"]:
+            print("The 500 m Blue Marble: NOT usable on this computer (%s).\n"
+                  "Do not download or install the portview-bm500-MM.7z months here: portview would never show them, and converting\n"
+                  "them would take time and about 2.4 GB of disk a month for nothing.  portview shows the Earth with the ordinary\n"
+                  "Blue Marble instead (portview-optional.7z)." % d["bm500"])
+        elif d.get("bm500Note"):
+            print("The 500 m Blue Marble: this card can show it, but %s." % d["bm500Note"])
+        else:
+            print("The 500 m Blue Marble: usable on this computer.  It is worth installing the months of the missions you fly\n"
+                  "(May for STS-134, January for STS-81): about 350 MB to download and 2.4 GB of disk each once converted, which\n"
+                  "portview.py --setup does (a few minutes a month on a desktop, up to half an hour on a small computer).")
     try:
         fmt = QtGui.QSurfaceFormat()
         fmt.setVersion(4, 1)
@@ -1666,19 +1691,25 @@ def gl_probe():
         ctx = QtGui.QOpenGLContext()
         ctx.setFormat(fmt)
         if not ctx.create() or not ctx.makeCurrent(surface):
-            print(json.dumps({"ok": False, "why": "no OpenGL 4.1 context could be made"}))
+            report({"ok": False, "why": "no OpenGL 4.1 context could be made"})
             return 1
         exts = {GL.glGetStringi(GL.GL_EXTENSIONS, i).decode() for i in range(GL.glGetIntegerv(GL.GL_NUM_EXTENSIONS))}
         largest = int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE))
-        print(json.dumps({"ok": True, "renderer": GL.glGetString(GL.GL_RENDERER).decode(errors="replace"),
-                          "version": GL.glGetString(GL.GL_VERSION).decode(errors="replace"),
-                          "maxTexture": largest, "s3tc": "GL_EXT_texture_compression_s3tc" in exts,
-                          "bm500": bm500_unusable(exts, largest)}))
+        kb, _ = gpu_memory_kb()
+        note = None
+        if kb is not None and 0 < kb < REDUCED_BELOW_KB and os.environ.get("NSTS_PORTVIEW_BM500") != "on":   # not a nonsense figure
+            note = ("with only %.1f GB of graphics memory portview uses its reduced textures and leaves the 500 m tiles off "
+                    "(NSTS_PORTVIEW_BM500=on turns them on, at the risk of a slow picture); installing them is probably not "
+                    "worthwhile" % (kb / 1048576.0))
+        report({"ok": True, "renderer": GL.glGetString(GL.GL_RENDERER).decode(errors="replace"),
+                "version": GL.glGetString(GL.GL_VERSION).decode(errors="replace"),
+                "maxTexture": largest, "s3tc": "GL_EXT_texture_compression_s3tc" in exts,
+                "bm500": bm500_unusable(exts, largest), "bm500Note": note})
         ctx.doneCurrent()
         del app
         return 0
     except Exception as e:
-        print(json.dumps({"ok": False, "why": "%s: %s" % (type(e).__name__, e)}))
+        report({"ok": False, "why": "%s: %s" % (type(e).__name__, e)})
         return 1
 
 
