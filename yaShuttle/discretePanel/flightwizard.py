@@ -763,24 +763,90 @@ def _process_table():
     return table
 
 
+STARTED = os.path.join(LOCAL, "started-runs.json")     # the port bases of the runs this wizard has started: what --cleanup looks at
+
+
+def started_bases():
+    try:
+        with open(STARTED) as f:
+            return [r for r in json.load(f) if isinstance(r, dict) and isinstance(r.get("base"), int)]
+    except (OSError, ValueError):
+        return []
+
+
+def record_run(base, run):
+    """Note a run about to start (its port base and folder), so that --cleanup can find what is left of it however it ended.  Entries
+    whose base has nothing running any more are dropped here, so the file stays a few lines long."""
+    try:
+        live = {n for _, n, _ in run_processes({r["base"] for r in started_bases()})}
+    except SystemExit:                                  # no `ps`: keep what is there
+        live = {r["base"] for r in started_bases()}
+    keep = [r for r in started_bases() if r["base"] in live and r["base"] != base]
+    keep.append({"base": base, "run": run, "started": time.strftime("%Y-%m-%d %H:%M:%S")})
+    try:
+        os.makedirs(LOCAL, exist_ok=True)
+        with open(STARTED + ".tmp", "w") as f:
+            json.dump(keep, f, indent=1)
+        os.replace(STARTED + ".tmp", STARTED)
+    except OSError:
+        pass
+
+
+def tone_processes(table=None):
+    """[(pid, command)] of caution-and-warning tone players (cwaudio.py: ffplay, afplay, or the paplay/aplay loop, with its watchdog) that
+    no running crew panel owns any more -- the tone that sounds on after a simulation has ended.  A tone of a panel still running is left
+    alone (MASTER ALARM silences that one)."""
+    table = table if table is not None else _process_table()
+    parent = {pid: ppid for pid, ppid, _ in table}
+    cmd = {pid: c for pid, _, c in table}
+
+    def ancestors(pid):
+        seen = []
+        p = parent.get(pid, 0)
+        while p and p not in seen:
+            seen.append(p)
+            p = parent.get(p, 0)
+        return seen
+    marked = {pid for pid, c in cmd.items() if "nsts-cw-audio" in c or "cwaudio-watchdog" in c}
+    tones = []
+    for pid in cmd:
+        chain = [pid] + ancestors(pid)
+        if not any(p in marked for p in chain):
+            continue
+        if any("panelO6.py" in cmd.get(p, "") for p in chain):     # its panel is still up
+            continue
+        tones.append((pid, cmd[pid]))
+    return tones
+
+
 def clean_runs(port_base, yes):
-    """--clean: end what runs on PORT_BASE (the wizard's default if None) and on no other.  The driver first, then simulatePASS (SIGINT is how it is asked to
-    quit and clean up), then whatever is left, then SIGKILL for what ignores that."""
+    """--cleanup (or --clean): end what is left of the simulations this wizard started -- every port base it has recorded starting a run
+    on, and its default one -- or, with --port-base, that base alone; and any alarm tone left sounding with no panel to silence it.  The
+    driver first, then simulatePASS (SIGINT is how it is asked to quit and clean up), then whatever is left, then SIGKILL for what
+    ignores that."""
     import signal
     if port_base is None:
-        port_base = DEFAULT_PORT_BASE
-        print("(no --port-base: the wizard's default, %d)" % port_base)
-    found = run_processes({port_base})
-    where = "port base %d" % port_base
-    if not found:
-        print("flightwizard: nothing running on %s." % where)
+        bases = {DEFAULT_PORT_BASE} | {r["base"] for r in started_bases()}
+        where = "the port bases of the runs this wizard started (%s)" % ", ".join(map(str, sorted(bases)))
+    else:
+        bases = {port_base}
+        where = "port base %d" % port_base
+    found = run_processes(bases)
+    tones = [t for t in tone_processes() if t[0] not in {f[0] for f in found}] if os.name != "nt" else []
+    if not found and not tones:
+        print("flightwizard: nothing running on %s, and no alarm tone left sounding." % where)
         return 0
-    print("Running on %s:" % where)
-    for pid, n, cmd in sorted(found, key=lambda x: (x[1], x[0])):
-        print("  %7d  base %d  %s" % (pid, n, cmd[:110]))
+    if found:
+        print("Running on %s:" % where)
+        for pid, n, cmd in sorted(found, key=lambda x: (x[1], x[0])):
+            print("  %7d  base %d  %s" % (pid, n, cmd[:110]))
+    if tones:
+        print("Alarm tone players left without their panel:")
+        for pid, cmd in tones:
+            print("  %7d  %s" % (pid, cmd[:110]))
     if not yes:
         try:
-            if input("End these %d process(es)? [y/N]: " % len(found)).strip().lower() not in ("y", "yes"):
+            if input("End these %d process(es)? [y/N]: " % (len(found) + len(tones))).strip().lower() not in ("y", "yes"):
                 print("nothing ended")
                 return 1
         except EOFError:
@@ -823,6 +889,15 @@ def clean_runs(port_base, yes):
                 return
             time.sleep(0.2)
 
+    if tones:                                   # the players, their shell loops and watchdogs: nothing to ask nicely
+        send([t[0] for t in tones], SIGTERM)
+        wait([t[0] for t in tones], 2)
+        send([t[0] for t in tones if alive(t[0])], SIGKILL)
+        left_tones = [t[0] for t in tones if alive(t[0])]
+        print("%d alarm tone process(es) ended%s." % (len(tones) - len(left_tones),
+              "; %d would not die: %s" % (len(left_tones), " ".join(map(str, left_tones))) if left_tones else ""))
+    if not found:
+        return 1 if tones and left_tones else 0
     pids = [f[0] for f in found]
     drivers = [f[0] for f in found if re.search(r"(fly_|pilot_)\w*\.py", f[2])]
     sims = [f[0] for f in found if "simulatePASS.py" in f[2]]
@@ -836,7 +911,7 @@ def clean_runs(port_base, yes):
     send(left, SIGKILL)
     wait(left, 2)
     still = [p for p in pids if alive(p)]
-    again = run_processes({port_base})
+    again = run_processes(bases)
     print("%d process(es) ended%s." % (len(pids) - len(still), "; %d would not die: %s" % (len(still), " ".join(map(str, still))) if still else ""))
     if again:
         print("(%d more have appeared or are left; run --clean again)" % len(again))
@@ -1033,9 +1108,10 @@ def main():
     ap.add_argument("--scrub-check", nargs="?", const="", metavar="FOLDER",
                     help="open the encrypted snapshot archives (those in FOLDER; without one, the ones beside the wizard) and "
                          "check that no snapshot's memory holds code its password's tier leaves out; PASS or FAIL, then exit")
-    ap.add_argument("--clean", action="store_true",
-                    help="end the simulation (or what is left of it) running on the selected port base, --port-base N or, with none, the wizard's "
-                         "first choice, %d: only that base, no other run; lists the processes and asks first unless --yes; starts nothing" % DEFAULT_PORT_BASE)
+    ap.add_argument("--cleanup", "--clean", dest="clean", action="store_true",
+                    help="the last resort when something is left running or sounding after a simulation: end what is left of the runs this "
+                         "wizard started (every port base it recorded, and its default, %d; or only --port-base N), and any alarm tone that no "
+                         "crew panel owns any more.  Lists the processes and asks first unless --yes; starts nothing" % DEFAULT_PORT_BASE)
     a = ap.parse_args()
     if a.scrub_check is not None:
         sys.exit(scrub_check(a.scrub_check))
@@ -1279,11 +1355,13 @@ def interview_and_run(a, asker, settings):
             import landing_controls
             helpers = landing_controls.start(base, run, scale=0.8, env=child)
             print("Speedbrake lever (sbtc.py) and pedals (pedals.py) started on port base %d.\n" % base)
+        record_run(base, run)                       # for --cleanup, however this run ends
         try:
             rc = subprocess.call(argv, cwd=cwd, env=child)
         finally:
             if helpers:
                 landing_controls.stop(helpers)
+            print("\n(If anything is still running or sounding now: python3 flightwizard.py --cleanup)")
         sys.exit(rc)
 
 
