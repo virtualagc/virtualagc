@@ -1334,13 +1334,22 @@ def interview_and_run(a, asker, settings):
     base = a.port_base or free_base()
     argv, env, cwd = build(scn_id, sc, mine, tape, run, base, row, rows, venv)
     env.update({k: v for k, v in venv.items()})
+    # THE SPEEDBRAKE LEVER AND THE PEDALS (landing_controls.py) come with every landing scenario that shows the forward RHC (input
+    # virtual or both, at a station that has the forward one), whoever flies: the person may take over the lever (its TAKEOVER) or brake
+    # at any time.  Flying it by hand (pilot) needs them, and the RHC, so it always has them.  Without a visible RHC nobody wants them.
+    # Until a pedal is pressed the panel's BRAKES ON button works as before (pedals.py), so PASS's landing brakes as it always has; the
+    # piloting app (wizard), with the pedals there, brakes with the toe brakes, as pilot_sts081_ben.py has it do.
+    manual_landing = mine.get("pilot") == "pilot" and sc.get("modes") == LANDING_MODES
+    landing_controls_up = manual_landing or (sc.get("modes") == LANDING_MODES and mine.get("input") in ("virtual", "both")
+                                             and mine.get("station") in ("fwd", "both", "auto"))
+    if landing_controls_up and mine.get("pilot") == "wizard":
+        env.setdefault("FLY_TOE_BRAKES", "1.0")
 
     shown = "cd %s && %s%s" % (shlex.quote(cwd), (env_prefix(env) + " ") if env_prefix(env) else "", " ".join(map(shlex.quote, argv)))
-    manual_landing = mine.get("pilot") == "pilot" and sc.get("modes") == LANDING_MODES
     if mode in ("print", "both"):
         print("\n%s\n" % shown)
-        if manual_landing:
-            print("(flying the landing by hand: also run the speedbrake lever and the pedals on this run's port base, "
+        if landing_controls_up:
+            print("(for the landing, also run the speedbrake lever and the pedals on this run's port base, "
                   "in their own terminals:\n  python3 sbtc.py --port-base %d --scale 0.8 --log %s\n  python3 pedals.py --port-base %d --scale 0.8\n"
                   "  -- a run started here with run/both does this for you)\n" % (base, os.path.join(run, "logs", "yaGPC2.log"), base))
         if "YAGPC_TAPE_PASSWORD" in env:
@@ -1350,7 +1359,7 @@ def interview_and_run(a, asker, settings):
         child.update(env)
         print("Run directory: %s\n" % run)
         helpers = []
-        if manual_landing:                          # the lever and the pedals (landing_controls.py), closed with the run
+        if landing_controls_up:                     # the lever and the pedals (landing_controls.py), closed with the run
             sys.path.insert(0, FLIGHTS)
             import landing_controls
             helpers = landing_controls.start(base, run, scale=0.8, env=child)
