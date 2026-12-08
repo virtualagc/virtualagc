@@ -27,7 +27,7 @@
  "reuplink_ops": "11,13,14,39",
  "env": {
   "YAGPC_VEHDYN_ET_INERT_LB": "66353",
-  "YAGPC_VEHDYN_SSME_ISP": "453.59",
+  "YAGPC_VEHDYN_SSME_ISP": "453.18",
   "YAGPC_VEHDYN_SRB_PC50_S": "120.41",
   "YAGPC_VEHDYN_FUEL_BIAS_LB": "884",
   "YAGPC_VEHDYN_SOUNDING": "sts081-sounding-74794-1997011209Z.csv",
@@ -47,6 +47,7 @@
   "STS-81 (Mission Report Table I; Missions Summary p. 2-98): SRB ignition 012/09:27:22.984; GMTLO 09:27:20 gives T-0 at :22.8 (PASS's 2.8 s, see fly_sts134.py).",
   "Weights (Missions Summary A-6, pdf page 278): orbiter 250167 lb, ET 1,663,879, SRB 1,298,753 at SRB ignition; SSME Isp tag 453.18 s and fuel bias 884 lb from the Missions Summary p. 2-98.",
   "Air: Cape Canaveral's (74794) 1997-01-12 09Z balloon, 27 min before SRB ignition, from NOAA's IGRA (tools/igra_to_csv.py; the Wyoming archive lacks 1997; it was Jacksonville's until 2026-12-07).  Pad: LC-39B (--pad; STS-81 stood on 39B, the default; 39A is 2.6 km away): vehdyn's stack (YAGPC_VEHDYN_PAD_LAT/LON, set for 39B only: unset is 39A) and PASS's nav-base I-loads (CGGS_NAVBASE_LAT/LONG cells in sts081-reconfig.json) are at the same place, and portview draws that pad (NSTS_PAD); the height is the pad's: 64.1 m for 39B (55 ft), 62.0 m for 39A (48 ft).",
+  "SSME Isp 453.18 s, the MPS tag value (Mission Report): vehdyn sets the flow from it, as STS-134's from its tag 452.07.  The report's flight-derived 453.59 s came from the measured acceleration at the PREDICTED flow, i.e. 0.09%% more thrust, not less flow; flying 453.59 as the flow made the engines draw 0.09%% too little and MECO 0.28 s later (runs s81cape4 513.12 vs s81tag 512.84).  The thrust half (+0.09%%) moves MECO 0.08 s more (s81thr), within run noise, and is not modelled (ledger #370).",
   "SSMEs: the 104 command at 104.0%% (YAGPC_SSME_K104): before STS-89 the reports say 'Throttle up to 104 Percent' (STS-81's Mission Report; Phase II engines).",
   "RSRM (Mission Report, RSRM propulsion performance): vacuum Isp actual 268.2 / 269.0 s (mean 268.6), I-AT 296.55 / 297.22 Mlbf s (mean 296.885), impulse gates I-20 64.35 / 64.27 (mean 64.31), I-60 173.53 / 173.97 (mean 173.75): YAGPC_VEHDYN_SRB_ISP / _IAT / _I20 / _I60.",
   "ET-83 (an LWT) dry weight 66,353 lb: the one LWT the Missions Summary weighed (STS-89's ET, App. A note); was the 66,000 lb nominal (ledger #370).",

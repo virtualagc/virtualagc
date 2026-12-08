@@ -10,3 +10,4 @@ Staging area for documentation updates.  Append timestamped entries as
 
 ### [2026-12-07] Target: TIMELINE-STS134.md
 - STS-81 now flies Cape Canaveral's own 1997-01-12 09Z balloon (NOAA IGRA, `tools/igra_to_csv.py`; Wyoming lacks 1997) for truth air and PASS wind table (msg 11, now in reuplink_ops 11,13,14,39). Run s81cape4: max-q 721 (flown 719), bucket 70% 31.28-60.88 (31.11-60.71), TDEL 0.40 (0.238), MECO ~513.0 net of restore artifact (511.81). First stage matches; ~1.2 s MECO residual is second stage (ledger #370).
+- STS-81 SSME flow Isp now the MPS tag 453.18 (was the flight-derived 453.59, which is extra thrust at predicted flow, not less flow); as STS-134's 452.07. Run s81tag MECO ~512.72 net (511.81 flown): residual ~0.9 s. Thrust half +0.09% only -0.08 s, not modelled (ledger #370).
