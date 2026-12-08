@@ -480,10 +480,15 @@ static double padAltM = PAD_ALT_M_DEFAULT;
 #define SRB_AXIS_ZO      63.5
 #define SRB_XO           975.0
 /* the nozzle pivot Xt 2410.5 = Xo 1669.5, no cant (SODB Table 6.3.4-1);
- * exit area 16,660 in^2 (STS-1 OFP); Isp 266 s vacuum (SODB Table
- * 6.3.1-1) */
+ * exit area 16,660 in^2 (STS-1 OFP).  Vacuum Isp 268.4 s, the RSRM's
+ * (STS-81 Mission Report, RSRM propulsion performance: predicted 268.4 both
+ * motors, actual 268.2 / 269.0); it was SODB Table 6.3.1-1's 266 s, the
+ * original SRM's, at which the thrust table below needs 1,112,500 lb per
+ * motor against the 1,110,000 loaded, so each booster ran dry near T+120
+ * and lost the last ~0.66 Mlbf s of its tail-off (ledger #370).
+ * YAGPC_VEHDYN_SRB_ISP sets a flight's. */
 #define SRB_NOZ_XO       1669.5
-#define SRB_ISP_VAC      266.0
+#define SRB_ISP_VAC      (fl.srbIsp)
 #define SRB_AE_M2        (16660.0 * IN_M * IN_M)
 #define SRB_RADIUS_M     1.85
 /* -- the SSMEs: gimbal points (STS-1 OFP; SSV80-1; the tape's own engine
@@ -546,7 +551,7 @@ static const double SRB_T[][2] = {   /* s, Mlbf */
     { 116, 0.660 }, { 117, 0.537 }, { 118, 0.433 }, { 119, 0.350 }, { 120, 0.272 },
     { 121, 0.200 }, { 122, 0.146 }, { 123, 0.103 }, { 124, 0.074 }, { 125, 0.049 },
     { 127, 0.0 } };
-#define SRB_SCALE 1.0
+#define SRB_SCALE (fl.srbImp)
 /* STS-134's motors (RSRM-113, PMBT 62 F) reached 50 psia at T+119.95 and
  * +120.31 (JSC 37461 App. A), 0.9 s ahead of the population nominal: the
  * trace is run 0.74% fast, its thrust 0.74% up, the impulse unchanged. */
@@ -565,8 +570,8 @@ static const double SRB_T[][2] = {   /* s, Mlbf */
  * The ET's split assumes the SLWT's 58,500 lb inert and the 13,860 lb the
  * main engines burn on the pad here. */
 static struct {
-    double etLo2Lb, etLh2Lb, srbInertLb, pc50, isp, etInertLb;
-} fl = { 1381587.0, 231218.0, 189069.0, 120.13, 452.07, 58500.0 };
+    double etLo2Lb, etLh2Lb, srbInertLb, pc50, isp, etInertLb, srbIsp, srbImp;
+} fl = { 1381587.0, 231218.0, 189069.0, 120.13, 452.07, 58500.0, 268.4, 1.0 };
 static void flight_params(void) {
     static bool done = false;
     if (done) return;
@@ -582,9 +587,19 @@ static void flight_params(void) {
     if ((e = yagpc_getenv("YAGPC_VEHDYN_SRB_LB")) != NULL) fl.srbInertLb = atof(e) - 1110000.0;
     if ((e = yagpc_getenv("YAGPC_VEHDYN_SRB_PC50_S")) != NULL) fl.pc50 = atof(e);
     if ((e = yagpc_getenv("YAGPC_VEHDYN_SSME_ISP")) != NULL) fl.isp = atof(e);
+    if ((e = yagpc_getenv("YAGPC_VEHDYN_SRB_ISP")) != NULL && atof(e) > 200.0) fl.srbIsp = atof(e);
+    if ((e = yagpc_getenv("YAGPC_VEHDYN_SRB_IAT")) != NULL && atof(e) > 200.0) {
+        /* a flight's measured total impulse per motor, Mlbf s (its mission
+         * report's "I-AT"): the thrust table scaled to it */
+        double imp = 0.0;
+        int n = (int)(sizeof SRB_T / sizeof SRB_T[0]);
+        for (int i = 1; i < n; i++)
+            imp += 0.5 * (SRB_T[i][1] + SRB_T[i - 1][1]) * (SRB_T[i][0] - SRB_T[i - 1][0]);
+        fl.srbImp = atof(e) / imp;
+    }
     fprintf(stderr, "vehdyn: flight: ET %.0f lb at SRB ignition (LO2 %.0f, LH2 %.0f loaded), "
-                    "SRBs %.0f lb, SRM 50 psia at %.2f s, SSME Isp %.2f s\n",
-            etLb, fl.etLo2Lb, fl.etLh2Lb, fl.srbInertLb + 1110000.0, fl.pc50, fl.isp);
+                    "SRBs %.0f lb, SRM 50 psia at %.2f s, SSME Isp %.2f s, SRB Isp %.1f s, SRB impulse x %.4f\n",
+            etLb, fl.etLo2Lb, fl.etLh2Lb, fl.srbInertLb + 1110000.0, fl.pc50, fl.isp, fl.srbIsp, fl.srbImp);
 }
 #define SRB_NT (int)(sizeof SRB_T / sizeof SRB_T[0])
 
