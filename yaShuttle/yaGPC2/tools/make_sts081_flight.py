@@ -219,6 +219,26 @@ def interp_sounding(before, after, w, out):
     open(out, "w").write("\n".join(lines) + "\n")
 
 
+# 2026-12-07 RE-TUNE (ledger #370), applied to STS-135's tables: the pitch table re-shaped (deg added at Vrel lo..hi on the
+# PPOLY grid; the last row the further STS-81 flattening to its flown max-q), the throttle velocities and TREF re-read on the
+# simulated vehicle, the bucket I-load 67 raised by adaptive throttling to the flown 70.
+CAPE_SOUNDING = "sts081-sounding-74794-1997011209Z.csv"
+PPOLY = [0, 118.45, 287.5, 330.05, 460, 603.75, 747.5, 862.5, 977.5, 1063.75, 1138.5, 1259.25, 1351.25, 1436.35, 1523.75,
+         1610, 1696.25, 1771, 1897.5, 2012.5, 2127.5, 2300, 2530, 2760, 3105, 3450, 4025, 4370, 4715, 5750]
+THET_DELTAS = [(330, 1140, -3.0), (1259, 1437, -4.0), (1523, 2128, -7.0), (2299, 2301, -3.0), (2529, 3451, 2.5),
+               (4024, 4371, 0.5), (600, 1700, -0.5)]
+QPOLY = (66.0, 775.0, 1470.0, 10000.0)
+TREF = 20.96
+
+
+def thet_reshaped(tab):
+    out = [tab[0]]
+    for i, v in enumerate(tab[1:], 1):
+        d = sum(x for lo, hi, x in THET_DELTAS if lo <= PPOLY[i] <= hi)
+        out.append(round(math.tan(math.radians(4 * math.degrees(math.atan(v)) + d) / 4), 6))
+    return out
+
+
 def main():
     global PAD
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -269,11 +289,28 @@ def main():
             # THROTTLE VELOCITIES: the Vrel (ft/s) on the simulated vehicle at the flown throttle times (Mission Report Table I:
             # up to 104 % at T+4.2 s, down to 70 % at T+31.1 s, up to 104 % at T+60.7 s; the vehicle's Vrel at those times in
             # the STS-81 runs, sts081 run4: 31.1 s 770 ft/s, 60.7 s 1447 ft/s, T+4.2 about 66)
-            m["fields"][0]["E"] = [66.0, 770.0, 1447.0, 10000.0]
-            m["fields"][0]["name"] = "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle"
+            m["fields"][0]["E"] = list(QPOLY)
+            m["fields"][0]["name"] = ("QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the "
+                                      "simulated vehicle -- re-read 2026-12-07 on the re-shaped pitch table, the flight base axial force and "
+                                      "STS-81's measured SRB impulse gates (ledger #370)")
+            m["fields"][1]["E"] = TREF
+            m["fields"][1]["name"] = ("TREF_ADJUST: set so adaptive throttling raises the 67%% bucket I-load to the flown 70%%: +ROUND(THRT_FACL "
+                                      "4500 x TDEL / (QPOLY3 - QPOLY2)) = +3 needs TDEL 0.40-0.56 s on our QPOLY spacing, and guidance's first "
+                                      "look past 488 ft/s jitters ~0.16 s with its cycle phase.  The flight's TDEL was +0.238 in PASS's sign "
+                                      "(Missions Summary -0.04 P / -0.238 A, printed with the opposite sign), which gives +3 only with a spacing "
+                                      "<= 428 ft/s: the bucket level is matched, the TDEL is not (ledger #370)")
+        elif m["op"] == 13:
+            f = m["fields"][0]
+            f["E"] = thet_reshaped(f["E"])
+            f["name"] = ("THET(1,1-30), tan(theta/4): STS-135's (= STS-134's 2026-10 table) RE-SHAPED 2026-12-07 (ledger #370): %s deg at "
+                         "Vrel lo-hi ft/s on the tape's PPOLY grid; the old table's rise to 78.8 deg near Vrel 1,280-1,696 lofted the "
+                         "first stage (max-q 645 psf; flown 719).  THET is applied before the yaw turn and load relief, so it runs above "
+                         "the flown pitch." % ", ".join("%+g at %g-%g" % (d, lo, hi) for lo, hi, d in THET_DELTAS))
         elif m["op"] == 39:
-            m["fields"][0]["I"] = [104, 70, 104, 104]
-            m["fields"][0]["name"] = "THROT(1-4): 104, 70 (the flown max-q bucket, Table I), 104, 104"
+            m["fields"][0]["I"] = [104, 67, 104, 104]
+            m["fields"][0]["name"] = ("THROT(1-4): 104, 67, 104, 104 -- the bucket I-load is 67, STS-81's PREDICTED profile (Missions Summary: "
+                                      "predicted 100/104/104/67/104, actual 100/104/104/70/104): adaptive throttling raised it to 70 on the day "
+                                      "(TREF above), as it does here")
         elif m["op"] == 96:
             for f in m["fields"]:
                 if f.get("name") == "VDMAG":
@@ -287,19 +324,15 @@ def main():
                 elif n == "ASSIST_OMS_DT":
                     f["E"] = a.oms_assist_dt
                     f["note"] = "STS-81 flew no OMS assist (Missions Summary, pdf p. 127: STS-90 the first); the tape's is 109 s"
-    # the air: Cape Canaveral's 74794 is not in the Wyoming archive for 1997, so the nearest east-coast balloon, Jacksonville
-    # (72206, 30.5 N, 81.7 W): PASS's wind table from the last one before liftoff (1997-01-11 23:04Z), the truth's air the
-    # 23:04Z and 11:03Z profiles blended to 09:27Z
-    s0 = read_sounding(os.path.join(a.out, "sts081-sounding-72206-1997011123Z.csv"))
-    s1 = read_sounding(os.path.join(a.out, "sts081-sounding-72206-1997011211Z.csv"))
-    w = ((SRB_IGN - datetime.datetime(1997, 1, 11, 23, 4, tzinfo=UTC)).total_seconds()
-         / (datetime.datetime(1997, 1, 12, 11, 3, tzinfo=UTC) - datetime.datetime(1997, 1, 11, 23, 4, tzinfo=UTC)).total_seconds())
-    interp_sounding(s0, s1, w, os.path.join(a.out, "sts081-sounding-72206-19970112-0927Z.csv"))
-    ek, nk = wind_tab(s0)
+    # the air: Cape Canaveral's own balloon (74794), from NOAA's IGRA (the Wyoming archive lacks 1997): the 09Z sounding of
+    # launch morning, 27 min before SRB ignition, converted by tools/igra_to_csv.py -- the last balloon before liftoff, so both
+    # the truth's air and PASS's wind table, as STS-134's (until 2026-12-07 Jacksonville's 72206, 240 km away; ledger #370)
+    s1 = read_sounding(os.path.join(a.out, CAPE_SOUNDING))
+    ek, nk = wind_tab(s1)
     d["messages"].append({"op": 11, "name": "wind table (WNDE_TAB, WNDN_TAB)", "fields": [
-        {"E": ek, "name": "WNDE_TAB(1-8), ft/s toward east, at ALT_WND 0/8/18/28/38/48/58/80 kft: Jacksonville 72206 of 1997-01-11 23:04Z (University of Wyoming archive; Cape Canaveral 74794 is not archived for 1997), the last balloon before liftoff, averaged over +-1,000 ft"},
+        {"E": ek, "name": "WNDE_TAB(1-8), ft/s toward east, at ALT_WND 0/8/18/28/38/48/58/80 kft: Cape Canaveral 74794 of 1997-01-12 09Z (NOAA IGRA, tools/igra_to_csv.py), the last balloon before liftoff, averaged over +-1,000 ft"},
         {"E": nk, "name": "WNDN_TAB(1-8), ft/s toward north, the same sounding"}]})
-    d["notes"][3] = "Message 11, the wind table: Jacksonville's (72206) balloon of 1997-01-11 23:04Z, the last before liftoff -- Cape Canaveral's 74794 is not in the archive for 1997, and Jacksonville is the nearest east-coast station that is.  The truth flies the 23:04Z and 11:03Z profiles blended to 09:27Z (sts081-sounding-72206-19970112-0927Z.csv, weight %.2f on the later)." % w
+    d["notes"][3] = "Message 11, the wind table: Cape Canaveral's (74794) balloon of 1997-01-12 09Z from NOAA's IGRA (the Wyoming archive lacks 1997), the last before liftoff; the truth flies the same profile (%s).  It was Jacksonville's (72206) until 2026-12-07." % CAPE_SOUNDING
     json.dump(d, open(os.path.join(a.out, "sts081-dolilu.json"), "w"), indent=1)
     # the flight file
     f135 = json.load(open(os.path.join(a.out, "sts135-flight.json")))
@@ -308,13 +341,20 @@ def main():
               "epoch": CLOCK_START.strftime("%Y-%m-%dT%H:%M:%S"), "t0": t0, "gmtlo": [12, 9, 27, 20.0],
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": OMS2_HP_OSC, "oms2_ha": OMS2_HA_OSC, "apsis_eq": True, "oms2_ahead": OMS2_AHEAD,
               "orbiter_kg": round(a.orbiter_lb * 0.45359237),
-              "env": {"YAGPC_VEHDYN_ET_INERT_LB": "66000", "YAGPC_VEHDYN_SSME_ISP": "453.59", "YAGPC_VEHDYN_SRB_PC50_S": "120.41", "YAGPC_VEHDYN_FUEL_BIAS_LB": "884",
-                      "YAGPC_VEHDYN_SOUNDING": "sts081-sounding-72206-19970112-0927Z.csv",
+              "reuplink_ops": "11,13,14,39",
+              "env": {"YAGPC_VEHDYN_ET_INERT_LB": "66353", "YAGPC_VEHDYN_SSME_ISP": "453.59", "YAGPC_VEHDYN_SRB_PC50_S": "120.41", "YAGPC_VEHDYN_FUEL_BIAS_LB": "884",
+                      "YAGPC_VEHDYN_SOUNDING": CAPE_SOUNDING, "YAGPC_SSME_K104": "104",
+                      "YAGPC_VEHDYN_SRB_ISP": "268.6", "YAGPC_VEHDYN_SRB_IAT": "296.885",
+                      "YAGPC_VEHDYN_SRB_I20": "64.31", "YAGPC_VEHDYN_SRB_I60": "173.75",
                       "YAGPC_VEHDYN_PAD_ALT": "64.1" if PAD == "39b" else "62.0", "NSTS_PAD": "lc" + PAD,
                       "YAGPC_VEHDYN_ET_LB": "%.0f" % ET_LB, "YAGPC_VEHDYN_SRB_LB": "%.0f" % SRB_LB},
               "notes": ["STS-81 (Mission Report Table I; Missions Summary p. 2-98): SRB ignition 012/09:27:22.984; GMTLO 09:27:20 gives T-0 at :22.8 (PASS's 2.8 s, see fly_sts134.py).",
                         "Weights (Missions Summary A-6, pdf page 278): orbiter %.0f lb, ET 1,663,879, SRB 1,298,753 at SRB ignition; SSME Isp tag 453.18 s and fuel bias 884 lb from the Missions Summary p. 2-98." % a.orbiter_lb,
-                        "Air: Jacksonville's 1997-01-11 23:04Z and 01-12 11:03Z balloons blended to liftoff (Cape Canaveral 74794 is not archived for 1997).  Pad: LC-%s (--pad; STS-81 stood on 39B, the default; 39A is 2.6 km away): vehdyn's stack (YAGPC_VEHDYN_PAD_LAT/LON, set for 39B only: unset is 39A) and PASS's nav-base I-loads (CGGS_NAVBASE_LAT/LONG cells in sts081-reconfig.json) are at the same place, and portview draws that pad (NSTS_PAD); the height is the pad's: 64.1 m for 39B (55 ft), 62.0 m for 39A (48 ft)." % PAD.upper() + "",
+                        "Air: Cape Canaveral's (74794) 1997-01-12 09Z balloon, 27 min before SRB ignition, from NOAA's IGRA (tools/igra_to_csv.py; the Wyoming archive lacks 1997; it was Jacksonville's until 2026-12-07).  Pad: LC-%s (--pad; STS-81 stood on 39B, the default; 39A is 2.6 km away): vehdyn's stack (YAGPC_VEHDYN_PAD_LAT/LON, set for 39B only: unset is 39A) and PASS's nav-base I-loads (CGGS_NAVBASE_LAT/LONG cells in sts081-reconfig.json) are at the same place, and portview draws that pad (NSTS_PAD); the height is the pad's: 64.1 m for 39B (55 ft), 62.0 m for 39A (48 ft)." % PAD.upper() + "",
+                        "SSMEs: the 104 command at 104.0%% (YAGPC_SSME_K104): before STS-89 the reports say 'Throttle up to 104 Percent' (STS-81's Mission Report; Phase II engines).",
+                        "RSRM (Mission Report, RSRM propulsion performance): vacuum Isp actual 268.2 / 269.0 s (mean 268.6), I-AT 296.55 / 297.22 Mlbf s (mean 296.885), impulse gates I-20 64.35 / 64.27 (mean 64.31), I-60 173.53 / 173.97 (mean 173.75): YAGPC_VEHDYN_SRB_ISP / _IAT / _I20 / _I60.",
+                        "ET-83 (an LWT) dry weight 66,353 lb: the one LWT the Missions Summary weighed (STS-89's ET, App. A note); was the 66,000 lb nominal (ledger #370).",
+                        "reuplink_ops: the DOLILU messages a snapshot launch re-uplinks before OPS 101 (fly_sts134 --reuplink): the ones changed since the snapshots were captured.",
                         "Made by tools/make_sts081_flight.py; do not edit by hand."]}
     if PAD != "39a":                 # 39A is vehdyn's own default (and the tape's): only another pad is given
         flight["env"]["YAGPC_VEHDYN_PAD_LAT"] = "%.5f" % PADS[PAD][0]

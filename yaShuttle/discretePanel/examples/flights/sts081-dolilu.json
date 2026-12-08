@@ -9,7 +9,7 @@
   "A CROSS-CHECK FLIGHT, as STS-135: the vehicle model and first-stage tables were built for STS-134; flown with them to see which differences from the real flight are the model's.  The first run will show how far the yaw, pitch and throttle tables are off; retune by flight.",
   "IYD: MIR's plane at SRB ignition LEADING by the J2 regression the lower Orbiter will have gained by Ti (NODE_LEAD_DEG in make_sts081_flight.py; --node-lead 0 for Mir's plane as it was), Earth-fixed: inclination 51.6721 deg, node 256.2618 deg east (RAAN of date less GMST); IYD = (-sin i sin node, sin i cos node, -cos i), the form sts134/135's use.  The pad (39B) is 1.06 deg off this plane at SRB ignition and in plane at 1997 day 12 GMT 09:34:06 (T_GMTLO_REF), about 403 s later: the flown launch was at the opening of the 6m59s planar window, so the window closed about when the pad passed through the plane.",
   "MASSES: the Space Shuttle Missions Summary's Appendix A-6 weight table (pdf page 278), STS-81 row: orbiter 250167 lb at SRB ignition (242,178 at insertion), ET 1,663,879 lb, SRB 1,298,753 lb, shuttle total 4,511,011 lb.  The first run used an estimate of 242,000 lb and MECO came 7 s early.",
-  "Message 11, the wind table: Jacksonville's (72206) balloon of 1997-01-11 23:04Z, the last before liftoff -- Cape Canaveral's 74794 is not in the archive for 1997, and Jacksonville is the nearest east-coast station that is.  The truth flies the 23:04Z and 11:03Z profiles blended to 09:27Z (sts081-sounding-72206-19970112-0927Z.csv, weight 0.87 on the later).",
+  "Message 11, the wind table: Cape Canaveral's (74794) balloon of 1997-01-12 09Z from NOAA's IGRA (the Wyoming archive lacks 1997), the last before liftoff; the truth flies the same profile (sts081-sounding-74794-1997011209Z.csv).  It was Jacksonville's (72206) until 2026-12-07.",
   "OMS 2: TIG = ET separation + 2049.3 s (ET sep 09:36:14, OMS-2 10:10:23.3); pre-flight targets are placeholders -- the ground designs them after MECO for 159.9 x 84.9 nmi (75.5 ft/s flown)."
  ],
  "messages": [
@@ -111,18 +111,18 @@
       0.335323,
       0.317098,
       0.316657,
-      0.302299,
-      0.304304,
-      0.307087,
-      0.298193,
-      0.295208,
-      0.300235,
-      0.297464,
-      0.30209,
-      0.306378,
-      0.299417,
-      0.307142,
-      0.309487,
+      0.314244,
+      0.316262,
+      0.319065,
+      0.310111,
+      0.307106,
+      0.312167,
+      0.309376,
+      0.314033,
+      0.31835,
+      0.311342,
+      0.31912,
+      0.321481,
       0.320479,
       0.313118,
       0.308386,
@@ -137,7 +137,7 @@
       0.141286,
       0.117247
      ],
-     "name": "THET(1,1-30), tan(theta/4).  RE-SHAPED 2026-12-07 (ledger #370) with the same changes as STS-134's table that day, from the previous table (a copy of STS-134's 2026-10 table, with its rise to 78.8 deg near Vrel 1,280-1,696 ft/s that lofted the stack): -3 deg at Vrel 330-1,138, -4 at 1,259-1,436, -7 at 1,524-2,128, -3 at 2,300, +2.5 at 2,530-3,450, +0.5 at 4,025-4,370.  Flight s81fin (from the fresh-IPL COUNT capture, DOLILU re-uplinked, S81-whole, SSMEs at 104.0%, rate 3): max-q 676 psf at T+54 (was 645; flown 719 at T+53, Missions Summary 717 P / 719 A); guided MECO at T+514.28 with the ET low-level sensors still wet (was a low-level depletion cutoff at 514.68; flown shutdown 511.81).  A further -3 deg at Vrel 604-1,696 (2026-12-07, with the flight base axial force) to STS-81's flown max-q (719 psf at T+53, Missions Summary 717 P / 719 A): flight s81g max-q 727 psf at T+54 (-2 deg 712 at T+49, -4 deg 735 at T+54), MECO 512.80 (flown 511.81).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
+     "name": "THET(1,1-30), tan(theta/4): STS-135's (= STS-134's 2026-10 table) RE-SHAPED 2026-12-07 (ledger #370): -3 at 330-1140, -4 at 1259-1437, -7 at 1523-2128, -3 at 2299-2301, +2.5 at 2529-3451, +0.5 at 4024-4371, -0.5 at 600-1700 deg at Vrel lo-hi ft/s on the tape's PPOLY grid; the old table's rise to 78.8 deg near Vrel 1,280-1,696 lofted the first stage (max-q 645 psf; flown 719).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
     }
    ]
   },
@@ -174,15 +174,15 @@
     {
      "E": [
       66.0,
-      780.0,
-      1495.0,
+      775.0,
+      1470.0,
       10000.0
      ],
-     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle (2026-12-07 table, flight base axial force, its measured SRB impulse gates): flight s81l 70% at T+31.28, 104% at T+60.88 (flown 31.11 / 60.71)"
+     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle -- re-read 2026-12-07 on the re-shaped pitch table, the flight base axial force and STS-81's measured SRB impulse gates (ledger #370)"
     },
     {
      "E": 20.96,
-     "name": "TREF_ADJUST: set so adaptive throttling raises the 67% bucket I-load to the flown 70%: +ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +3 needs TDEL 0.40-0.56 s on our QPOLY spacing (715 ft/s), and guidance's first look past 488 ft/s jitters by ~0.16 s with its cycle phase (TDEL 0.32-0.48 at TREF 21.04): flight s81l TDEL +0.40, bucket 70%, max-q 733 psf, MECO 512.52.  The flight's TDEL was +0.238 in PASS's sign (Missions Summary -0.04 P / -0.238 A, printed with the opposite sign), which gives +3 only with a spacing <= 428 ft/s: the bucket level is matched, the TDEL is not -- ledger #370"
+     "name": "TREF_ADJUST: set so adaptive throttling raises the 67%% bucket I-load to the flown 70%%: +ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +3 needs TDEL 0.40-0.56 s on our QPOLY spacing, and guidance's first look past 488 ft/s jitters ~0.16 s with its cycle phase.  The flight's TDEL was +0.238 in PASS's sign (Missions Summary -0.04 P / -0.238 A, printed with the opposite sign), which gives +3 only with a spacing <= 428 ft/s: the bucket level is matched, the TDEL is not (ledger #370)"
     }
    ]
   },
@@ -197,7 +197,7 @@
       104,
       104
      ],
-     "name": "THROT(1-4): 104, 67, 104, 104 -- the bucket I-load is 67, STS-81's PREDICTED profile (Missions Summary: predicted 100/104/104/67/104, actual 100/104/104/70/104): adaptive throttling raised it to 70 on the day (TDEL above), as it does here.  Was 70 (the flown bucket loaded directly)."
+     "name": "THROT(1-4): 104, 67, 104, 104 -- the bucket I-load is 67, STS-81's PREDICTED profile (Missions Summary: predicted 100/104/104/67/104, actual 100/104/104/70/104): adaptive throttling raised it to 70 on the day (TREF above), as it does here"
     }
    ]
   },
@@ -451,27 +451,27 @@
    "fields": [
     {
      "E": [
-      -10.0,
-      65.4,
-      68.1,
-      68.8,
-      168.2,
-      147.7,
-      -35.6,
-      48.0
+      1.1,
+      39.0,
+      88.1,
+      99.8,
+      160.1,
+      128.7,
+      81.8,
+      31.8
      ],
-     "name": "WNDE_TAB(1-8), ft/s toward east, at ALT_WND 0/8/18/28/38/48/58/80 kft: Jacksonville 72206 of 1997-01-11 23:04Z (University of Wyoming archive; Cape Canaveral 74794 is not archived for 1997), the last balloon before liftoff, averaged over +-1,000 ft"
+     "name": "WNDE_TAB(1-8), ft/s toward east, at ALT_WND 0/8/18/28/38/48/58/80 kft: Cape Canaveral 74794 of 1997-01-12 09Z (NOAA IGRA, tools/igra_to_csv.py), the last balloon before liftoff, averaged over +-1,000 ft"
     },
     {
      "E": [
-      -4.6,
-      13.5,
-      24.8,
-      39.7,
-      97.1,
-      85.3,
-      66.9,
-      -9.3
+      -10.6,
+      10.3,
+      23.6,
+      17.6,
+      74.7,
+      74.3,
+      47.2,
+      0.0
      ],
      "name": "WNDN_TAB(1-8), ft/s toward north, the same sounding"
     }
