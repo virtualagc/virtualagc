@@ -570,8 +570,9 @@ static const double SRB_T[][2] = {   /* s, Mlbf */
  * The ET's split assumes the SLWT's 58,500 lb inert and the 13,860 lb the
  * main engines burn on the pad here. */
 static struct {
-    double etLo2Lb, etLh2Lb, srbInertLb, pc50, isp, etInertLb, srbIsp, srbImp;
-} fl = { 1381587.0, 231218.0, 189069.0, 120.13, 452.07, 58500.0, 268.4, 1.0 };
+    double etLo2Lb, etLh2Lb, srbInertLb, pc50, isp, etInertLb, srbIsp, srbImp, srbGate[3];
+} fl = { 1381587.0, 231218.0, 189069.0, 120.13, 452.07, 58500.0, 268.4, 1.0, { 1.0, 1.0, 1.0 } };
+static double interp(const double (*tab)[2], int n, double x);
 static void flight_params(void) {
     static bool done = false;
     if (done) return;
@@ -596,10 +597,30 @@ static void flight_params(void) {
         for (int i = 1; i < n; i++)
             imp += 0.5 * (SRB_T[i][1] + SRB_T[i - 1][1]) * (SRB_T[i][0] - SRB_T[i - 1][0]);
         fl.srbImp = atof(e) / imp;
+        /* AND ITS IMPULSE GATES, if given: the motors' measured impulse at 20
+         * and 60 s after ignition (the report's I-20 and I-60) shape the
+         * table -- each span scaled to its own share (STS-81's motors gave
+         * ~0.75% less than the table in the first 20 s and ~0.9% more in the
+         * next 40, which moves thrust from liftoff into the max-q region;
+         * ledger #370).  Gates on the flown time base: the table's time
+         * axis stretched by SRB_TSCALE as below. */
+        const char *e20 = yagpc_getenv("YAGPC_VEHDYN_SRB_I20"), *e60 = yagpc_getenv("YAGPC_VEHDYN_SRB_I60");
+        if (e20 != NULL && e60 != NULL && atof(e20) > 10.0 && atof(e60) > atof(e20) && atof(e) > atof(e60)) {
+            double I[3] = { 0.0, 0.0, 0.0 }, dt = 0.01, ts = fl.pc50 / 121.0;
+            for (double t = 0.0; t < 140.0; t += dt) {
+                double f = interp(SRB_T, n, t / ts) / ts * dt;
+                I[t < 20.0 ? 0 : t < 60.0 ? 1 : 2] += f;
+            }
+            fl.srbGate[0] = atof(e20) / I[0];
+            fl.srbGate[1] = (atof(e60) - atof(e20)) / I[1];
+            fl.srbGate[2] = (atof(e) - atof(e60)) / I[2];
+            fl.srbImp = 1.0;
+        }
     }
     fprintf(stderr, "vehdyn: flight: ET %.0f lb at SRB ignition (LO2 %.0f, LH2 %.0f loaded), "
-                    "SRBs %.0f lb, SRM 50 psia at %.2f s, SSME Isp %.2f s, SRB Isp %.1f s, SRB impulse x %.4f\n",
-            etLb, fl.etLo2Lb, fl.etLh2Lb, fl.srbInertLb + 1110000.0, fl.pc50, fl.isp, fl.srbIsp, fl.srbImp);
+                    "SRBs %.0f lb, SRM 50 psia at %.2f s, SSME Isp %.2f s, SRB Isp %.1f s, SRB impulse x %.4f (gates %.4f %.4f %.4f)\n",
+            etLb, fl.etLo2Lb, fl.etLh2Lb, fl.srbInertLb + 1110000.0, fl.pc50, fl.isp, fl.srbIsp, fl.srbImp,
+            fl.srbGate[0], fl.srbGate[1], fl.srbGate[2]);
 }
 #define SRB_NT (int)(sizeof SRB_T / sizeof SRB_T[0])
 
@@ -718,7 +739,8 @@ void vehdyn_specific_force(double out[3]) { memcpy(out, sfB, sizeof sfB); }
 /* An SRB thrust, vacuum, N, at time tau from ignition. */
 static double srb_thrust_vac(double tau) {
     if (tau < 0.0) return 0.0;
-    return interp(SRB_T, SRB_NT, tau / SRB_TSCALE) * 1e6 * LBF_N * SRB_SCALE / SRB_TSCALE;
+    double g = fl.srbGate[tau < 20.0 ? 0 : tau < 60.0 ? 1 : 2];
+    return interp(SRB_T, SRB_NT, tau / SRB_TSCALE) * 1e6 * LBF_N * SRB_SCALE * g / SRB_TSCALE;
 }
 
 /* Height above the WGS-84 ellipsoid (first order), m, and the air there. */
