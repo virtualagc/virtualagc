@@ -143,7 +143,7 @@ Not uplinkable, so they are on the tape instead (`yaGPC2/tools/mission_reconfig.
 | ≈ +7 to +20 | Roll program to heads-down | |
 | +39.48 | Throttle down for max-q to **72%** (AGT not activated) | 72% at +39.5; AGT not activated |
 | +51.32 | Throttle up to 104.5% | +51.3 |
-| +56.4 | Max-q, **698 psf** (`sts134f`, the day's winds and atmosphere; `w2` and `s1` 697 at +56.6).  `sts134e`, the Patrick atmosphere and no wind: 715 psf at +57.6 | Max-q **733.1 psf** at +60.0 |
+| +56.4 | Max-q, **698 psf** (`sts134f`, the day's winds and atmosphere; `w2` and `s1` 697 at +56.6).  `sts134e`, the Patrick atmosphere and no wind: 715 psf at +57.6.  **Since 2026-12-07 (flight base drag, re-shaped pitch table, RSRM Isp; run `fb4`): 733 psf at +55.1** | Max-q **733.1 psf** at +60.0 |
 | +123.08 | MEC: SRB SEPARATION ARMED (PASS's moding time, cue + 2.23 s; `sts134f`; `s1` +122.96) | Both SRMs at 50 psia +119.95 / +120.31; end of action +122.5 / +122.9 |
 | **+124.84** | **SRB separation** (cue + 3.94 s; `sts134f`; `s1` +124.72.  `sts134e`, with the release's 6 s command delay: +126.40) | **+124.72** (APU loss of signal; Missions Summary: 2:04.8) |
 | +126.68 | 106% (K_CMD_STG2, a GG42ND constant) | |
@@ -151,7 +151,7 @@ Not uplinkable, so they are on the tape instead (`yaGPC2/tools/mission_reconfig.
 | +218.84 | 104.5% (K_CMD_NOM) at the guidance parameter reset | |
 | ≈ +350 | Roll to heads-up begins (Vi ≈ 13,280 by the time it shows, flight `p12`; V_RHO_PHI on the tape, Vrel 12,000) | crew cue: VI 13.2K |
 | +439.64 to +496.60 | 3-g throttling, 100% → 67% | 3-g throttle-down from +440.0; 67% at +494.7 |
-| **≈ +502.8** | **MECO command** (guided; ET separation less PASS's 21.2 s).  VI **25,819 ft/s** truth (target 25,819), at about 343,000 ft; 1,420 kg LO2 and 669 kg LH2 left at ET separation (`sts134f`.  `sts134e`: +502.88, 25,821, 1,329 / 654 kg) | **MECO +501.1** (Missions Summary: 8:21.5); VI 25,819 (P), 25,818 (A) |
+| **≈ +502.8** | **MECO command** (guided; ET separation less PASS's 21.2 s).  **Since 2026-12-07 (run `fb4`): +501.76, ET separation +522.8 with 3,613 kg LO2 and 1,035 kg LH2 left** (flown ET separation +522.0).  VI **25,819 ft/s** truth (target 25,819), at about 343,000 ft; 1,420 kg LO2 and 669 kg LH2 left at ET separation (`sts134f`.  `sts134e`: +502.88, 25,821, 1,329 / 654 kg) | **MECO +501.1** (Missions Summary: 8:21.5); VI 25,819 (P), 25,818 (A) |
 | +516.72 | MEC: ET umbilical unlatch fired | |
 | **+523.96** | **ET separation** (`sts134f`; `sts134e` +524.08).  Post-MECO orbit 120.9 × 25.9 nmi osculating above the equatorial radius (`sts134e` 124.1 × 25.7; PASS's display, J2-mean, 125.3 × 25.1) | ET sep +522; MOD FRR: "insertion altitude 122 nm" |
 
@@ -200,33 +200,33 @@ ASC-14a/134) gives the nominal pitch, altitude and altitude rate at fixed
 times in first stage and fixed inertial velocities in second.  The same card
 appears, to about 4,000 ft and 2°, in every OI-34 flight's checklist
 (STS-128 to STS-135): it is the standard ISS ascent design.  Altitude above
-the ellipsoid; the second stage at the first sample at or past each velocity
-(`sts134f` samples every 5 s there):
+the ellipsoid; first stage at the times, second stage interpolated to each
+velocity.  Run `fb4` (2026-12-07, ledger #370): the flight base axial force,
+the RSRM's Isp, the re-shaped pitch table with QPOLY/TREF re-read, the day's
+weather; restored from the fresh-IPL COUNT capture with the DOLILU
+re-uplinked, T1, rate 3:
 
-| | Card θ / H / Ḣ | `sts134f` H / Ḣ (day's weather) | `sts134e` H / Ḣ (no wind) |
-|---|---|---|---|
-| T+0:30 | 69° / 10K / 670 | 9.7K / 684 | 9.7K / 674 |
-| T+0:50 | 62° / 27K / 1,007 | 27.2K / 1,028 | 27.0K / 1,018 |
-| T+1:10 | 52° / 51K / 1,441 | 52.4K / 1,528 | 51.8K / 1,497 |
-| T+1:30 | 39° / 85K / 1,903 | 88.2K / 1,985 | 86.8K / 1,953 |
-| T+1:50 | 30° / 126K / 2,200 | 131.3K / 2,258 | 129.3K / 2,237 |
-| Vi 6,000 | 19° / 220K / 1,698 | 248.4K / 1,571 | 237K / 1,610 |
-| Vi 8,000 | 14° / 311K / 903 | 326.3K / 817 | 319K / 850 |
-| Vi 12,000 | 6° / 357K / 56 | 362.7K / −30 | 358K / 10 |
-| Vi 18,000 | 23° / 344K / −268 | 347.7K / −283 | 344K / −245 |
-| Vi 24,000 | 17° / 337K / 66 | 339.0K / 66 | 335K / 20 |
-| MECO, Vi 25,819 | 13° / 345K / 272 | ≈343K | 348K / 319 |
+| | Card θ / H / Ḣ | `fb4` θ / H / Ḣ |
+|---|---|---|
+| T+0:30 | 69° / 10K / 670 | 69.7° / 9.5K / 656 |
+| T+0:50 | 62° / 27K / 1,007 | 62.4° / 26.6K / 1,018 |
+| T+1:10 | 52° / 51K / 1,441 | 53.3° / 51.2K / 1,480 |
+| T+1:30 | 39° / 85K / 1,903 | 37.6° / 84.9K / 1,872 |
+| T+1:50 | 30° / 126K / 2,200 | 31.1° / 125.8K / 2,180 |
+| Vi 6,000 | 19° / 220K / 1,698 | 224.8K / 1,681 |
+| Vi 8,000 | 14° / 311K / 903 | 313.6K / 893 |
+| Vi 12,000 | 6° / 357K / 56 | 357.2K / 47 |
+| Vi 18,000 | 23° / 344K / −268 | 344.5K / −275 |
+| Vi 24,000 | 17° / 337K / 66 | 337.9K / 85 |
+| MECO, Vi 25,819 | 13° / 345K / 272 | |
 
-With the day's weather the first stage ends higher and the second stage climbs
-well above the card (+28,000 ft at Vi 6,000), coming back to it by MECO.  The
-pitch table and QPOLY/TREF were shaped on flights with no wind.  The MECO
-altitude follows PEG's radius error at cutoff, a few thousand feet either side
-of RD_NOM: at 37° latitude a cutoff exactly on RD_NOM reads about 341K above
-the ellipsoid, so the card's 345K is about 3,600 ft above it.  `sts134e`'s
-MECO row earlier read 345K / 310, from a sample of the coast after cutoff.
-
-(The pitch flown in `p10`, the same table: 70.1 / 63.3 / 56.1 / 38.9 / 29.3°
-at T+30 to T+110.)
+Before 2026-12-07 (runs `sts134f`, `sts134e`, `p10`) the first stage was
+lofted -- the pitch table rose again to 76-78° at Vrel 1,436-1,696 ft/s, the
+stack flew 4-8.5° above the card's pitch at T+70 and the second stage
+22,000-28,000 ft above the card at Vi 6,000 -- and its max-q was 675-698 psf.
+The MECO altitude follows PEG's radius error at cutoff, a few thousand feet
+either side of RD_NOM: at 37° latitude a cutoff exactly on RD_NOM reads about
+341K above the ellipsoid, so the card's 345K is about 3,600 ft above it.
 
 ### OMS 2 (MM 105), run `sts134e` (`sts134f` the same procedure)
 
@@ -649,6 +649,63 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   warns if OPS 101 PRO comes after T-1030 s.  With the adjust on: RTLS33 X +1,955 Y +6 ft, RTLS15 X +2,087 Y -6 ft, TAL ZZA30
   X +1,824 Y +5 ft.  Re-flown on STS-81 (count, ascent and the Ben Guerir TAL): the ascent is identical with and without the adjust.
 
+### The ascent shortfall fixed (2026-12-07, ledger #370)
+
+Both simulated missions had needed ~3 s more burn than the flights (STS-134
+MECO +504.08 against 501.1; STS-81 ran its tank dry for a low-level cutoff).
+A second opinion (a Fable agent, read-only) pointed at the first stage.  Four
+defects, each from a document:
+
+- **Base axial force.**  vehdyn's stack base drag was the wind-tunnel
+  prediction (STS-1 OFP, ADDB IA156) that the flights refuted: "flight base
+  pressures ... were found to be higher than the predicted ... base axial
+  force, being less than predicted, also contributed to the lofting" (NASA
+  CP-2283 Part 1, 1983, p. 61; fig. 17: whole-vehicle base force ~145,000 lb
+  in flight against the data book's 330,000).  Now STS-2's flight-derived
+  coefficient on altitude (fig. 6), commit 2dbd8418d.
+- **Pitch tables.**  Our DOLILU tables lofted the first stage (a rise to
+  76-78° at Vrel 1,436-1,696 ft/s); STS-134's flight design was "DOLILU II /
+  High Q" (MOD FRR FDD).  Both missions' tables re-shaped; QPOLY and TREF
+  re-read on the new vehicle (they are our vehicle's Vrel at the flown
+  throttle times).  The Missions Summary prints TDEL with the opposite sign to
+  PASS's CGGV_TDEL_ADJUST (deadband 0.21 s; THRT_FACL 4500 when late), which
+  makes STS-81's bucket I-load 67, raised by adaptive throttling to the flown
+  70.
+- **SRB Isp.**  The original SRM's 266 s ran the boosters dry near T+120
+  (the thrust table needs 1,112,500 lb a motor at that Isp); now the RSRM's
+  268.4 s, and STS-81 flies its measured 268.6 s and 296.885 Mlbf s
+  (7a44fbd9b).
+- **STS-81's SSMEs at 104.0%** (pre-STS-89: "Throttle up to 104 Percent",
+  Phase II engines), YAGPC_SSME_K104 in its flight file (16e3261ef).
+
+| | STS-134 run `fb4` | STS-134 flown | STS-81 run `s81i` | STS-81 flown |
+|---|---|---|---|---|
+| Throttle up / bucket / up | +3.96 / +39.64 72% / +51.64 | +4.14 / +39.50 72% / +51.34 | +4.40 / +31.12 70% / +61.20 | +4.23 / +31.11 70% / +60.71 |
+| TDEL (PASS's sign) | -0.118 | -0.122 | +0.42 | +0.238 |
+| Max-q | 733 psf at +55.1 | 733.1 at +60.0 | 728 at +54.2 | 719 at +53 |
+| 3-g throttle-down | +442.20 | +439.99 | +450.16 | +448.55 |
+| MECO | +501.76 | +501.1 (MR); 8:21.5 (Missions Summary) | +512.64, guided | +511.81 |
+| Before the fix | +504.08 | | low-level cutoff +514.68 | |
+
+The 3-g commands are a guidance cycle late (see Known differences).  STS-81's
+TDEL is set to give the flown 70% bucket: with our QPOLY spacing (716 ft/s)
+its flown +0.238 would give 69%.  Its remaining ~0.8 s is ~0.35 s of mass or
+thrust at the 3-g crossing; its air is Jacksonville's (no 1997 Cape sounding).
+
+**Snapshot starts re-uplink the changed loads.**  The `sts134-imu` and
+`sts081-imu` snapshots were captured after the old uplink, so the wizard's
+launch, RTLS and TAL now re-uplink the DOLILU before OPS 101 -- only the
+messages that changed (STS-134 13, 14; STS-81 13, 14, 39), paced to the run's
+rate (049412414).  OPS 1's IMU alignment leaves the count only ~25 s of slack
+before OPS 101 PRO (normally at ~T-1089 s; T-1071 lands on the centreline,
+T-1053 does not), and PASS takes these tables only in OPS 9 (GMESTA; OPS 1's
+GTCUPL has no opcode 12-14, 39, 40).  A full ten-message re-uplink put RTLS
+landings 16-22 kft off the runway; the late-OPS-101 warning is now at T-1065 s
+(ledger #369).  Aborts on the final model, wizard configuration: RTLS15 X
++2,138 Y -6 ft, 205.5 kt / 1.3 ft/s; TAL Zaragoza X +1,969 Y +3, 208.0 / 2.5.
+Before the SRB Isp change, same configuration: RTLS33 X +1,991 Y +6, 199.5 /
+2.0; STS-81 TAL Ben Guerir 36 X +2,344 Y +6, 200.4 / 1.4.
+
 ## Derived data and how it was obtained
 
 | Data | How | Where |
@@ -663,10 +720,10 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
 | Atmosphere and wind | **The day's**: the Cape Canaveral sounding (station 74794) nearest launch, by default 12Z and 15Z of 2011-05-16 interpolated to 12:56Z (`YAGPC_VEHDYN_SOUNDING`, set by `fly_sts134.py`; 85 levels to 24 km): pressure, geopotential height made geometric, temperature made virtual from the mixing ratio, and the wind, subtracted from the vehicle's Earth-relative velocity along local east and north.  Above the sounding, and without one, the 1963 Patrick AFB reference atmosphere, pressure and density at 55 altitudes 0-66 km read from JSC-08964's tables, temperature p/ρR, no wind; the 1976 standard above that (and with `YAGPC_VEHDYN_ATMOS=us1976`).  Between 12Z and 15Z the westerly at 10-12 km strengthened 7-11 m/s, JSC 37461's "late predicted change in the wind"; density changed < 1%, and the 12Z and 12:56Z truths fly within ~2,000 ft of each other. | Wyoming archive; JSC-08964 App. A |
 | Gimbal pitch sense | −1 for SSMEs and SRBs. With +1 the loop diverged at liftoff. | vehdyn.c |
 | AA normal axis | Positive up (−Z) | GDRENT.hal:107 (LOAD = AA_NORM × g0); NZREF table (CGCUN1.hal) |
-| Stack aerodynamics | IA156 wind-tunnel data, digitized from the STS-1 OFP's plots of its nominal ascent: forebody CA and base drag (as a coefficient on the OFP's q) on Mach; CN = CNα (α − α₀), the slope measured below Mach 0.4 and assumed above, α₀ fitted to every OFP point.  Run `sts134c` flew synthesized tables. | JSC-14483 Vol 3 fig. 6.2-1; vehdyn.c |
+| Stack aerodynamics | IA156 wind-tunnel data, digitized from the STS-1 OFP's plots of its nominal ascent: forebody CA and base drag (as a coefficient on the OFP's q) on Mach; CN = CNα (α − α₀), the slope measured below Mach 0.4 and assumed above, α₀ fitted to every OFP point.  Run `sts134c` flew synthesized tables.  **Since 2026-12-07 the base axial force is STS-2's FLIGHT-derived coefficient on altitude** (CP-2283 Pt 1 fig. 6), replacing the wind-tunnel prediction the flights refuted (ledger #370); YAGPC_VEHDYN_BASE=ofp restores it | JSC-14483 Vol 3 fig. 6.2-1; vehdyn.c; NASA CP-2283 Part 1 (1983) |
 | SSME tail-off | 0.958 s at full thrust | PASS's own CGGS_T_TAILOFF (GG42ND step 87) |
 | SSME Isp | 452.07 s; the controller holds thrust, so flow = thrust / Isp.  Run `sts134c` flew 455.2. | JSC 37461 |
-| SRB thrust | RSRM population nominal at 60 °F, digitized (its integral is the propellant at Isp 266 s to 0.1%), run 0.74% fast so that it reaches 50 psia at STS-134's T+120.13 (`YAGPC_VEHDYN_SRB_PC50_S` for another flight).  Run `sts134c` flew SODB Fig 6.3.1-2, the pre-Challenger HPM. | JSC-19041 SRB Overview Fig 4.3-I; JSC 37461 App. A |
+| SRB thrust | RSRM population nominal at 60 °F, digitized (295.9 Mlbf s a motor), at the RSRM's vacuum Isp 268.4 s (STS-81 Mission Report; it was the original SRM's 266 s, at which the boosters ran dry near T+120 and lost their last ~0.66 Mlbf s, 2026-12-07); per flight YAGPC_VEHDYN_SRB_ISP / _SRB_IAT (STS-81: its measured 268.6 s and 296.885 Mlbf s); run 0.74% fast so that it reaches 50 psia at STS-134's T+120.13 (`YAGPC_VEHDYN_SRB_PC50_S` for another flight).  Run `sts134c` flew SODB Fig 6.3.1-2, the pre-Challenger HPM. | JSC-19041 SRB Overview Fig 4.3-I; JSC 37461 App. A |
 | SRB chamber-pressure words | 914 psia at the 3.312 Mlbf peak, falling linearly to 50 psia at 200,000 lbf at the end of the burn, through PASS's calibration | Booster Console Handbook; GPXSRB.hal; GSESRB.hal |
 | Per-flight vehicle values | ET weight and fuel bias, SRB weight, the SRMs' 50 psia time, SSME Isp: STS-134's by default, `YAGPC_VEHDYN_ET_LB`, `_FUEL_BIAS_LB`, `_SRB_LB`, `_SRB_PC50_S`, `_SSME_ISP` otherwise | vehdyn.c |
 
@@ -677,11 +734,21 @@ and no `RESULT.json`, and then through `discretePanel/flightwizard.py`:
   generic-release separation timings instead of the flight's I-loads; with
   them it is +124.72 against +124.72 (run `s1`).  No sensor offset was
   needed.
-- **Max-q is ~4.8% low** with the day's winds and atmosphere (698 psf
-  against 733.1; 715 with the Patrick atmosphere and no wind): the day's air
-  lowers it.  STS-135's (721 against 734) was flown without its day's
-  weather.  (The 723 psf given here before was a recomputation from the 1976
-  atmosphere with no wind, not the truth's.)
+- **Max-q: resolved 2026-12-07** (ledger #370).  It was ~4.8% low (698 psf
+  against 733.1) because the stack's base drag was the wind-tunnel prediction
+  the flights refuted and the pitch table lofted the first stage; with the
+  flight base axial force (NASA CP-2283) and the re-shaped table it is 733 psf
+  (run `fb4`).  It still peaks ~5 s earlier than flown (T+55 against T+60).
+- **The 3-g throttle-down command comes one guidance cycle late** (+442.20
+  against +439.99): the truth reaches the limiting acceleration at +439.31,
+  PASS's cycle-averaged value ~0.96 s later, and the 1.92 s cycle boundary at
+  +440.28 misses it by ~0.01 s.  A 0.3 s (0.06%) shift in mass or thrust, or in
+  the cycle's phase, would put the command at +440.28.  That phase is set by
+  when guidance started, not by anything physical, and it moves from run to
+  run (the first throttle command came at +3.80 in some restored runs and
+  +3.96 in others; fresh-IPL ascents spread 0.75 s under load, #330), as it
+  did between flights: the command time is good only to one cycle.  MECO and
+  ET separation agree with the flight.
 - **The OMS-2 burn is 1.6% (STS-134, `sts134f`) to 20% (STS-135) dearer** than flown, from
   insertion apogees a few nmi low; STS-135's MECO was 5 ft/s low.
 - **No second-stage lofting** (TFAIL 0) is chosen to fit the card; STS-134's
