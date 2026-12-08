@@ -113,8 +113,12 @@ FL = {"name": "sts134", "dolilu": "sts134-dolilu.json", "rnp": [2011, 136],
       # last balloon before launch (none earlier is archived for 74794).
       # ET-122's dry weight: vehdyn's default is the 58,500 lb SLWT figure, below every SLWT the Missions Summary weighed
       # (59,212 / 59,942 / 59,137 lb on STS-91 / 95 / 88, App. A note); their mean (ledger #370)
+      # The Block II engines' thrust: RPL 469,448 lbf vacuum, 104.5% = 490,847 lbf (Van Hooser & Bradley, "Space Shuttle Main
+      # Engine -- The Relentless Pursuit of Improvement", NTRS 20120001539, Fig. 2); vehdyn's 100% is the Phase II 470,000, so
+      # the 104 command runs at 490,847 / 4,700 = 104.436% (eiumodel's YAGPC_SSME_K104).  Only that level is remapped; the 72%
+      # bucket and the 3-g throttling stay 0.12% high.  MECO +0.28 s (runs fin2 / f134k, ledger #370).
       "env": {"YAGPC_VEHDYN_SOUNDING": "sts134-sounding-74794-20110516-1256Z.csv",
-              "YAGPC_VEHDYN_ET_INERT_LB": "59430"}}
+              "YAGPC_VEHDYN_ET_INERT_LB": "59430", "YAGPC_SSME_K104": "104.436"}}
 PHASES = ["IPL", "UPLINK", "IMU", "COUNT", "TERMINAL", "ASCENT", "OMS2", "OPS2", "ORBIT", "DEORBIT", "ENTRY", "LAND"]
 
 # EVERY DISPLAY UNIT THAT EXISTS IS POWERED BEFORE THE COMPUTER IS IPLED, as the checklists do (PASS User's Guide, Table 2-2:

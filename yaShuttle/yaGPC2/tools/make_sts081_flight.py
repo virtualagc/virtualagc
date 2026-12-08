@@ -42,10 +42,12 @@ OMS2_TIG = datetime.datetime(1997, 1, 12, 10, 10, 23, 300000, tzinfo=UTC)
 # a flight-day start: the vehicle's clock starts 5,187.99 s before SRB ignition on STS-134 and 135
 CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99)
 # Space Shuttle Missions Summary, Appendix A-6 (pdf page 278), STS-81 row: orbiter 250,167 lb at SRB ignition (242,178 at
-# insertion; landing 215,337), ET 1,663,879 lb and SRB 1,298,753 lb (each, the table's average) at SRB ignition, shuttle total 4,511,011
+# insertion; landing 215,337), ET 1,663,879 lb and SRBs 1,298,753 (left, the row) and 1,298,212 lb (right, the row beneath) at SRB
+# ignition, shuttle total 4,511,011 = their sum.  vehdyn gives both boosters one weight: the mean (until 2026-12-07 the left's for
+# both, 541 lb heavy -- ledger #370)
 ORBITER_LB = 250167.0
 ET_LB = 1663879.0
-SRB_LB = 1298753.0
+SRB_LB = (1298753.0 + 1298212.0) / 2
 TAPE_ET_LB = 1662224.0           # the tape's default ET, from sts135's MASS_VEHICLE_ET shift (1,657,525 lb gave -146.05 slug)
 
 
