@@ -729,11 +729,22 @@ class Flight:
     def count(self):
         if self.a.reuplink:
             # the day-of-launch I-loads again, in OPS 9, before OPS 101: a
-            # revised DOLILU onto an already-aligned vehicle
+            # revised DOLILU onto an already-aligned vehicle.  ONLY THE
+            # MESSAGES THAT CHANGED since the snapshots were captured (the
+            # flight's "reuplink_ops"; FLY_REUPLINK_ONLY overrides), at the
+            # run's rate, with a short wait: OPS 1's IMU alignment leaves the
+            # count only ~25 s of slack before OPS 101 PRO (it is at about
+            # T-1089 s; by T-1053 the platforms are not torqued out by
+            # liftoff), PASS takes these tables only in OPS 9 (GMESTA; OPS 1's
+            # GTCUPL has no opcode 12-14, 39, 40), and a full ten-message
+            # uplink put an RTLS landing 22 kft off the runway (ledger #369,
+            # #370: 2 messages +18 s landed on the centreline, 7 +36 s did not)
+            ops = os.environ.get("FLY_REUPLINK_ONLY") or FL.get("reuplink_ops", "13,14")
             subprocess.run([sys.executable, os.path.join(PANEL, "groundstation.py"), "--port-base",
-                            str(self.base), "dolilu", os.path.join(HERE, FL["dolilu"])],
+                            str(self.base), "dolilu", os.path.join(HERE, FL["dolilu"]),
+                            "--rate", "%g" % self.a.rate, "--only", ops],
                            check=True)
-            self.wait_sim(10)
+            self.wait_sim(3)
         if not os.environ.get("FLY_NO_CRT_TIMER"):
             # THE CRT COUNTDOWN TIMER, set up as the T-3:00 hold's "CRT Countdown Timer Setup" (KSC OMI S0007.200 16-168..170, S0017.200
             # 16-416..418) has the CDPS console engineer do it, here in OPS 9: SPEC 2 (the TIME display), ITEM 17 (COUNT TO) + the
@@ -774,8 +785,8 @@ class Flight:
                     self.play("+1     keys RESUME\n", "crt-timer-end")
                     self.script_done("crt-timer-end", 60)
             self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
-        if self.truth()["gmt"] > T0 - 1030:
-            self.say("WARNING: OPS 101 PRO this late (after T-1030 s; this is T-%.0f s) misses OPS 1's IMU alignment torque-out; the navigation will be off (ledger #369)"
+        if self.truth()["gmt"] > T0 - 1065:      # measured 2026-12-07: T-1071 good, T-1053 bad (ledger #370)
+            self.say("WARNING: OPS 101 PRO this late (after T-1065 s; this is T-%.0f s) misses OPS 1's IMU alignment torque-out; the navigation will be off (ledger #369)"
                      % (T0 - self.truth()["gmt"]))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)

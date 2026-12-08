@@ -176,21 +176,24 @@ def scenario_table():
         args=["--from", "UPLINK"], stop=("--to", ["IMU"], "IMU"), logsfx="", opts=COMMON,
         crts_default=1, portview_default=False, input_default="none",
         note="Ends with the vehicle gyrocompassed on the pad.  A vehicle left there can launch by 'launch' once its snapshot is taken.")
+    # THE SNAPSHOT'S DAY-OF-LAUNCH LOADS ARE NOT THE CURRENT ONES: sts134-imu was captured after the OPS 9 uplink, so a launch from
+    # it re-uplinks the DOLILU (--reuplink, before OPS 101).  Without it the 2026-12-07 pitch table, QPOLY and TREF (ledger #370)
+    # never reach the vehicle, and on the current model the old loads set off adaptive throttling (a 67% bucket; flown 72%).
     t["launch"] = dict(
         title="Launch and ascent, from OPS 101 (the countdown from T-19 minutes) to orbit",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
-        args=["--from", "COUNT"], stop=("--to", ["TERMINAL", "ASCENT", "OMS2", "OPS2"], "OPS2"), logsfx="", opts=COMMON,
+        args=["--from", "COUNT", "--reuplink"], stop=("--to", ["TERMINAL", "ASCENT", "OMS2", "OPS2"], "OPS2"), logsfx="", opts=COMMON,
         note="OPS 101 to liftoff to OMS 2 and OPS 2.")
     t["rtls"] = dict(
         title="Return to launch site: a main engine fails during ascent, the crew aborts, and lands at KSC",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
-        args=["--from", "COUNT", "--abort", "RTLS", "--land-time", "1800"], stop=("--to", ["LAND"], "LAND"), logsfx="",
+        args=["--from", "COUNT", "--reuplink", "--abort", "RTLS", "--land-time", "1800"], stop=("--to", ["LAND"], "LAND"), logsfx="",
         opts=COMMON + ["engine", "failat", "runway", "pilot"], modes=LANDING_MODES, env_sites="ksc-navaids.txt",
         note="Fly the whole abort, from the count to the wheels stopped.")
     t["tal"] = dict(
         title="Transoceanic abort landing at Zaragoza: a main engine fails, the crew aborts, and lands in Spain",
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
-        args=["--from", "COUNT", "--abort", "TAL", "--abort-site", "ZZA", "--land-time", "1800", "--incorporate-at-land",
+        args=["--from", "COUNT", "--reuplink", "--abort", "TAL", "--abort-site", "ZZA", "--land-time", "1800", "--incorporate-at-land",
               "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "site", "pilot"],
         env_sites="zza-navaids.txt", failat_default=290.0, modes=LANDING_MODES,
         note="Fly the whole abort, from the count to the wheels stopped.")

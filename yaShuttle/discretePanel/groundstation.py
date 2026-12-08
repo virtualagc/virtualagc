@@ -559,6 +559,9 @@ def main():
     dl.add_argument("--only", metavar="OP,...", help="send only these opcodes")
     dl.add_argument("--dry-run", action="store_true", help="print the command words, send nothing")
     dl.add_argument("--gap", type=float, default=0.5, help="seconds between buffers (default 0.5)")
+    dl.add_argument("--rate", type=float, default=1.0,
+                    help="the simulation's rate (simulated seconds per wall second): the waits, which are the vehicle's polls, "
+                         "are divided by it so an uplink takes the same SIMULATED time at any rate (default 1)")
     raw = sub.add_parser("raw", help="command words as hex halfword triples")
     raw.add_argument("halfwords", nargs="+")
     args = ap.parse_args()
@@ -627,8 +630,9 @@ def main():
                 for w in words:
                     print("  %04X %04X %04X" % tuple(w))
                 continue
-            link.send_message(words, gap=args.gap)
-            time.sleep(2.0)            # GMESTA takes it on its next pass
+            r = args.rate if args.rate > 0 else 1.0
+            link.send_message(words, gap=args.gap / r)
+            time.sleep(2.0 / r)        # GMESTA takes it on its next pass (2 simulated seconds)
     elif args.cmd == "clear":
         link.send_buffer([])
         time.sleep(0.5)
