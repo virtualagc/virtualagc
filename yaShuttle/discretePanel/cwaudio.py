@@ -207,6 +207,12 @@ class Tone:
             self._warn("no audio player (ffplay, paplay or aplay; afplay on macOS)")
             return
         cmd, own_group = found
+        if own_group:
+            # A WATCHDOG in the player's own process group: when the program that started the tone is gone -- the
+            # simulation ended and its panel was killed, with no chance to call stop() -- it kills the group, so the
+            # tone does not sound on with nothing left to silence it (owner, 2026-12-08: the C&W tone after an RTLS).
+            cmd = ["sh", "-c", 'o=$1; shift; (while kill -0 "$o" 2>/dev/null; do sleep 0.5; done; kill 0) & exec "$@"',
+                   "cwaudio-watchdog", str(os.getpid())] + cmd
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
