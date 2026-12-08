@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """portview.py --setup: unpack (and, if wanted, first fetch) portview's picture archives, then convert the 500 m months.
 
-    portview.py --setup [SOURCE ...] [--months 1,5 | all | none] [--no-convert] [--keep] [--yes]
+    portview.py --setup [SOURCE ...] [--months 1,5 | all | none] [--no-convert] [--bm500-anyway] [--keep] [--yes]
 
 SOURCE is where the archives are:
   a FOLDER holding portview-*.7z (and, if it has one, portview-archives.json), or
@@ -18,7 +18,10 @@ What gets installed:
 Archives are unpacked into this folder (yaShuttle/discretePanel).  Ones fetched from a web address are checked against the
 size and SHA-256 in portview-archives.json and deleted after unpacking (--keep keeps them in portview-downloads/); ones
 already on your disk are never deleted.  Then each installed 500 m month is converted for the graphics card (a few minutes a
-month, about 2.4 GB of disk each; --no-convert leaves that to portview's first use).  Needs py7zr for the unpacking.
+month on a desktop, up to half an hour on a small computer, about 2.4 GB of disk each; --no-convert leaves that to portview's
+first use).  Before any 500 m month is fetched, unpacked or converted, the graphics card is asked whether portview can show
+it at all (S3TC textures of 10800 pixels); if not, none is installed (--bm500-anyway: install them unchecked).  Needs py7zr
+for the unpacking.
 """
 import argparse
 import hashlib
@@ -131,6 +134,42 @@ def say(text):
     print("portview --setup: " + text, flush=True)
 
 
+def check_graphics(here, a):
+    """Before any 500 m month is fetched, unpacked or converted (half an hour a month on a small computer), ask this computer's
+    graphics card whether portview could show it at all (portview.py --gl-probe: S3TC textures of 10800 pixels).  -> True to go
+    ahead; False when the card cannot, or when it could not be asked and the user says not to (or --bm500-anyway is not given and
+    nobody is there to ask)."""
+    if a.bm500_anyway:
+        return True
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        probe = {"ok": False, "why": "no desktop display here (DISPLAY is not set)"}
+    else:
+        try:
+            r = subprocess.run([sys.executable, os.path.join(here, "portview.py"), "--gl-probe"], capture_output=True, text=True,
+                               timeout=120)
+            lines = [ln for ln in r.stdout.splitlines() if ln.strip().startswith("{")]
+            probe = json.loads(lines[-1]) if lines else {"ok": False, "why": "the probe gave no answer, exit status %d" % r.returncode}
+        except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+            probe = {"ok": False, "why": str(e)}
+    if probe.get("ok") and not probe.get("bm500"):
+        say("the graphics card (%s) can show the 500 m Blue Marble" % probe.get("renderer", "?"))
+        return True
+    if probe.get("ok"):
+        say("the graphics card (%s, OpenGL %s) cannot show the 500 m Blue Marble: %s.  No 500 m month will be fetched, unpacked "
+            "or converted; portview uses the ordinary Blue Marble.  (--bm500-anyway installs them regardless, e.g. for another "
+            "computer that shares this folder.)" % (probe.get("renderer", "?"), probe.get("version", "?"), probe["bm500"]))
+        return False
+    say("could not ask the graphics card whether it can show the 500 m Blue Marble (%s).  Running --setup from the desktop, "
+        "where portview itself runs, lets it check." % probe.get("why", "?"))
+    if a.yes or not sys.stdin.isatty():
+        say("no 500 m month installed for now (--bm500-anyway installs them unchecked)")
+        return False
+    try:
+        return input("install and convert 500 m months anyway? (yes/no) [no]: ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
 def download(base, name, dest, expected_bytes, sha):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     url = base + urllib.parse.quote(name)
@@ -194,6 +233,8 @@ def main(argv, here, hooks):
     ap.add_argument("source", nargs="*", metavar="SOURCE", help="a folder, or the address of a folder on a web server")
     ap.add_argument("--months", "--month", dest="months", metavar="LIST", help="500 m months to install: 1,5 or all or none")
     ap.add_argument("--no-convert", action="store_true", help="unpack only; portview converts the 500 m pictures when first used")
+    ap.add_argument("--bm500-anyway", action="store_true",
+                    help="install the 500 m months without asking the graphics card whether it can show them")
     ap.add_argument("--keep", action="store_true", help="keep archives fetched from a web address (in portview-downloads/)")
     ap.add_argument("--yes", action="store_true", help="ask nothing")
     a = ap.parse_args(argv)
@@ -215,6 +256,11 @@ def main(argv, here, hooks):
     if OPTIONAL_ARCHIVE in cat and hooks["optional_missing"](here):
         plan.append(OPTIONAL_ARCHIVE)
     available = sorted(int(BM_RE.match(f).group(1)) for f in cat if BM_RE.match(f))
+    bm500_ok = True
+    if (available or any(month_installed(here, m) for m in range(1, 13))) and months_wanted != []:
+        bm500_ok = check_graphics(here, a)
+        if not bm500_ok:
+            available, months_wanted = [], []
     if months_wanted is None:
         remote = [m for m in available if cat["portview-bm500-%02d.7z" % m]["where"][0] == "url"]
         local = [m for m in available if m not in remote]
@@ -280,7 +326,7 @@ def main(argv, here, hooks):
     status = 0
     converter = os.path.join(here, "portview", "convert_bm500.py")
     todo = [m for m in range(1, 13) if month_installed(here, m)]          # a month already converted is a quick no-op
-    if todo and not a.no_convert and os.path.exists(converter):
+    if todo and bm500_ok and not a.no_convert and os.path.exists(converter):
         for m in todo:
             say("converting month %d for the graphics card (a few minutes)" % m)
             rc = subprocess.call([sys.executable, converter, "--month", str(m)])

@@ -204,6 +204,8 @@ if __name__ == "__main__":
         print("portview: not ready -- " + _why if _why else "portview: ready" + (", basic (without %s)" % ", ".join(_opt) if _opt else ""))
         sys.exit(_rc or (1 if _why else 0))
     _why = preflight()
+    if "--gl-probe" in sys.argv[1:] and _why is not None and _why.startswith("its essential assets"):
+        _why = None                     # --setup asks this before any asset is installed; it needs the modules, not the assets
     if "--check" in sys.argv[1:]:
         if _why is None:
             _opt = optional_missing(os.path.dirname(os.path.abspath(__file__)))
@@ -1635,6 +1637,51 @@ REDUCED_BELOW_KB = 3 * 1024 * 1024
 FULL_NEEDS_FREE_KB = 1600 * 1024
 
 
+BM500_QUARTER_PX = 10800
+
+
+def bm500_unusable(exts, largest):
+    """Why this GL cannot show the 500 m Blue Marble (BC1 quarters of 10800 pixels), or None.  One test for portview and for
+    portview.py --setup, which asks it (--gl-probe) before downloading or converting any month."""
+    if "GL_EXT_texture_compression_s3tc" not in exts:
+        return "this GL has no S3TC (BC1) compressed textures"
+    if largest < BM500_QUARTER_PX:
+        return "this GL's largest texture is %d pixels, under the %d the tiles need" % (largest, BM500_QUARTER_PX)
+    return None
+
+
+def gl_probe():
+    """portview.py --gl-probe: make the same kind of GL context portview draws with, off screen, and print one JSON line
+    about it: {"ok": true, "renderer": ..., "version": ..., "bm500": null or why not}, or {"ok": false, "why": ...}."""
+    import json
+    try:
+        fmt = QtGui.QSurfaceFormat()
+        fmt.setVersion(4, 1)
+        fmt.setProfile(QtGui.QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+        QtGui.QSurfaceFormat.setDefaultFormat(fmt)
+        app = QtGui.QGuiApplication(sys.argv[:1])
+        surface = QtGui.QOffscreenSurface()
+        surface.setFormat(fmt)
+        surface.create()
+        ctx = QtGui.QOpenGLContext()
+        ctx.setFormat(fmt)
+        if not ctx.create() or not ctx.makeCurrent(surface):
+            print(json.dumps({"ok": False, "why": "no OpenGL 4.1 context could be made"}))
+            return 1
+        exts = {GL.glGetStringi(GL.GL_EXTENSIONS, i).decode() for i in range(GL.glGetIntegerv(GL.GL_NUM_EXTENSIONS))}
+        largest = int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE))
+        print(json.dumps({"ok": True, "renderer": GL.glGetString(GL.GL_RENDERER).decode(errors="replace"),
+                          "version": GL.glGetString(GL.GL_VERSION).decode(errors="replace"),
+                          "maxTexture": largest, "s3tc": "GL_EXT_texture_compression_s3tc" in exts,
+                          "bm500": bm500_unusable(exts, largest)}))
+        ctx.doneCurrent()
+        del app
+        return 0
+    except Exception as e:
+        print(json.dumps({"ok": False, "why": "%s: %s" % (type(e).__name__, e)}))
+        return 1
+
+
 def gpu_memory_kb():
     """The GPU's memory, kB, where the driver says (NVIDIA, AMD): (total,
     free now), either None if not said; (None, None) for shared memory.
@@ -1962,8 +2009,9 @@ class FineEarth(object):
             largest = int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE))
         except Exception:
             return
-        if "GL_EXT_texture_compression_s3tc" not in exts or largest < 10800:
-            print("portview: no 500 m Blue Marble (this GL has no S3TC textures of 10800 pixels)")
+        why = bm500_unusable(exts, largest)
+        if why:
+            print("portview: no 500 m Blue Marble (%s)" % why)
             return
         self.storage = "GL_ARB_texture_storage" in exts
         n = 4 * int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0"))
@@ -5775,4 +5823,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if "--gl-probe" in sys.argv[1:]:    # what portview.py --setup asks before fetching or converting the 500 m months
+        sys.exit(gl_probe())
     sys.exit(main())
