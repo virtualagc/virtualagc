@@ -62,6 +62,11 @@ TAPE_ET_LB = 1662224.0           # the tape's default ET, from sts135's MASS_VEH
 # 25,915, a + 49-53 nmi, 0.5 deg) put MECO 6.6 nmi low and 45 ft/s fast, the post-OMS-2 apsis line 14 deg off and OMS-2
 # at 82 ft/s for 75.5.
 MECO_VI = 25880.0
+# VDMAG, the day-of-launch MECO velocity (DOLILU message 96; the tape's CGGS_V_MAG_MECO_NOM stays MECO_VI, so the volumes and the
+# snapshots stamped for them do not change): after the 2026-12-07 engine and weight corrections (ledger #370) the cutoff
+# overshoots MECO_VI by 12 ft/s more than run9's bias (resnap P2: Vi 25,890 after tail-off against the tracked 25,878 coasted to
+# the same time), which put the coast's apogee at 167.5 nmi; at 25,868, 159.7 (resnap t96; tracked 160.1)
+MECO_VDMAG = 25868.0
 MECO_ALT_NMI = 57.41
 MECO_FPA_DEG = 0.571
 # OMS-2's aim, osculating at the cutoff, from the same tracked state (the Missions Summary's 159.9 x 84.9 are mean-element
@@ -316,7 +321,7 @@ def main():
         elif m["op"] == 96:
             for f in m["fields"]:
                 if f.get("name") == "VDMAG":
-                    f["E"] = MECO_VI
+                    f["E"] = MECO_VDMAG
         elif m["op"] == 37:
             for f in m["fields"]:
                 n = f.get("name", "")
@@ -343,7 +348,7 @@ def main():
               "epoch": CLOCK_START.strftime("%Y-%m-%dT%H:%M:%S"), "t0": t0, "gmtlo": [12, 9, 27, 20.0],
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": OMS2_HP_OSC, "oms2_ha": OMS2_HA_OSC, "apsis_eq": True, "oms2_ahead": OMS2_AHEAD,
               "orbiter_kg": round(a.orbiter_lb * 0.45359237),
-              "reuplink_ops": "11,13,14,39",
+              "reuplink_ops": "11,13,14,39,96",
               "env": {"YAGPC_VEHDYN_ET_INERT_LB": "66353", "YAGPC_VEHDYN_SSME_ISP": "453.18", "YAGPC_VEHDYN_SRB_PC50_S": "120.41", "YAGPC_VEHDYN_FUEL_BIAS_LB": "884",
                       "YAGPC_VEHDYN_SOUNDING": CAPE_SOUNDING, "YAGPC_SSME_K104": "104",
                       "YAGPC_VEHDYN_SRB_ISP": "268.6", "YAGPC_VEHDYN_SRB_IAT": "296.885",
