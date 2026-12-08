@@ -103,8 +103,7 @@ OPTIONS = {
     "failat":   ("seconds after liftoff at which it fails", float, 150.0),
     "runway":   ("runway at KSC (15 or 33)", int, 15),
     "site":     ("TAL landing site (a site code in the tape's runway table: ZZA Zaragoza, MRN Moron, FMI Istres, ...)", str, "ZZA"),
-    "pilot":    ("who flies it: auto (the flight software's autoland; landings only), app (the piloting app) or manual (you, with the hand controllers)"
-                 " -- landings default to auto, rendezvous and undocking to app", str, "auto"),
+    "pilot":    ("who flies it: pass, wizard, or pilot", str, "pass"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
     "when":     ("GMT (DDD/HH:MM:SS) or MET (DDD/HH:MM:SS with a leading M, e.g. M001/12:00:00) to be at", str, ""),
@@ -146,9 +145,18 @@ STS134_STARTS = {
 
 
 # WHO FLIES (pilotmode.py): the choices a scenario offers for what a crew would fly by hand.  A landing has the flight software's own
-# autoland as well as the piloting app and a person; rendezvous, docking and undocking (PASS does not do those) have no "auto".
-LANDING_MODES = ("auto", "app", "manual")
-PROXOPS_MODES = ("app", "manual")
+# autoland as well as the piloting app and a person; rendezvous, docking and undocking (PASS does not do those) have no "pass".
+# The wizard's names -- pass (the flight software), wizard (the piloting app), pilot (you) -- and the drivers' --pilot-mode names.
+LANDING_MODES = ("pass", "wizard", "pilot")
+PROXOPS_MODES = ("wizard", "pilot")
+PILOT_DRIVER_MODE = {"pass": "auto", "wizard": "app", "pilot": "manual"}
+PILOT_OLD_NAMES = {v: k for k, v in PILOT_DRIVER_MODE.items()}
+
+
+def pilot_question(sc):
+    """'who flies it: pass, wizard, or pilot', or 'who flies it: wizard or pilot': the choices this scenario offers."""
+    m = list(sc.get("modes", ("pass",)))
+    return "who flies it: " + (" or ".join(m) if len(m) <= 2 else ", ".join(m[:-1]) + ", or " + m[-1])
 
 
 def duration_text(secs):
@@ -201,18 +209,18 @@ def scenario_table():
         title="Rendezvous with the ISS and docking, from the ground uplink on flight day 3 to the hard mate",
         need="orbit", snap="ST4-rndz-dock-T1no136/sts134r-uplink", capture="sts134r-uplink", driver="fly_return.py",
         args=["--from", "RNDZNAV", "--targets", TARGETS], stop=("--to", ["DOCK"], "DOCK"), logsfx="", opts=COMMON + ["predictor", "pilot"],
-        modes=PROXOPS_MODES, pilot_default="app", crts_default=4, views_default="front,up,left,right,cctv,rpop",
+        modes=PROXOPS_MODES, pilot_default="wizard", crts_default=4, views_default="front,up,left,right,cctv,rpop",
         note="About 4.6 hours of flight time.  'pilot' chooses who flies the close-in legs (R-bar, the pitch maneuver, the fly-around, the V-bar, "
-             "the hold and the final approach to the hard mate) with the hand controllers: the piloting app, or you (the burns and trims before "
+             "the hold and the final approach to the hard mate) with the hand controllers: wizard (the piloting app) or pilot (you; the burns and trims before "
              "them, and the cue-card keystrokes, stay the program's).")
     t["undock"] = dict(
         title="Undocking and fly-around, from the hatch closed to the separation burn SEP3",
         need="orbit", snap="ST3b-undock-return/sts134r-start", capture="sts134r-start", driver="fly_undock.py",
         args=["--from", "SEPCFG", "--targets", TARGETS_UNDOCK], stop=("--to", ["SEP3"], "SEP3"), logsfx="",
-        opts=COMMON + ["predictor", "pilot"], modes=PROXOPS_MODES, pilot_default="app", crts_default=4,
+        opts=COMMON + ["predictor", "pilot"], modes=PROXOPS_MODES, pilot_default="wizard", crts_default=4,
         views_default="front,up,left,right,aft,cctv,rpop",
         note="About 5.5 hours of flight time.  'pilot' chooses who flies the undocking pulses, the burns and trims of the fly-around and the "
-             "separation burns with the hand controllers (and the fly-around's pitch with the aft RHC): the piloting app, or you (the DAP "
+             "separation burns with the hand controllers (and the fly-around's pitch with the aft RHC): wizard (the piloting app) or pilot (you; the DAP "
              "and switch changes and the cue-card keystrokes stay the program's).")
     t["return"] = dict(
         title="Return coast: from the separation burn SEP3, through the days on orbit, to the deorbit preparations (ORBIT)",
@@ -664,8 +672,8 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         argv += ["--layout", os.path.join(HERE, o["layout"])]
     if scn_id == "rtls":
         argv += ["--rtls-runway", str(o["runway"])]
-    if o.get("pilot") and o["pilot"] != sc.get("pilot_default", "auto") and "pilot" in sc["opts"]:   # who flies it (pilotmode.py); the default is what no option means
-        argv += ["--pilot-mode", o["pilot"]]
+    if o.get("pilot") and o["pilot"] != sc.get("pilot_default", "pass") and "pilot" in sc["opts"]:   # who flies it (pilotmode.py); the default is what no option means
+        argv += ["--pilot-mode", PILOT_DRIVER_MODE[o["pilot"]]]
     if scn_id == "landing" and "runway" in sc["opts"] and str(o.get("runway")) == "33":
         env["FLY_LANDING_RUNWAY"] = "33"
     if "engine" in o:
@@ -1108,6 +1116,8 @@ def interview_and_run(a, asker, settings):
         if k not in OPTIONS:
             sys.exit("flightwizard: unknown option %s (--list-options)" % k)
         mine[k] = coerce(k, v)
+    if mine.get("pilot") in PILOT_OLD_NAMES:          # auto/app/manual: what an earlier version called them
+        mine["pilot"] = PILOT_OLD_NAMES[mine["pilot"]]
     changed = False
     start = mine.pop("start", "")
     if scn_id in STARTS:
@@ -1143,6 +1153,8 @@ def interview_and_run(a, asker, settings):
             q = OPTIONS[k][0]
             if k == "stop":
                 q += " (%s)" % ", ".join(sc["stop"][1])
+            elif k == "pilot":
+                q = pilot_question(sc)
             print("  %-10s %-14s %s" % (k, "" if v is None else v, q))
         choice = asker.ask("Keep these, change some, or reset to the distribution defaults? (k/c/r)", "k", str, ("k", "c", "r"))
         changed = choice != "k"
@@ -1159,14 +1171,14 @@ def interview_and_run(a, asker, settings):
                 if k == "when":
                     mine[k] = asker.ask(q, mine.get(k) or "", str)
                 elif k == "pilot":
-                    mine[k] = asker.ask(q + " (%s)" % ", ".join(sc["modes"]), mine[k], str, sc["modes"])
+                    mine[k] = asker.ask(pilot_question(sc), mine[k], str, sc["modes"])
                 else:
                     mine[k] = asker.ask(q, mine[k], kind, clearable=k in CLEARABLE)
             if "stop" in visible(sc, mine):
                 mine["stop"] = asker.ask("%s (%s)" % (OPTIONS["stop"][0], ", ".join(sc["stop"][1])), mine["stop"], str, sc["stop"][1])
-    if "pilot" in mine and mine["pilot"] not in sc.get("modes", ("auto",)):
-        sys.exit("flightwizard: pilot=%s is not offered for %s (here: %s)" % (mine["pilot"], scn_id, ", ".join(sc.get("modes", ("auto",)))))
-    if mine.get("pilot") == "manual" and mine.get("input") == "none":
+    if "pilot" in mine and mine["pilot"] not in sc.get("modes", ("pass",)):
+        sys.exit("flightwizard: pilot=%s is not offered for %s (here: %s)" % (mine["pilot"], scn_id, ", ".join(sc.get("modes", ("pass",)))))
+    if mine.get("pilot") == "pilot" and mine.get("input") == "none":
         print("(flying by hand needs the hand controllers: input virtual instead of none)")
         mine["input"] = "virtual"
     if mine.get("keys") and not os.path.isfile(os.path.join(HERE, mine["keys"])):
@@ -1248,7 +1260,7 @@ def interview_and_run(a, asker, settings):
     env.update({k: v for k, v in venv.items()})
 
     shown = "cd %s && %s%s" % (shlex.quote(cwd), (env_prefix(env) + " ") if env_prefix(env) else "", " ".join(map(shlex.quote, argv)))
-    manual_landing = mine.get("pilot") == "manual" and sc.get("modes") == LANDING_MODES
+    manual_landing = mine.get("pilot") == "pilot" and sc.get("modes") == LANDING_MODES
     if mode in ("print", "both"):
         print("\n%s\n" % shown)
         if manual_landing:
