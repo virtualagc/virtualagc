@@ -111,18 +111,18 @@
       0.335323,
       0.317098,
       0.316657,
-      0.316643,
-      0.318664,
-      0.32147,
-      0.312504,
-      0.309495,
-      0.314562,
-      0.311769,
-      0.316432,
-      0.320755,
-      0.313737,
-      0.321525,
-      0.32389,
+      0.302299,
+      0.304304,
+      0.307087,
+      0.298193,
+      0.295208,
+      0.300235,
+      0.297464,
+      0.30209,
+      0.306378,
+      0.299417,
+      0.307142,
+      0.309487,
       0.320479,
       0.313118,
       0.308386,
@@ -137,7 +137,7 @@
       0.141286,
       0.117247
      ],
-     "name": "THET(1,1-30), tan(theta/4).  RE-SHAPED 2026-12-07 (ledger #370) with the same changes as STS-134's table that day, from the previous table (a copy of STS-134's 2026-10 table, with its rise to 78.8 deg near Vrel 1,280-1,696 ft/s that lofted the stack): -3 deg at Vrel 330-1,138, -4 at 1,259-1,436, -7 at 1,524-2,128, -3 at 2,300, +2.5 at 2,530-3,450, +0.5 at 4,025-4,370.  Flight s81fin (from the fresh-IPL COUNT capture, DOLILU re-uplinked, S81-whole, SSMEs at 104.0%, rate 3): max-q 676 psf at T+54 (was 645; flown 719 at T+53, Missions Summary 717 P / 719 A); guided MECO at T+514.28 with the ET low-level sensors still wet (was a low-level depletion cutoff at 514.68; flown shutdown 511.81).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
+     "name": "THET(1,1-30), tan(theta/4).  RE-SHAPED 2026-12-07 (ledger #370) with the same changes as STS-134's table that day, from the previous table (a copy of STS-134's 2026-10 table, with its rise to 78.8 deg near Vrel 1,280-1,696 ft/s that lofted the stack): -3 deg at Vrel 330-1,138, -4 at 1,259-1,436, -7 at 1,524-2,128, -3 at 2,300, +2.5 at 2,530-3,450, +0.5 at 4,025-4,370.  Flight s81fin (from the fresh-IPL COUNT capture, DOLILU re-uplinked, S81-whole, SSMEs at 104.0%, rate 3): max-q 676 psf at T+54 (was 645; flown 719 at T+53, Missions Summary 717 P / 719 A); guided MECO at T+514.28 with the ET low-level sensors still wet (was a low-level depletion cutoff at 514.68; flown shutdown 511.81).  A further -3 deg at Vrel 604-1,696 (2026-12-07, with the flight base axial force) to STS-81's flown max-q (719 psf at T+53, Missions Summary 717 P / 719 A): flight s81g max-q 727 psf at T+54 (-2 deg 712 at T+49, -4 deg 735 at T+54), MECO 512.80 (flown 511.81).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
     }
    ]
   },
@@ -174,15 +174,15 @@
     {
      "E": [
       66.0,
-      782.0,
-      1473.0,
+      787.0,
+      1503.0,
       10000.0
      ],
-     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle, re-read 2026-12-07 on the re-shaped pitch table and the flight base axial force: flight s81fb3 70->69% at T+31.28, 104% at T+61.36 (flown 31.11 / 60.71)"
+     "name": "QPOLY(1-4): Vrel at STS-81's flown throttle times T+4.2, 31.1, 60.7 s (Mission Report Table I) on the simulated vehicle (2026-12-07 table, flight base axial force): flight s81g 70% at T+31.28, 104% at T+61.20 (flown 31.11 / 60.71)"
     },
     {
-     "E": 20.8,
-     "name": "TREF_ADJUST: guidance sees TDEL +0.24 s, STS-81's flown value (Missions Summary -0.04 P / -0.238 A, printed with the opposite sign to PASS's CGGV_TDEL_ADJUST: predicted inside the 0.21 s deadband, bucket 67; actual outside it, bucket 70).  Flight s81fb3: TDEL +0.242, adaptive throttling raises the 67% I-load by ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +2 to 69 (flown 70): +3 from the flown TDEL needs QPOLY3 - QPOLY2 <= 428 ft/s, our vehicle's Vrel span between the flown times is 691 -- ledger #370"
+     "E": 20.62,
+     "name": "TREF_ADJUST: set so adaptive throttling raises the 67% bucket I-load to the flown 70%: +ROUND(THRT_FACL 4500 x TDEL / (QPOLY3 - QPOLY2)) = +3 needs TDEL >= 0.40 s on our QPOLY spacing (716 ft/s); flight s81g TDEL +0.42, bucket 70.  The flight's TDEL was +0.238 in PASS's sign (Missions Summary -0.04 P / -0.238 A, printed with the opposite sign), which gives +3 only with a spacing <= 428 ft/s: the bucket level is matched, the TDEL is not -- ledger #370"
     }
    ]
   },
