@@ -5024,7 +5024,7 @@ class ControlWindow(QtWidgets.QWidget):
         row2.addWidget(self.dvalue)
         bl.addLayout(row2)
         lay.addWidget(box)
-        pbox = QtWidgets.QGroupBox("Performance (for a slow graphics card; remembered for the next run)")
+        pbox = QtWidgets.QGroupBox("Persistent GPU Performance Settings")
         pl = QtWidgets.QVBoxLayout(pbox)
         fr = QtWidgets.QHBoxLayout()
         fr.addWidget(QtWidgets.QLabel("Frames a second, each view:"))
