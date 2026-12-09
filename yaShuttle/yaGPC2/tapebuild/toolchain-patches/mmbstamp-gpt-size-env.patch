@@ -1,0 +1,13 @@
+diff --git a/src/ap101Utils/mmbstamp.py b/src/ap101Utils/mmbstamp.py
+index 80b74cc..fb94a7e 100644
+--- a/src/ap101Utils/mmbstamp.py
++++ b/src/ap101Utils/mmbstamp.py
+@@ -84,7 +84,7 @@ from ap101Utils.conlayout import (Z1_POOL_START_HW,
+                                   default_protected as _class_default)
+ from ap101Utils.libModule import LibModule
+ 
+-GPT_SIZE = 1093                  # #PFCMGPT halfwords (64 + 3*343)
++GPT_SIZE = int(__import__("os").environ.get("MMB_GPT_SIZE", 1093))  # #PFCMGPT halfwords (64 + 3*343); OI-30.17 declares 64 + 1000
+ CPHA_SIZE = 57                   # #PCDCPHA halfwords (19 rows x 3 areas)
+ GPT_CSECT = "#PFCMGPT"
+ CPHA_CSECT = "#PCDCPHA"

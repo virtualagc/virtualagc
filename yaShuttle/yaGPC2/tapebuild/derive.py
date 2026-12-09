@@ -141,9 +141,11 @@ print("  pchsrc: %d" % len(os.listdir(pch)))
 # per-phase csect tables
 xs = os.path.join(WORK, "extsyms")
 os.makedirs(xs, exist_ok=True)
-for ph, cfg in PHASE_CONFIG.items():
+# NO_EXTSYMS=1 (OI-30.17): there is no DASS dump of that release to pin
+# csect addresses to, so no tables.  Unset, nothing here changes.
+for ph, cfg in ({} if os.environ.get("NO_EXTSYMS") else PHASE_CONFIG).items():
     src = json.load(open(os.path.join(PFS, "mafgen", "csects-%s.json" % cfg)))
     tab = {k: {f: v[f] for f in ("start", "end", "type") if f in v}
            for k, v in src.items()}
     open(os.path.join(xs, "extsyms-ph%s.json" % ph), "w").write(json.dumps(tab))
-print("  extsyms: %d per-phase tables" % len(PHASE_CONFIG))
+print("  extsyms: %d per-phase tables" % (0 if os.environ.get("NO_EXTSYMS") else len(PHASE_CONFIG)))

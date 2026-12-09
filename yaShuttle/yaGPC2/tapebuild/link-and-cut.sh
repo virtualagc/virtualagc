@@ -69,11 +69,14 @@ for p in 1 2 3 4 5 6 7 8 9 10 12 13 14 15 18 23 24 25; do
   # Each phase gets the csect table of its own configuration (phase 2:
   # SSW's); 13 its own pins; 1 and 10 NONE (pinning PHASE10 strips 97% of
   # GPCIPL).
+  # NO_EXTSYMS=1 (OI-30.17): no dump to pin to, so no csect tables at all.
+  if [ -z "${NO_EXTSYMS:-}" ]; then
   [ $p -eq 13 ] && extra="--external-syms $IN/extsyms-13.json"
   case $p in
     2|3|4|5|6|7|8|9|12|14|15|18)
       extra="--external-syms $WORK/extsyms/extsyms-ph$(printf %02d $p).json" ;;
   esac
+  fi
   out=$(PYTHONPATH=$S timeout 1800 python3 -m con80.con80build --phase $p --root $T \
         --src $P --src $T/SSSRC --src $T/APPLSRC --out $C --link $lib $extra \
         --generate-stacks 256 2>&1)
@@ -101,6 +104,7 @@ grep -E '^PHASE' $WORK/xres.log \
   | awk '{r += $2} / still unresolved/ {split($0, a, ", "); for (i in a) if (a[i] ~ /still unresolved/) {split(a[i], b, "/"); u += b[2] + 0}} END {printf "    %d site(s) resolved, %d left unresolved (must be 2)\n", r, u; exit (u != 2)}' \
   || { grep -B2 -A6 'still unresolved' $WORK/xres.log | grep -v ' 0 symbol' >&2; exit 1; }
 
+if [ -z "${NO_EXTSYMS:-}" ]; then
 echo "  4c. root pool words whose target no phase links"
 PYTHONPATH=$S python3 - "$C" "$IN/zcon-pool-unlinked.json" <<'PYEOF'
 import json, sys, os; sys.path.insert(0, os.environ["C80SRC_RESOLVED"])
@@ -123,6 +127,7 @@ for name, w in sorted(words.items()):
 lib.write(p)
 PYEOF
 [ $? -eq 0 ] || exit 1
+fi
 
 echo "  5a. FCMSSLPT into PHASE10.lib"
 PYTHONPATH=$S python3 - "$C" "$T" <<'PYEOF'
