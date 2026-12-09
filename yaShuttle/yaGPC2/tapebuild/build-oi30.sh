@@ -16,7 +16,11 @@
 #     MMB_GPT_SIZE=1093 tells the stamper (toolchain-patches/mmbstamp-gpt-size-env.patch).
 #   * OI-30's FCMMGBOV cannot load an overlay load block in upper memory (hw >= 0x40000),
 #     so LNK101_FIRSTFIT_LIMIT_HW=0x40000 places what no CON80 card places (the autocalled
-#     csects) in the first hole below it (toolchain-patches/lnk101-firstfit-below-limit.patch).
+#     csects) in the first hole below it (toolchain-patches/lnk101-oi30-placement.patch).
+#   * stacks: with no csect table lnk101 sizes each stack from a call-chain estimate that
+#     came out far too small (@0VG9OPS 108 hw against OI-34's 246; the OPS 9 process
+#     overran it).  LNK101_STACK_FLOOR_JSON gives each stack at least the size OI-34's
+#     flight image allocated (stack sizes only, taken from $PFS/mafgen at build time).
 #   * objects: compilePASS --no-csects --sdl --release=OI301700 (no dfg decks in OI-30:
 #     the display formats are already HAL/S).
 # OBJ_REUSE=<tree> reuses that tree's objects/ and SDFLIB/ (skips the 40-minute compile).
@@ -41,7 +45,7 @@ sed -n '/^FORK=/p;/^UPSTREAM=/p' "$HERE/build.sh" > "$WORK/.stage0.env"
 } > "$WORK/.stage0.sh"
 bash "$WORK/.stage0.sh" "$WORK" || die "stage 0/0b"
 SDL="$WORK/nsts-sdl-dps"
-for p in mmbstamp-gpt-size-env lnk101-firstfit-below-limit; do
+for p in mmbstamp-gpt-size-env lnk101-oi30-placement; do
   git -C "$SDL" apply --check "$HERE/toolchain-patches/$p.patch" 2>/dev/null \
     && git -C "$SDL" apply "$HERE/toolchain-patches/$p.patch" \
     || git -C "$SDL" apply --check -R "$HERE/toolchain-patches/$p.patch" 2>/dev/null \
@@ -80,7 +84,16 @@ NO_EXTSYMS=1 PFS="$PFS" python3 "$HERE/derive.py" "$T" "$W" "$ASM/ASM101Sa" || d
 echo "### 4-7. link, resolve, stamp, cut, splice"
 ln -sfn "$T/lib/runtime/RUN"  "$SDL/build/lib/runtime/RUN"
 ln -sfn "$T/lib/runtime/ZCON" "$SDL/build/lib/runtime/ZCON"
-NO_EXTSYMS=1 MMB_GPT_SIZE=1093 LNK101_FIRSTFIT_LIMIT_HW=0x40000 DPS="$DPS" \
+python3 - "$PFS" "$W/stack-floor.json" <<'PYEOF' || die "stack floor"
+import json, glob, os, sys
+fl = {}
+for f in glob.glob(os.path.join(sys.argv[1], "mafgen", "csects-*.json")):
+    for k, v in json.load(open(f)).items():
+        if k.startswith("@") and "start" in v and "end" in v:
+            fl[k] = max(fl.get(k, 0), v["end"] - v["start"] + 1)
+json.dump(fl, open(sys.argv[2], "w"))
+PYEOF
+NO_EXTSYMS=1 MMB_GPT_SIZE=1093 LNK101_FIRSTFIT_LIMIT_HW=0x40000 LNK101_STACK_FLOOR_JSON="$W/stack-floor.json" DPS="$DPS" \
   T="$T" S="$SDL/src" WORK="$W" IN="$HERE/inputs" TOOLS="$TOOLS" DFG="$WORK/dfg" \
   bash "$HERE/link-and-cut.sh" || die "link-and-cut.sh"
 echo "### done -> $W/OI340700-v44boot.mmv"

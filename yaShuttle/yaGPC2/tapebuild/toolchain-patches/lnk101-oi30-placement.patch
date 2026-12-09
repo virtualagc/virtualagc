@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..39b1df6 100644
+index ee7ccd4..446e1b0 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,7 +662,36 @@ class Linker:
@@ -48,3 +48,23 @@ index ee7ccd4..39b1df6 100644
  
              log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
                       f"({section.length} bytes){' [' + label + ']' if label else ''}")
+@@ -1858,6 +1889,19 @@ class Linker:
+             if sizeHW <= 0:
+                 continue
+ 
++            # LNK101_STACK_FLOOR_JSON (OI-30.17 build): {stack name: halfwords},
++            # the sizes OI-34's flight image allocated.  The call-chain sizer is
++            # an ESTIMATE; for a release with no csect table it came out far
++            # too small (@0VG9OPS 108 hw against 246), and the process then
++            # overran its stack at the first OPS transition.  Unset: unchanged.
++            _fl = os.environ.get("LNK101_STACK_FLOOR_JSON")
++            if _fl:
++                if not hasattr(self, "_stackFloor"):
++                    self._stackFloor = json.load(open(_fl))
++                _f = int(self._stackFloor.get(symName, 0))
++                if _f > sizeHW:
++                    log.info(f"stack '{symName}': size {sizeHW} -> {_f} hw (floor)")
++                    sizeHW = _f
+             sizeBytes = AddrDisp.from_hw(sizeHW)
+             module = self._getOrCreateSyntheticModule("<generated-stacks>", 
+                                                       "<stacks>")
