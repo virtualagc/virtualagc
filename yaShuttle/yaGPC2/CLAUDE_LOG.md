@@ -13,3 +13,18 @@ Staging area for documentation updates.  Append timestamped entries as
 - STS-81 SSME flow Isp now the MPS tag 453.18 (was the flight-derived 453.59, which is extra thrust at predicted flow, not less flow); as STS-134's 452.07. Run s81tag MECO ~512.72 net (511.81 flown): residual ~0.9 s. Thrust half +0.09% only -0.08 s, not modelled (ledger #370).
 - STS-134 SSME thrust now documented Block II 490,847 lbf at 104.5% (K104 104.436; NTRS 20120001539): MECO ~502.04 net, 0.24 s from NASA's prediction 8:21.8. STS-81 SRBs at the mean of A-6's left/right rows (was 541 lb heavy). Both flights share a ~0.3-0.7 s late residual vs prediction; SRB sep Pc50+3.2 s vs flown +4.4-5.3 is open (ledger #370).
 - 2026-12-08: STS-81 VDMAG (DOLILU msg 96) 25,868 so the post-MECO apogee is 160.9 nmi (tracked 160.1; was 167.5 after the engine fix); tape unchanged. Snapshot retake in ~/work/resnap (ledger #370).
+
+### [2026-12-08] Target: discretePanel/README (portview setup section)
+- portview.py --setup now asks the graphics card (new portview.py --gl-probe, off-screen GL 4.1 context, one JSON line) before fetching/unpacking/converting any 500 m month; S3TC + 10800-px textures required (bm500_unusable(), shared with portview's own runtime test). Cannot -> none installed, says why; no display/probe failure -> asks (tty) or installs none; --bm500-anyway overrides. Conversion time noted as up to ~30 min/month on a small computer (Pi).
+
+### [2026-12-08] Target: discretePanel/README (flightwizard pilot option)
+- flightwizard "pilot" values renamed pass/wizard/pilot (were auto/app/manual; old names still accepted); prompt now "who flies it: pass, wizard, or pilot" (rendezvous/undock: "wizard or pilot"); default pass for landings, wizard for proxops. Drivers' --pilot-mode keeps auto/app/manual.
+
+### [2026-12-08] Target: discretePanel/README (flightwizard --cleanup; C&W tones)
+- flightwizard --cleanup (alias --clean): ends leftovers on every port base the wizard recorded starting a run on (local/started-runs.json) plus 30000, or only --port-base N; also ends C&W tone players with no panelO6 ancestor. Wizard prints the hint after each run. cwaudio players now carry a watchdog that kills them when their owner dies. Stop the C&W tone: MASTER ALARM pushbutton, F2 (fwd) or A7 (aft).
+
+### [2026-12-08] Target: PHASES.md
+- Snapshot retake after #370 done: STS-81 OI-34 (73 snaps, OMS-2 91.7 ft/s accepted) and STS-134 (195 snaps; IPL/ST6/ST2/ST4 retaken, ST3b/ST3c/ST5 kept; dock capture 0.9 in off axis, hard mate). Both archives gate + --scrub-check PASS. Commit pending owner OK.
+
+### [2026-12-08] Target: portview.py
+- BareSite: a TAL site (ben, mrn, zza) with no imagery installed still gets its runway (PAVEMENT) on the flat plane at field height (uSiteOn=2); fly_sts134 always passes ksc,SITE and NOTEs a missing sites/SITE. setup_assets newer_here(): a local portview-optional/essential archive that holds files not installed is unpacked again (an old copy of the optional archive lacked ben/mrn and --setup said "nothing to unpack"). Pi had the 11-13 copy; stale dropbox copy removed.

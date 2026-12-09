@@ -2346,7 +2346,7 @@ class Resources(object):
                                     else np.zeros((2, 4, 3), np.uint8))
         self.waterTex = upload("water mask", make_mask_texture, load_gray(WATERMASK))
         self.ringTex = []
-        if self.site is not None:
+        if self.site is not None and not self.site.bare:
             for k, img in enumerate(self.site.images):
                 self.ringTex.append(upload("site ring %d" % k, make_ring_texture, img, compress=k > 0))
             self.patchTex = [upload("site patch", make_ring_texture, img, compress=False)
@@ -2460,7 +2460,12 @@ class Resources(object):
             return
         gap = [(float(np.linalg.norm(o_ef - x.ef)) - x.reach, x) for x in self.allSites if x is not self.site]
         g, target = min(gap, key=lambda c: c[0])
-        if g < SITE_LOAD_MARGIN:
+        if g < SITE_LOAD_MARGIN and target.bare:          # nothing to upload: its runway is drawn from now
+            self.drop_site()
+            self.site = target
+            print("portview: leaving the imagery of %s; %s has none installed, only its runway is drawn" % (
+                "none" if self.siteName is None else self.siteName, target.name), flush=True)
+        elif g < SITE_LOAD_MARGIN:
             self.drop_site()
             self.stream = SiteStream(target)
             print("portview: leaving the imagery of %s; %s streaming in" % (
@@ -3046,7 +3051,8 @@ vec3 runwaySurface(vec3 albedo, vec3 enu) {
 vec3 siteImagery(vec3 albedo, float lon, float lat, vec3 enu, float water) {
     float land = 1.0 - water;
     if (uSiteOn == 0) return albedo;
-    vec2 uv3 = vec2((lon - uRingFar[1].x) / (uRingFar[1].z - uRingFar[1].x),
+    if (uSiteOn == 2) return runwaySurface(albedo, enu);           // a site with no imagery installed: its runway alone (BareSite)
+    vec2 uv3 =vec2((lon - uRingFar[1].x) / (uRingFar[1].z - uRingFar[1].x),
                     (uRingFar[1].w - lat) / (uRingFar[1].w - uRingFar[1].y));
     vec2 uv2 = vec2((lon - uRingFar[0].x) / (uRingFar[0].z - uRingFar[0].x),
                     (uRingFar[0].w - lat) / (uRingFar[0].w - uRingFar[0].y));
@@ -3343,12 +3349,70 @@ PAVEMENT = {
 }
 
 
+def site_frame(lat_deg, lon_deg, h):
+    """(Earth-fixed position, ECEF-to-ENU matrix, prime vertical radius, meridian radius) of a place on PASS's ellipsoid, h m up."""
+    e2 = 1.0 - (EARTH_B / EARTH_A) ** 2
+    lat, lon = math.radians(lat_deg), math.radians(lon_deg)
+    sl, cl, so, co = math.sin(lat), math.cos(lat), math.sin(lon), math.cos(lon)
+    Nr = EARTH_A / math.sqrt(1.0 - e2 * sl * sl)
+    Mr = EARTH_A * (1.0 - e2) / (1.0 - e2 * sl * sl) ** 1.5
+    ef = np.array([(Nr + h) * cl * co, (Nr + h) * cl * so, (Nr * (1.0 - e2) + h) * sl])
+    return ef, np.array([[-so, co, 0.0], [-sl * co, -sl * so, cl], [cl * co, cl * so, sl]]), Nr, Mr
+
+
+def pavement_enu(pv, ef0, ef_to_enu, h):
+    """uRwyA, uRwyB of a PAVEMENT entry in the frame of a site at ef0: centre and direction, and the half sizes."""
+    e2 = 1.0 - (EARTH_B / EARTH_A) ** 2
+    def enu_of(la, lo):
+        s_, c_, so_, co_ = math.sin(la), math.cos(la), math.sin(lo), math.cos(lo)
+        N_ = EARTH_A / math.sqrt(1.0 - e2 * s_ * s_)
+        return ef_to_enu @ (np.array([(N_ + h) * c_ * co_, (N_ + h) * c_ * so_, (N_ * (1.0 - e2) + h) * s_]) - ef0)
+    a, b = enu_of(pv[0], pv[1]), enu_of(pv[2], pv[3])
+    d = (b - a)[:2]
+    L = float(np.hypot(*d))
+    u = d / L
+    c = 0.5 * (a + b)
+    return np.array([[c[0], c[1], u[0], u[1]], [0.5 * L + pv[6], pv[4], pv[5], 0.5 * L]])
+
+
+# The TAL sites as BareSite draws them when their imagery is not installed (portview-optional.7z has it): name, the centre and
+# height ring.json gives them (deg, deg, ft above the ellipsoid).
+BARE_SITES = {
+    'ben': ("Ben Guerir AB (TAL)", 32.12455, -7.87795, 1471.5),
+    'mrn': ("Moron AB (TAL)", 37.17485, -5.616, 333.5),
+    'zza': ("Zaragoza AB (TAL, prime)", 41.6718, -1.06305, 913.0),
+}
+
+
+class BareSite(object):
+    """A landing site with no imagery installed: the ground there is the flat plane at the runway's height, Blue Marble's colour,
+    with the runway drawn on it (runwaySurface), so a landing is not made onto featureless ground.  The same attributes as a Site
+    that the drawing reads; nothing to upload."""
+    bare = True
+
+    def __init__(self, code):
+        self.name, lat, lon, alt_ft = BARE_SITES[code]
+        self.path = None
+        self.height = alt_ft * 0.3048
+        self.ef, self.ef_to_enu, Nr, Mr = site_frame(lat, lon, self.height)
+        self.near, self.far = np.zeros((2, 4)), np.zeros((2, 4))
+        self.patches = np.zeros((0, 4))
+        self.inv_r = (0.5 / (Nr + self.height), 0.5 / (Mr + self.height))
+        self.rwy = pavement_enu(PAVEMENT[code], self.ef, self.ef_to_enu, self.height)
+        self.reach = 1.0e5                  # m: the runway matters only near it
+        self._ring_files, self._patch_files = [], []
+        self.images = self.patch_images = self.heights = None
+        self.patch_heights = []
+
+
 class Site(object):
     """A landing site's ring imagery (portview/fetch_assets.py) and its place:
     the centre on PASS's ellipsoid at the runway's height, the east-north-up
     frame there, and the rings' mappings.  Site(path, eager=False) reads only
     the place and the mappings (cheap); the images and heights then come from
     load_images / load_heights, which SiteStream calls on a thread."""
+
+    bare = False
 
     def __init__(self, path, eager=True):
         import json
@@ -3385,19 +3449,8 @@ class Site(object):
         self.patches = np.array([near_map(p['bounds']) for p in patches]).reshape(-1, 4)
         self.inv_r = (0.5 / (Nr + h), 0.5 / (Mr + h))
         # the pavement, if this site has no photograph of its own: ENU of PASS's thresholds
-        self.rwy = np.zeros((2, 4))
         pv = PAVEMENT.get(meta.get('site'))
-        if pv is not None and not meta.get('fine'):
-            def enu_of(la, lo):
-                s_, c_, so_, co_ = math.sin(la), math.cos(la), math.sin(lo), math.cos(lo)
-                N_ = EARTH_A / math.sqrt(1.0 - e2 * s_ * s_)
-                return self.ef_to_enu @ (np.array([(N_ + h) * c_ * co_, (N_ + h) * c_ * so_, (N_ * (1.0 - e2) + h) * s_]) - self.ef)
-            a, b = enu_of(pv[0], pv[1]), enu_of(pv[2], pv[3])
-            d = (b - a)[:2]
-            L = float(np.hypot(*d))
-            u = d / L
-            c = 0.5 * (a + b)
-            self.rwy = np.array([[c[0], c[1], u[0], u[1]], [0.5 * L + pv[6], pv[4], pv[5], 0.5 * L]])
+        self.rwy = pavement_enu(pv, self.ef, self.ef_to_enu, h) if pv is not None and not meta.get('fine') else np.zeros((2, 4))
         # How far from the site its imagery matters: the outer ring's half extent on the ground, and a margin.
         # Beyond it the ground is Blue Marble anyway, so another site's imagery may take the GPU's memory.
         lon0, lat0, lon1, lat1 = meta['rings'][3]['bounds']
@@ -3712,7 +3765,8 @@ class EarthLayer(object):
         ground_r = EARTH_A + (site.height if site is not None and not terrain else 0.0)
         GL.glUniform1f(U["uCTop"], float(o_s @ o_s - (EARTH_A + ATMOS_TOP) ** 2))
         GL.glUniform1f(U["uCGround"], float(o_s @ o_s - ground_r ** 2))
-        GL.glUniform1i(U["uSiteOn"], 1 if site is not None else 0)
+        bare = site is not None and site.bare
+        GL.glUniform1i(U["uSiteOn"], 0 if site is None else 2 if bare else 1)
         if site is not None:
             GL.glUniform3fv(U["uCamEnu"], 1, (site.ef_to_enu @ (o_ef - site.ef)).astype(f32))
             GL.glUniformMatrix3fv(U["uEfToEnu"], 1, GL.GL_TRUE, site.ef_to_enu.astype(f32))
@@ -3727,6 +3781,9 @@ class EarthLayer(object):
             GL.glUniform1f(U["uHgtMax"], res.hgtMax)
             GL.glUniform1iv(U["uPatchHgt"], 3, np.array(res.patchHgtLayer, np.int32))
             for k in range(4):
+                if bare:                       # no rings: the sampler names an unused unit, as with no site
+                    GL.glUniform1i(U["uRing%d" % k], 3)
+                    continue
                 GL.glActiveTexture(GL.GL_TEXTURE4 + k)
                 GL.glBindTexture(GL.GL_TEXTURE_2D, res.ringTex[k])
                 GL.glUniform1i(U["uRing%d" % k], 4 + k)
@@ -5870,6 +5927,13 @@ def main(argv=None):
                     site = Site(path)
                 else:
                     others.append(Site(path, eager=False))
+            elif name in BARE_SITES:
+                print("portview: no imagery for site %r (portview-optional.7z has the sites'); its runway is drawn on plain "
+                      "ground" % name)
+                if site is None:
+                    site = BareSite(name)
+                else:
+                    others.append(BareSite(name))
             else:
                 print("portview: no imagery for site %r (portview-optional.7z has the sites'); "
                       "the Earth near it is not shown in detail" % name)

@@ -227,6 +227,28 @@ def unpack(path, here):
     return len(names)
 
 
+def newer_here(cat, name, here):
+    """True when the archive `name`, in a local folder, holds files that are not installed: a newer archive than the one unpacked
+    before (portview-optional.7z gained Ben Guerir and Moron on 2026-12-02, and a copy of the older one left them out, with
+    nothing to say so).  Says which.  An archive at a web address is not listed before it is fetched: False."""
+    kind, loc = cat[name]["where"]
+    if kind != "dir":
+        return False
+    try:
+        import py7zr
+        with py7zr.SevenZipFile(os.path.join(loc, name)) as z:
+            files = [i.filename.replace("\\", "/") for i in z.list() if not i.is_directory]
+    except Exception:
+        return False
+    absent = [f for f in files if not os.path.exists(os.path.join(here, f))]
+    if not absent:
+        return False
+    tops = sorted({"/".join(f.split("/")[:4]) if "/sites/" in f else os.path.dirname(f) for f in absent})
+    say("%s holds %d file(s) not installed here (%s%s): it is unpacked again" % (name, len(absent), ", ".join(tops[:6]),
+                                                                                 ", ..." if len(tops) > 6 else ""))
+    return True
+
+
 def main(argv, here, hooks):
     """hooks: {"essential": names that must exist, "optional_missing": f(here) -> phrases}.  -> exit status."""
     ap = argparse.ArgumentParser(prog="portview.py --setup", description=__doc__.split("\n\n")[0],
@@ -250,11 +272,11 @@ def main(argv, here, hooks):
     plan = []
     have_files = lambda names: all(any(os.path.exists(os.path.join(here, d, f)) for d in ("textures", os.path.join("portview", "cache")))
                                    for f in names)
-    if ESSENTIAL_ARCHIVE in cat and not have_files(hooks["essential"]):
+    if ESSENTIAL_ARCHIVE in cat and (not have_files(hooks["essential"]) or newer_here(cat, ESSENTIAL_ARCHIVE, here)):
         plan.append(ESSENTIAL_ARCHIVE)
     elif ESSENTIAL_ARCHIVE not in cat and not have_files(hooks["essential"]):
         say("%s is not in %s" % (ESSENTIAL_ARCHIVE, ", ".join(loc for _, loc in sources)))
-    if OPTIONAL_ARCHIVE in cat and hooks["optional_missing"](here):
+    if OPTIONAL_ARCHIVE in cat and (hooks["optional_missing"](here) or newer_here(cat, OPTIONAL_ARCHIVE, here)):
         plan.append(OPTIONAL_ARCHIVE)
     available = sorted(int(BM_RE.match(f).group(1)) for f in cat if BM_RE.match(f))
     bm500_ok = True

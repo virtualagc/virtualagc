@@ -2042,9 +2042,16 @@ def main():
         # portview takes the sites in turn as the eye moves (--site ksc,zza): the launch's at KSC, the landing's here;
         # the first is on the GPU at the start, so it is the one the run begins at.  Only sites portview has imagery for
         # (portview/cache/sites/<code>); another site is flown without its own picture.
-        if not a.portview_site and any(os.path.isdir(os.path.join(PANEL, d, "sites", site.lower())) for d in ("portview/cache", "textures")):
+        # With no imagery installed portview still takes the site, and draws its runway on plain ground.
+        if not a.portview_site:
             late = a.from_ and PHASES.index(a.from_) >= PHASES.index("ENTRY")
             a.portview_site = "%s,ksc" % site.lower() if late else "ksc,%s" % site.lower()
+        have_site = any(os.path.isdir(os.path.join(PANEL, d, "sites", site.lower())) for d in ("portview/cache", "textures"))
+        if not have_site and a.portview:
+            print("fly_sts134: NOTE: no imagery of %s is installed (portview/cache/sites/%s), so the out-the-window views show plain "
+                  "ground there (with the runway drawn, at Ben Guerir, Moron and Zaragoza).  portview-optional.7z has every TAL site's: copy the current one beside portview.py "
+                  "and run python3 portview.py --setup (an older copy of that archive lacks Ben Guerir and Moron)." % (site, site.lower()),
+                  flush=True)
         os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % info["alt"]
         print("fly_sts134: TAL to %s (area %d): ground at %g ft above the ellipsoid"
               % (site, info["area"], info["alt"]), flush=True)
