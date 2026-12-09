@@ -25,3 +25,6 @@ Staging area for documentation updates.  Append timestamped entries as
 
 ### [2026-12-09] Target: HANDOFF-MIR-STS81.md
 - Plan change (owner, 2026-12-09), to apply at the next Full Documentation Sync: Phase 3 no longer simulates STS-81 on OI-30.  It simulates TWO missions with OI-30 and the pre-glass cockpit: (1) a Hubble Space Telescope rendezvous mission, STS-103 or STS-109, and (2) a very early mission, STS-1 or STS-2 (open to other suggestions).  Phase 3 is not to start without the owner's explicit confirmation; attention stays on Phase 2.  Checked in the Mission Reports on the mirror: STS-109 (OV-102) has a MEDS anomaly in its report, i.e. a glass cockpit, so it cannot be the pre-glass mission; STS-103 (OV-103) flew OI-26B and its report mentions no MEDS.
+
+### [2026-12-09] Target: HANDOFF-MIR-STS81.md
+- Owner agreed (2026-12-09): Phase 3's two missions are STS-103 (HST rendezvous) and STS-1.  Phase 3 still starts only on the owner's explicit confirmation.
