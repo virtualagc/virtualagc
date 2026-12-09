@@ -1,8 +1,8 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..446e1b0 100644
+index ee7ccd4..015ee12 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
-@@ -662,7 +662,36 @@ class Linker:
+@@ -662,7 +662,53 @@ class Linker:
          """
          occupied = self._occupiedIntervals()
          currentAddr = Addr(startAddr)
@@ -18,28 +18,45 @@ index ee7ccd4..446e1b0 100644
 +        # deck left below it are what first-fit is for, so start at the zone
 +        # floor (sector 2) instead
 +        _ffFloor = 2 * SECTOR_SIZE if label == "auto-CODE" else startAddr
++        # mmbstamp coalesces touching csects into one load block and gives the
++        # block the MAJORITY protection of its halfwords, so a protected code
++        # csect placed flush against unprotected data (or the reverse) makes
++        # the data store-protected at run time.  Leave a fullword between
++        # neighbours of different protection class (the class by name, as
++        # mmbstamp's patch_aware_default).
++        if _ffLimit:
++            from ap101Utils.mmbstamp import patch_aware_default as _pad_prot
++            _placedProt = [(int(s.baseAddress), int(s.baseAddress + s.length),
++                            bool(_pad_prot(s.name.strip())))
++                           for s in self._placedSDs() if s.length > 0]
          for section in sections:
 +            if _ffLimit:
++                _myProt = bool(_pad_prot(section.name.strip()))
++                _occ = list(occupied)
++                for _lo, _hi, _pr in _placedProt:
++                    if _pr != _myProt:
++                        _occ.append((_lo - 4, _hi + 4))
 +                cand = Addr(_ffFloor).align(4)
 +                while True:
 +                    cand = cand.align(4)
 +                    clash = None
-+                    for lo, hi in occupied:
++                    for lo, hi in _occ:
 +                        if lo < cand + section.length and int(cand) < hi:
-+                            clash = hi
++                            clash = max(clash or 0, hi)
 +                    if clash is None:
 +                        break
 +                    cand = Addr(clash)
 +                if int(cand + section.length) <= _ffLimit:
 +                    section.baseAddress = cand
 +                    occupied = sorted(occupied + [(int(cand), int(cand + section.length))])
++                    _placedProt.append((int(cand), int(cand + section.length), _myProt))
 +                    log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
 +                             f"({section.length} bytes) [{label} first-fit]")
 +                    continue
              currentAddr = currentAddr.align(4)
              # advance past occupied intervals that clash with this section
              moved = True
-@@ -675,6 +704,8 @@ class Linker:
+@@ -675,6 +721,8 @@ class Linker:
  
              section.baseAddress = currentAddr
              currentAddr = currentAddr + section.length
@@ -48,7 +65,7 @@ index ee7ccd4..446e1b0 100644
  
              log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
                       f"({section.length} bytes){' [' + label + ']' if label else ''}")
-@@ -1858,6 +1889,19 @@ class Linker:
+@@ -1858,6 +1906,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  
