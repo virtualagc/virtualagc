@@ -1,11 +1,30 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..015ee12 100644
+index ee7ccd4..68392eb 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
-@@ -662,7 +662,53 @@ class Linker:
+@@ -662,25 +662,124 @@ class Linker:
          """
          occupied = self._occupiedIntervals()
          currentAddr = Addr(startAddr)
+-        for section in sections:
+-            currentAddr = currentAddr.align(4)
+-            # advance past occupied intervals that clash with this section
+-            moved = True
+-            while moved:
+-                moved = False
+-                for lo, hi in occupied:
+-                    if lo < currentAddr + section.length and int(currentAddr) < hi:
+-                        currentAddr = Addr(hi).align(4)
+-                        moved = True
+-
+-            section.baseAddress = currentAddr
+-            currentAddr = currentAddr + section.length
+-
+-            log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
+-                     f"({section.length} bytes){' [' + label + ']' if label else ''}")
+-            log.debug(f"Section '{section.name}' ({section.zone}) "
+-                      f"@ {section.baseAddress.x} len=0x{section.length:X}(bytes) "
+-                      f"end=0x{currentAddr:06X}(byte)")
 +        # LNK101_FIRSTFIT_LIMIT_HW (OI-30.17 build): an auto-placed straggler
 +        # goes into the FIRST hole that holds it, below the limit, instead of
 +        # flowing forward only.  OI-30's FCMMGBOV cannot load an overlay block
@@ -29,10 +48,60 @@ index ee7ccd4..015ee12 100644
 +            _placedProt = [(int(s.baseAddress), int(s.baseAddress + s.length),
 +                            bool(_pad_prot(s.name.strip())))
 +                           for s in self._placedSDs() if s.length > 0]
-         for section in sections:
-+            if _ffLimit:
++        # An auxiliary procedure A<n><NAME> is called by a 16-bit address in
++        # its parent #C<NAME>'s own sector, so it must live in that sector
++        # (the flown images keep it beside the parent; scattered, the call
++        # lands in the caller's sector at the wrong place).  A parent that is
++        # itself auto-placed is placed TOGETHER with its auxiliaries as one
++        # contiguous unit; an auxiliary whose parent is already placed is held
++        # to that parent's sector.
++        import re as _re
++        def _aux_parent(nm):
++            # A<n><NAME> -> #C<NAME> (auxiliary procedure of the procedure);
++            # #X<NAME>   -> #D<NAME> (the exclusive-resource csect lives in its
++            # data compool's sector: the reserve SVC reads it through the
++            # caller's DSE for that compool)
++            m = _re.match(r"^A\d([A-Z0-9]{5,7})$", nm)
++            if m:
++                return "#C" + m.group(1)
++            m = _re.match(r"^#X([A-Z0-9]{5,7})$", nm)
++            if m:
++                return "#D" + m.group(1)
++            return None
++        if _ffLimit:
++            _byname = {s.name.strip(): s for s in sections}
++            _kids = {}
++            _grouped = set()
++            for s_ in sections:
++                par_ = _aux_parent(s_.name.strip())
++                if par_ and par_ in _byname:
++                    _kids.setdefault(par_, []).append(s_)
++                    _grouped.add(id(s_))
++            _units = []
++            for s_ in sections:
++                if id(s_) in _grouped:
++                    continue
++                _units.append([s_] + sorted(_kids.get(s_.name.strip(), []), key=lambda k: k.name.strip()))
++            _placedAddr = {s.name.strip(): int(s.baseAddress) for s in self._placedSDs()}
++        else:
++            _units = [[s_] for s_ in sections]
++        for _unit in _units:
++            section = _unit[0]
++            _tlen = 0
++            for _u in _unit:
++                _tlen = (_tlen + 3) // 4 * 4 + int(_u.length)
++            _pn = _aux_parent(section.name.strip()) if _ffLimit else None
++            _par = _placedAddr.get(_pn) if _pn else None
++            # data compools (#D...) keep the linker's sequential policy: the
++            # programs address them through a fixed data sector (sector 0 in
++            # OI-34's images); only a #X resource csect, whose data compool is
++            # already placed, is first-fitted -- into that compool's sector.
++            if _ffLimit and (label != "auto-DATA" or _par is not None):
 +                _myProt = bool(_pad_prot(section.name.strip()))
 +                _occ = list(occupied)
++                if _par is not None:
++                    _sec_lo = (_par // 0x10000) * 0x10000      # a sector is 0x8000 hw = 0x10000 bytes
++                    _occ += [(0, _sec_lo), (_sec_lo + 0x10000, 1 << 40)]
 +                for _lo, _hi, _pr in _placedProt:
 +                    if _pr != _myProt:
 +                        _occ.append((_lo - 4, _hi + 4))
@@ -41,31 +110,43 @@ index ee7ccd4..015ee12 100644
 +                    cand = cand.align(4)
 +                    clash = None
 +                    for lo, hi in _occ:
-+                        if lo < cand + section.length and int(cand) < hi:
++                        if lo < cand + _tlen and int(cand) < hi:
 +                            clash = max(clash or 0, hi)
 +                    if clash is None:
 +                        break
 +                    cand = Addr(clash)
-+                if int(cand + section.length) <= _ffLimit:
-+                    section.baseAddress = cand
-+                    occupied = sorted(occupied + [(int(cand), int(cand + section.length))])
-+                    _placedProt.append((int(cand), int(cand + section.length), _myProt))
-+                    log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
-+                             f"({section.length} bytes) [{label} first-fit]")
++                if int(cand + _tlen) <= _ffLimit:
++                    _at = int(cand)
++                    for _u in _unit:
++                        _at = (_at + 3) // 4 * 4
++                        _u.baseAddress = Addr(_at)
++                        occupied = sorted(occupied + [(_at, _at + int(_u.length))])
++                        _placedProt.append((_at, _at + int(_u.length), _myProt))
++                        _placedAddr[_u.name.strip()] = _at
++                        log.info(f"  {_u.name:8s} @ 0x{_at:06X} "
++                                 f"({_u.length} bytes) [{label} first-fit]")
++                        _at += int(_u.length)
 +                    continue
-             currentAddr = currentAddr.align(4)
-             # advance past occupied intervals that clash with this section
-             moved = True
-@@ -675,6 +721,8 @@ class Linker:
++            for _u in _unit:
++                section = _u
++                currentAddr = currentAddr.align(4)
++                moved = True
++                while moved:
++                    moved = False
++                    for lo, hi in occupied:
++                        if lo < currentAddr + section.length and int(currentAddr) < hi:
++                            currentAddr = Addr(hi).align(4)
++                            moved = True
++                section.baseAddress = currentAddr
++                currentAddr = currentAddr + section.length
++                if _ffLimit:
++                    occupied = sorted(occupied + [(int(section.baseAddress), int(currentAddr))])
++                log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
++                         f"({section.length} bytes){' [' + label + ']' if label else ''}")
+         return currentAddr
  
-             section.baseAddress = currentAddr
-             currentAddr = currentAddr + section.length
-+            if _ffLimit:
-+                occupied = sorted(occupied + [(int(section.baseAddress), int(currentAddr))])
- 
-             log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
-                      f"({section.length} bytes){' [' + label + ']' if label else ''}")
-@@ -1858,6 +1906,19 @@ class Linker:
+     @staticmethod
+@@ -1858,6 +1957,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  
