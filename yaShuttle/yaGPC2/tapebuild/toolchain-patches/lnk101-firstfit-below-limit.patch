@@ -1,0 +1,50 @@
+diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
+index ee7ccd4..39b1df6 100644
+--- a/src/lnk101/linker.py
++++ b/src/lnk101/linker.py
+@@ -662,7 +662,36 @@ class Linker:
+         """
+         occupied = self._occupiedIntervals()
+         currentAddr = Addr(startAddr)
++        # LNK101_FIRSTFIT_LIMIT_HW (OI-30.17 build): an auto-placed straggler
++        # goes into the FIRST hole that holds it, below the limit, instead of
++        # flowing forward only.  OI-30's FCMMGBOV cannot load an overlay block
++        # at or above hw 0x40000, and without DASS csect pins every csect that
++        # no CON80 card places (the autocalled ones) was left after the last
++        # csect, up there.  Unset, nothing changes.
++        _ffLimit = os.environ.get("LNK101_FIRSTFIT_LIMIT_HW")
++        _ffLimit = int(_ffLimit, 0) * 2 if _ffLimit else None
++        # the automatic CODE pass starts after the highest end; the holes the
++        # deck left below it are what first-fit is for, so start at the zone
++        # floor (sector 2) instead
++        _ffFloor = 2 * SECTOR_SIZE if label == "auto-CODE" else startAddr
+         for section in sections:
++            if _ffLimit:
++                cand = Addr(_ffFloor).align(4)
++                while True:
++                    cand = cand.align(4)
++                    clash = None
++                    for lo, hi in occupied:
++                        if lo < cand + section.length and int(cand) < hi:
++                            clash = hi
++                    if clash is None:
++                        break
++                    cand = Addr(clash)
++                if int(cand + section.length) <= _ffLimit:
++                    section.baseAddress = cand
++                    occupied = sorted(occupied + [(int(cand), int(cand + section.length))])
++                    log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
++                             f"({section.length} bytes) [{label} first-fit]")
++                    continue
+             currentAddr = currentAddr.align(4)
+             # advance past occupied intervals that clash with this section
+             moved = True
+@@ -675,6 +704,8 @@ class Linker:
+ 
+             section.baseAddress = currentAddr
+             currentAddr = currentAddr + section.length
++            if _ffLimit:
++                occupied = sorted(occupied + [(int(section.baseAddress), int(currentAddr))])
+ 
+             log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
+                      f"({section.length} bytes){' [' + label + ']' if label else ''}")
