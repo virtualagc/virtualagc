@@ -3766,7 +3766,7 @@ class EarthLayer(object):
                 / max(NIGHT_ALT_HI_KM - NIGHT_ALT_LO_KM, 1e-3), 1.0)
         GL.glUniform1f(U["uNightAmb"], self.NIGHT_AMB + (NIGHT_AMB_HIGH - self.NIGHT_AMB) * t * t * (3.0 - 2.0 * t))
         GL.glUniform1f(U["uLit"], 1.0)
-        slf = slf_lights(res.site) if res.site is not None and RUNWAY_LIGHTS['on'] else None
+        slf = slf_lights(res.site) if res.site is not None and runway_lights_live() else None
         GL.glUniform1i(U["uFloodOn"], 1 if slf is not None else 0)
         if slf is not None:
             GL.glUniform3fv(U["uFloodPos"], 8, slf.flood_pos.astype(f32))
@@ -3805,6 +3805,16 @@ class EarthLayer(object):
 SLF_THRESHOLDS = {'15': (0.49973583221435547, -1.4085865020751953, 2.6178817749023438),     # lat, lon (rad), landing azimuth
                   '33': (0.49911224842071533, -1.4081783294677734, 5.7594738006591797)}
 RUNWAY_LIGHTS = {'on': True, 'runway': '15'}
+# --lighting reduced (NSTS_LIGHTING), for a GPU that a night launch or landing holds flat out (a Raspberry Pi 5: the
+# pad structure's lamps tripled the cost of a frame on the pad, owner 2026-12-08).  The SLF is dark until the vehicle
+# first descends (it is lit during a launch, but nobody on the pad looks at it); the pad keeps its searchlights but
+# not the structure's warm lamps and white floods; the runway's edge lamps are every other one.
+LIGHTING = {'reduced': False, 'descended': False}
+
+
+def runway_lights_live():
+    """The SLF's lights are drawn: on, and in the reduced mode only once the vehicle has descended."""
+    return RUNWAY_LIGHTS['on'] and (not LIGHTING['reduced'] or LIGHTING['descended'])
 RUNWAY_WIDTH_M = 91.44                                              # 300 ft
 HIRL_SPACING_M = float(os.environ.get("NSTS_HIRL_SPACING", "30"))
 CENTERLINE_SPACING_M = 60.96                                        # 200 ft
@@ -3867,7 +3877,7 @@ class SlfLights(object):
         while s <= length + 1e-6:                                       # edge lamps, across the runway
             for side in (-1.0, 1.0):
                 lamp(t + s * u + side * (half + 1.5) * v + 0.4 * up, white, 8000.0, -side * v * ce + up * se, EDGE_N, EDGE_SPILL)
-            s += HIRL_SPACING_M
+            s += HIRL_SPACING_M * (2.0 if LIGHTING['reduced'] else 1.0)
         cc, sc = el(CENTER_ELEV_DEG)
         s = CENTERLINE_SPACING_M / 2.0
         while s < length:                                                # centreline, in the pavement
@@ -3973,7 +3983,7 @@ class LampLayer(PointLayer):
 
     def draw(self, res, view, fs):
         site = res.site
-        if not RUNWAY_LIGHTS['on'] or site is None:
+        if not runway_lights_live() or site is None:
             return
         m = fs.m50_to_ef
         if m is None and fs.unix is not None:
@@ -4682,7 +4692,7 @@ class VehicleLayer(object):
                 GL.glUniform1f(U["uLampOn"], 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0))
                 sl = getattr(model, 'slamps', None)
                 n_ = 0
-                if sl is not None and len(sl):
+                if sl is not None and len(sl) and not LIGHTING['reduced']:
                     # Only the lamps that can light what the eye sees are lit: those within the lamp's reach plus the
                     # visible distance (STRUCT_LAMP_CULL_M) of the eye, reselected when the eye has moved 10 m.
                     eye = (Cv.T @ (-d)).astype(np.float64)
@@ -4715,7 +4725,7 @@ class VehicleLayer(object):
                 fp, fa = model.floods
                 GL.glUniform3fv(U["uFlPos"], 8, fp)
                 GL.glUniform3fv(U["uFlAim"], 8, fa)
-                GL.glUniform1f(U["uFlCd"], FLOOD_STRUCT_CD)
+                GL.glUniform1f(U["uFlCd"], 0.0 if LIGHTING['reduced'] else FLOOD_STRUCT_CD)
                 GL.glUniform1f(U["uFlExp"], FLOOD_STRUCT_EXP)
             else:
                 GL.glUniform1f(U["uLampOn"], 0.0)
@@ -4744,7 +4754,7 @@ class VehicleLayer(object):
                     GL.glActiveTexture(GL.GL_TEXTURE0)
                     GL.glBindTexture(GL.GL_TEXTURE_2D, p['tex'])
                 GL.glDrawElements(GL.GL_TRIANGLES, p['count'], GL.GL_UNSIGNED_INT, None)
-            if lamps is not None and getattr(model, 'slamps', None) is not None and len(model.slamps):
+            if lamps is not None and getattr(model, 'slamps', None) is not None and len(model.slamps) and not LIGHTING['reduced']:
                 lon = 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0)
                 if lon > 0.0:
                     self._glow(res, view, model, vid, cam.T @ Cv, rel, dist, lon)
@@ -5384,6 +5394,7 @@ class ViewWidget(QOpenGLWidget):
 class Portview(object):
     def __init__(self, args, feed, views, exposure, ephemeris):
         self.args = args
+        self.FRAME_HZ = min(240.0, max(1.0, float(getattr(args, "fps", 60.0) or 60.0)))
         self.feed = feed
         self.ephemeris = ephemeris
         self.views = views
@@ -5504,6 +5515,10 @@ class Portview(object):
             for g in self.ground:
                 fs.targets[g.key] = g.state(fs)
         self.frame = fs
+        if LIGHTING['reduced'] and not LIGHTING['descended'] and fs.ok and getattr(fs, 'r', None) is not None:
+            rn = float(np.linalg.norm(fs.r))
+            if rn > 0.0 and float(np.dot(fs.v, fs.r)) / rn < -10.0:      # sinking faster than 10 m/s: a landing to come
+                LIGHTING['descended'] = True
         state = "no truth" if not fs.ok else "stale" if fs.stale else "no date" if fs.unix is None else "ok"
         if state != getattr(self, "_feedState", None):
             if state == "ok":
@@ -5616,6 +5631,10 @@ def main(argv=None):
                          "puts a faint star's light on fewer pixels, so more of them show; on a 1920x1080 screen "
                          "--star-core 0.1 --star-gain 0.7 is a good setting (0.5 shows about as many stars as the "
                          "defaults do, but sharp)")
+    ap.add_argument("--fps", type=float, default=float(os.environ.get("NSTS_PORTVIEW_HZ") or 60.0), metavar="HZ",
+                    help="frames a second each view is drawn at (default 60, or $NSTS_PORTVIEW_HZ if set).  A GPU "
+                         "that cannot keep up runs flat out at any setting above what it manages: a Raspberry Pi 5 "
+                         "draws four views at 5 or fewer")
     ap.add_argument("--msaa", type=int, default=4, metavar="N",
                     help="samples a pixel for the vehicles' edges (default 4; 0 or 1 for none; "
                          "none with reduced textures)")
@@ -5626,6 +5645,10 @@ def main(argv=None):
                     help="the default for --runway-lights and --pad-lights together (default on; NSTS_NIGHT_LIGHTS): "
                          "the SLF is lit for an RTLS or for the aircraft supporting a launch, and the pad may or may "
                          "not be lit for a night landing, so each can be set alone")
+    ap.add_argument("--lighting", choices=('full', 'reduced'), default=os.environ.get("NSTS_LIGHTING", "full"),
+                    help="the night lights' detail (default full; NSTS_LIGHTING).  reduced, for a GPU a night launch "
+                         "holds flat out: the pad keeps its searchlights but not the structure's lamps and floods, the "
+                         "SLF stays dark until the vehicle descends, and the runway has every other edge lamp")
     ap.add_argument("--runway-lights", choices=('on', 'off'), default=None,
                     help="the Shuttle Landing Facility's lights and floodlights at night (default: --night-lights)")
     ap.add_argument("--pad-lights", choices=('on', 'off'), default=None,
@@ -5755,6 +5778,7 @@ def main(argv=None):
     TERRAIN['on'] = args.terrain == 'on'
     EarthLayer.NIGHT_AMB = args.night_terrain
     PAD_LIGHTS['on'] = (args.pad_lights or args.night_lights) == 'on'
+    LIGHTING['reduced'] = args.lighting == 'reduced'
     RUNWAY_LIGHTS.update(on=(args.runway_lights or args.night_lights) == 'on', runway='15' if args.lit_runway == 'auto' else args.lit_runway,
                          auto=args.lit_runway == 'auto')
     MSAA['samples'] = args.msaa
