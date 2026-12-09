@@ -706,6 +706,38 @@ landings 16-22 kft off the runway; the late-OPS-101 warning is now at T-1065 s
 Before the SRB Isp change, same configuration: RTLS33 X +1,991 Y +6, 199.5 /
 2.0; STS-81 TAL Ben Guerir 36 X +2,344 Y +6, 200.4 / 1.4.
 
+**Final figures (2026-12-07, master 76d716c68, with the SRB impulse gates per
+flight, b9871ea1e, and the documented ET dry weights 59,430 / 66,353 lb).**
+STS-134 MECO is ~501.76 s on a fresh flight or re-captured snapshot, 0.04 s
+from NASA's prediction (8:21.8) and 0.26 s from the flight (8:21.5; the
+Mission Report's flags are whole seconds).  A restore from an older capture
+reads +502.00 (STS-81 +512.64): the capture's ET propellant meets the new dry
+weight, a restore artifact of +930 / +353 lb; STS-81 fresh is ~512.52.  ET
+separation residual 3,288 kg LO2 + 981 kg LH2.  STS-81's bucket is 70% at
+31.28-60.88, max-q 733, TDEL +0.40, with its measured RSRM gates (I-20 64.31,
+I-60 173.75).  Final-state aborts: RTLS15 X +2,079 Y -5, 206.5 kt / 1.6;
+BEN36 X +2,338 Y +6, 200.8 / 1.6.  STS-1's flight forebody axial force
+(CP-2283 fig. 14) was tried and rejected (max-q 722 at T+50, MECO 503.5).
+
+**Later refinements (2026-12-07/08).**  STS-81 now flies Cape Canaveral's
+own 1997-01-12 09Z balloon (NOAA IGRA, `tools/igra_to_csv.py`; Wyoming lacks
+1997) for the truth air and PASS's wind table (message 11, now in
+reuplink_ops 11, 13, 14, 39).  Run `s81cape4`: max-q 721 (flown 719), bucket
+70% 31.28-60.88 (31.11-60.71), TDEL 0.40 (0.238), MECO ~513.0 net of the
+restore artifact (511.81); the first stage matches and the ~1.2 s residual is
+second stage.  STS-81's SSME flow Isp is the MPS tag 453.18 (was the
+flight-derived 453.59, which is extra thrust at predicted flow, not less
+flow), as STS-134's 452.07: run `s81tag` MECO ~512.72 net, residual ~0.9 s;
+the +0.09% thrust half moves only -0.08 s and is not modelled.  STS-134's
+SSME thrust is the documented Block II 490,847 lbf at 104.5% (K104 104.436;
+NTRS 20120001539): MECO ~502.04 net, 0.24 s from the prediction.  STS-81's
+SRBs are at the mean of A-6's left and right rows (they were 541 lb heavy).
+Both flights keep a ~0.3-0.7 s late residual against prediction; the SRB
+separation at Pc50 +3.2 s against the flown +4.4-5.3 is open (ledger #370).
+STS-81's VDMAG (DOLILU message 96) is 25,868, so the post-MECO apogee is
+160.9 nmi (tracked 160.1; it was 167.5 after the engine fix); the tape is
+unchanged.  The snapshots were retaken afterwards (see PHASES.md).
+
 ## Derived data and how it was obtained
 
 | Data | How | Where |

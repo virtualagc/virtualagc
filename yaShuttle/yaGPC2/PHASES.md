@@ -211,6 +211,20 @@ Rule (owner, 2026-11-05): a simulation passes on Linux alone; NOT-REQUIRED on a 
 |---|---|---|---|---|---|---|
 | Linux | PASS | launch, RTLS, TAL, coast, rendezvous, undock, return coast, landing (W6-W9) | master 13731c69b | launch ET sep as AB26; RTLS main gear 207 kt / 1.4 ft/s; TAL 191 kt / 3.0 ft/s; W6 HARD MATE TCS 5.4 ft +0.001 ft/s; W7 return coast ORBIT 1.09 ft / 0.074 deg (AB30 1.28 / 0.098); W8 undock SEP3 range 2708 ft (AB28 2840), same burn timeline; W9 landing wheels stopped t=4184 s (AB29 4180), chute armed 190 vs 191 KGS | ~/sts134-runs/singletape/W6*, W7.wizard.out, W8-wizard-undock/RUN-NOTE.txt, W9-wizard-landing/RUN-NOTE.txt | not yet through the wizard: the real encrypted archives with py7zr; Mac, Win11, WSL |
 
+## Snapshot retake after ledger #370 (2026-12-08)
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | STS-81 OI-34 (73 snapshots) and STS-134 (195 snapshots) retaken | master f108e399d | STS-81 OMS-2 91.7 ft/s accepted; STS-134 IPL/ST6/ST2/ST4 retaken, ST3b/ST3c/ST5 kept; dock capture 0.9 in off axis, hard mate; both archives pass the snapshot gate and `flightwizard.py --scrub-check` | `STS134-snapshots.7z`, `STS81-OI34-snapshots.7z` and their index/bundle JSON, committed and pushed (pre-push guard PASS) | Mac, Win11, WSL and Pi not re-run on the new archives |
+
+## Wizard landing: preflare retuned (2026-12-09)
+
+The wizard's own pilot (`--pilot-mode app`, `_crew_pitch` in fly_sts134.py) landed the KSC RTLS slowly and bounced: owner's Pi run 166 kt / 5.9 ft/s with a hop; reproduced on Linux at rate 3, 170 kt / 4.8 ft/s.  Cause: the preflare began at 3,000 ft and eased the sink to 20 ft/s at 300 ft, a long shallow glide that drag bled to 402 ft/s at 300 ft (PASS has 480), so touchdown came with alpha at its 15° limit; nose-down pulses answering an under-sink in the flare then porpoised it.  Fix (195b7a35d): PF_START_FT 2200, PF_SINK 34, U_DOWN_FLARE 0, U_DOWN_CAPPED 0 (the old values remain as `FLY_CREW_*` overrides).
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | wizard landing, new defaults, rate 3, headless | master 195b7a35d | RTLS15 193 kt / 3.3 ft/s and 200 kt / 1.7 ft/s; RTLS33 198 kt / 2.7 ft/s (small hop, rebound ~1 ft/s); STS-81 Ben Guerir 205 kt / 0.6 ft/s and STS-134 Zaragoza 216 kt / 0.9 ft/s (no hop); before: 166-170 kt at 5-6 ft/s with a large bounce | RTLS from `sts134-ascent` via `--from LAND` (a copy named `sts134-entry`) | run-to-run spread ~10 kt; PASS lands the RTLS at ~207 kt / 1.8 ft/s without a hop; steeper preflares (start 1500 or 1000 ft) crashed at 85-141 ft/s because the pitch loop cannot pull out; KSC nominal from entry, STS-81 return to KSC, Moron and the Pi not re-run |
+
 ## Landing runs on disk (from the logs)
 
 Eras: **stale-gps** = PASS navigated on a stale GPS fix (#319), speeds say nothing about the aerodynamics; **probe** = 2026-11-02 experiments, purpose not recorded; **fixed** = GPS live (#320); **rtls** = a different phase.  Flown: 195.3 kt, 1.2 ft/s, 3,186 ft past the threshold.
