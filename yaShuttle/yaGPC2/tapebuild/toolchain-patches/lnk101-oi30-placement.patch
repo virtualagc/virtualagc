@@ -1,8 +1,8 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..68392eb 100644
+index ee7ccd4..77f43b0 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
-@@ -662,25 +662,124 @@ class Linker:
+@@ -662,25 +662,132 @@ class Linker:
          """
          occupied = self._occupiedIntervals()
          currentAddr = Addr(startAddr)
@@ -109,8 +109,16 @@ index ee7ccd4..68392eb 100644
 +                while True:
 +                    cand = cand.align(4)
 +                    clash = None
++                    # a load block's two-halfword checksum slot follows its
++                    # last csect, so keep a fullword free after this one: a
++                    # csect that ends flush against a base csect (which has no
++                    # load text of its own) has the slot written over the
++                    # base csect's first instruction
++                    # (no slot is needed when the csect ends a bank: the
++                    # block is closed at the bank end)
++                    _mg = 0 if (int(cand) + _tlen) % 0x10000 == 0 else 4
 +                    for lo, hi in _occ:
-+                        if lo < cand + _tlen and int(cand) < hi:
++                        if lo < cand + _tlen + _mg and int(cand) < hi:
 +                            clash = max(clash or 0, hi)
 +                    if clash is None:
 +                        break
@@ -146,7 +154,7 @@ index ee7ccd4..68392eb 100644
          return currentAddr
  
      @staticmethod
-@@ -1858,6 +1957,19 @@ class Linker:
+@@ -1858,6 +1965,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  
