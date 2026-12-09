@@ -3805,16 +3805,18 @@ class EarthLayer(object):
 SLF_THRESHOLDS = {'15': (0.49973583221435547, -1.4085865020751953, 2.6178817749023438),     # lat, lon (rad), landing azimuth
                   '33': (0.49911224842071533, -1.4081783294677734, 5.7594738006591797)}
 RUNWAY_LIGHTS = {'on': True, 'runway': '15'}
-# --lighting reduced (NSTS_LIGHTING), for a GPU that a night launch or landing holds flat out (a Raspberry Pi 5: the
-# pad structure's lamps tripled the cost of a frame on the pad, owner 2026-12-08).  The SLF is dark until the vehicle
-# first descends (it is lit during a launch, but nobody on the pad looks at it); the pad keeps its searchlights but
-# not the structure's warm lamps and white floods; the runway's edge lamps are every other one.
-LIGHTING = {'reduced': False, 'descended': False}
+# REDUCED NIGHT LIGHTING, for a GPU that a night launch or landing holds flat out (a Raspberry Pi 5: the pad
+# structure's lamps tripled the cost of a frame on the pad, owner 2026-12-08).  Two choices, set in the Controls
+# window while the views run (and remembered, see CONTROLS_FILE), or by --pad-lighting / --runway-lighting:
+#   pad reduced:    the searchlights stay; the structure's warm lamps and white floods (and their glow) are off.
+#   runway reduced: the SLF is dark until the vehicle first descends (it is lit during a launch, but nobody on the
+#                   pad looks at it), and the runway has every other edge lamp.
+LIGHTING = {'pad_reduced': False, 'runway_reduced': False, 'descended': False}
 
 
 def runway_lights_live():
-    """The SLF's lights are drawn: on, and in the reduced mode only once the vehicle has descended."""
-    return RUNWAY_LIGHTS['on'] and (not LIGHTING['reduced'] or LIGHTING['descended'])
+    """The SLF's lights are drawn: on, and with the runway reduced only once the vehicle has descended."""
+    return RUNWAY_LIGHTS['on'] and (not LIGHTING['runway_reduced'] or LIGHTING['descended'])
 RUNWAY_WIDTH_M = 91.44                                              # 300 ft
 HIRL_SPACING_M = float(os.environ.get("NSTS_HIRL_SPACING", "30"))
 CENTERLINE_SPACING_M = 60.96                                        # 200 ft
@@ -3877,7 +3879,7 @@ class SlfLights(object):
         while s <= length + 1e-6:                                       # edge lamps, across the runway
             for side in (-1.0, 1.0):
                 lamp(t + s * u + side * (half + 1.5) * v + 0.4 * up, white, 8000.0, -side * v * ce + up * se, EDGE_N, EDGE_SPILL)
-            s += HIRL_SPACING_M * (2.0 if LIGHTING['reduced'] else 1.0)
+            s += HIRL_SPACING_M * (2.0 if LIGHTING['runway_reduced'] else 1.0)
         cc, sc = el(CENTER_ELEV_DEG)
         s = CENTERLINE_SPACING_M / 2.0
         while s < length:                                                # centreline, in the pavement
@@ -3966,8 +3968,9 @@ def light_tweaks(site):
 def slf_lights(site):
     light_tweaks(site)
     lights = getattr(site, '_slf', None)
-    if lights is None or lights[0] != RUNWAY_LIGHTS['runway']:
-        lights = site._slf = (RUNWAY_LIGHTS['runway'], SlfLights(site, RUNWAY_LIGHTS['runway']))
+    key = (RUNWAY_LIGHTS['runway'], LIGHTING['runway_reduced'])      # the lamps are rebuilt when either changes
+    if lights is None or lights[0] != key:
+        lights = site._slf = (key, SlfLights(site, RUNWAY_LIGHTS['runway']))
     return lights[1]
 
 
@@ -4692,7 +4695,7 @@ class VehicleLayer(object):
                 GL.glUniform1f(U["uLampOn"], 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0))
                 sl = getattr(model, 'slamps', None)
                 n_ = 0
-                if sl is not None and len(sl) and not LIGHTING['reduced']:
+                if sl is not None and len(sl) and not LIGHTING['pad_reduced']:
                     # Only the lamps that can light what the eye sees are lit: those within the lamp's reach plus the
                     # visible distance (STRUCT_LAMP_CULL_M) of the eye, reselected when the eye has moved 10 m.
                     eye = (Cv.T @ (-d)).astype(np.float64)
@@ -4725,7 +4728,7 @@ class VehicleLayer(object):
                 fp, fa = model.floods
                 GL.glUniform3fv(U["uFlPos"], 8, fp)
                 GL.glUniform3fv(U["uFlAim"], 8, fa)
-                GL.glUniform1f(U["uFlCd"], 0.0 if LIGHTING['reduced'] else FLOOD_STRUCT_CD)
+                GL.glUniform1f(U["uFlCd"], 0.0 if LIGHTING['pad_reduced'] else FLOOD_STRUCT_CD)
                 GL.glUniform1f(U["uFlExp"], FLOOD_STRUCT_EXP)
             else:
                 GL.glUniform1f(U["uLampOn"], 0.0)
@@ -4754,7 +4757,7 @@ class VehicleLayer(object):
                     GL.glActiveTexture(GL.GL_TEXTURE0)
                     GL.glBindTexture(GL.GL_TEXTURE_2D, p['tex'])
                 GL.glDrawElements(GL.GL_TRIANGLES, p['count'], GL.GL_UNSIGNED_INT, None)
-            if lamps is not None and getattr(model, 'slamps', None) is not None and len(model.slamps) and not LIGHTING['reduced']:
+            if lamps is not None and getattr(model, 'slamps', None) is not None and len(model.slamps) and not LIGHTING['pad_reduced']:
                 lon = 1.0 - min(max((mus + 0.1) / 0.12, 0.0), 1.0)
                 if lon > 0.0:
                     self._glow(res, view, model, vid, cam.T @ Cv, rel, dist, lon)
@@ -4938,6 +4941,33 @@ def confirm_quit(parent):
         QtWidgets.QApplication.quit()
 
 
+# THE CONTROLS WINDOW REMEMBERS the frame rate and the two lighting choices from one run to the next, on this
+# machine (a slow GPU wants them every time); a command-line switch or its environment variable wins for that run.
+CONTROLS_FILE = os.path.join(HERE, "local", "portview-controls.json")
+
+
+def controls_load():
+    try:
+        import json
+        with open(CONTROLS_FILE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def controls_save(**kw):
+    d = controls_load()
+    d.update(kw)
+    try:
+        import json
+        os.makedirs(os.path.dirname(CONTROLS_FILE), exist_ok=True)
+        with open(CONTROLS_FILE, "w") as f:
+            json.dump(d, f, indent=1)
+    except OSError as e:
+        print("portview: controls not remembered: %s" % e, file=sys.stderr, flush=True)
+
+
 class ControlWindow(QtWidgets.QWidget):
     """PORTVIEW'S CONTROLS: a window of its own, outside the crew views (which show only what the Orbiter's windows and monitors showed; a key pressed in
     one would be an unexplained change in a recording).  Put it anywhere not recorded.  Exterior lights (see EXT_LIGHTS) and the aft monitor's camera
@@ -4994,6 +5024,31 @@ class ControlWindow(QtWidgets.QWidget):
         row2.addWidget(self.dvalue)
         bl.addLayout(row2)
         lay.addWidget(box)
+        pbox = QtWidgets.QGroupBox("Performance (for a slow graphics card; remembered for the next run)")
+        pl = QtWidgets.QVBoxLayout(pbox)
+        fr = QtWidgets.QHBoxLayout()
+        fr.addWidget(QtWidgets.QLabel("Frames a second, each view:"))
+        self.fps = QtWidgets.QSpinBox()
+        self.fps.setRange(1, 60)
+        self.fps.setValue(int(round(app.FRAME_HZ)))
+        self.fps.setToolTip("60 for a fast graphics card.  One that cannot keep up works flat out at any higher "
+                            "setting: a Raspberry Pi 5 draws four views at 5 or fewer.")
+        self.fps.valueChanged.connect(self._fps)
+        fr.addWidget(self.fps)
+        fr.addStretch(1)
+        pl.addLayout(fr)
+        self.padRed = QtWidgets.QCheckBox("Reduced pad lighting (searchlights only)")
+        self.padRed.setToolTip("Night launch: the structure's warm lamps and white floods are not drawn.")
+        self.padRed.setChecked(LIGHTING['pad_reduced'])
+        self.padRed.toggled.connect(lambda on: self._lighting('pad', on))
+        self.rwyRed = QtWidgets.QCheckBox("Reduced runway lighting (dark until descent, half the edge lamps)")
+        self.rwyRed.setToolTip("The SLF stays dark until the vehicle first descends, and the runway has every "
+                               "other edge lamp.")
+        self.rwyRed.setChecked(LIGHTING['runway_reduced'])
+        self.rwyRed.toggled.connect(lambda on: self._lighting('runway', on))
+        pl.addWidget(self.padRed)
+        pl.addWidget(self.rwyRed)
+        lay.addWidget(pbox)
         cbox = QtWidgets.QGroupBox("CCTV (the aft monitor, MON 1)")
         cl = QtWidgets.QVBoxLayout(cbox)
         zr = QtWidgets.QHBoxLayout()
@@ -5031,6 +5086,16 @@ class ControlWindow(QtWidgets.QWidget):
     def _light(self, key, on):
         EXT_LIGHTS[key] = bool(on)
         print("portview: exterior light %s %s" % (key, "on" if on else "off"), flush=True)
+
+    def _fps(self, v):
+        self.app.FRAME_HZ = float(v)
+        controls_save(fps=int(v))
+        print("portview: %d frames a second" % v, flush=True)
+
+    def _lighting(self, which, on):
+        LIGHTING[which + '_reduced'] = bool(on)
+        controls_save(**{which + '_lighting': 'reduced' if on else 'full'})
+        print("portview: %s lighting %s" % (which, "reduced" if on else "full"), flush=True)
 
     def _cd(self, v):
         EXT_LIGHTS['mir_cd'] = 10.0 * 10.0 ** (v / 100.0)
@@ -5394,7 +5459,7 @@ class ViewWidget(QOpenGLWidget):
 class Portview(object):
     def __init__(self, args, feed, views, exposure, ephemeris):
         self.args = args
-        self.FRAME_HZ = min(240.0, max(1.0, float(getattr(args, "fps", 60.0) or 60.0)))
+        self.FRAME_HZ = min(60.0, max(1.0, float(getattr(args, "fps", 60.0) or 60.0)))
         self.feed = feed
         self.ephemeris = ephemeris
         self.views = views
@@ -5515,7 +5580,7 @@ class Portview(object):
             for g in self.ground:
                 fs.targets[g.key] = g.state(fs)
         self.frame = fs
-        if LIGHTING['reduced'] and not LIGHTING['descended'] and fs.ok and getattr(fs, 'r', None) is not None:
+        if LIGHTING['runway_reduced'] and not LIGHTING['descended'] and fs.ok and getattr(fs, 'r', None) is not None:
             rn = float(np.linalg.norm(fs.r))
             if rn > 0.0 and float(np.dot(fs.v, fs.r)) / rn < -10.0:      # sinking faster than 10 m/s: a landing to come
                 LIGHTING['descended'] = True
@@ -5631,10 +5696,10 @@ def main(argv=None):
                          "puts a faint star's light on fewer pixels, so more of them show; on a 1920x1080 screen "
                          "--star-core 0.1 --star-gain 0.7 is a good setting (0.5 shows about as many stars as the "
                          "defaults do, but sharp)")
-    ap.add_argument("--fps", type=float, default=float(os.environ.get("NSTS_PORTVIEW_HZ") or 60.0), metavar="HZ",
-                    help="frames a second each view is drawn at (default 60, or $NSTS_PORTVIEW_HZ if set).  A GPU "
-                         "that cannot keep up runs flat out at any setting above what it manages: a Raspberry Pi 5 "
-                         "draws four views at 5 or fewer")
+    ap.add_argument("--fps", type=float, default=float(os.environ.get("NSTS_PORTVIEW_HZ") or 0) or None, metavar="HZ",
+                    help="frames a second each view is drawn at (default: the Controls window's last setting, else "
+                         "60; NSTS_PORTVIEW_HZ).  A GPU that cannot keep up runs flat out at any setting above what "
+                         "it manages: a Raspberry Pi 5 draws four views at 5 or fewer")
     ap.add_argument("--msaa", type=int, default=4, metavar="N",
                     help="samples a pixel for the vehicles' edges (default 4; 0 or 1 for none; "
                          "none with reduced textures)")
@@ -5645,10 +5710,14 @@ def main(argv=None):
                     help="the default for --runway-lights and --pad-lights together (default on; NSTS_NIGHT_LIGHTS): "
                          "the SLF is lit for an RTLS or for the aircraft supporting a launch, and the pad may or may "
                          "not be lit for a night landing, so each can be set alone")
-    ap.add_argument("--lighting", choices=('full', 'reduced'), default=os.environ.get("NSTS_LIGHTING", "full"),
-                    help="the night lights' detail (default full; NSTS_LIGHTING).  reduced, for a GPU a night launch "
-                         "holds flat out: the pad keeps its searchlights but not the structure's lamps and floods, the "
-                         "SLF stays dark until the vehicle descends, and the runway has every other edge lamp")
+    ap.add_argument("--pad-lighting", choices=('full', 'reduced'), default=os.environ.get("NSTS_PAD_LIGHTING"),
+                    help="the pad's night lights (default: the Controls window's last setting, else full; "
+                         "NSTS_PAD_LIGHTING).  reduced, for a slow GPU: the searchlights without the structure's "
+                         "lamps and floods")
+    ap.add_argument("--runway-lighting", choices=('full', 'reduced'), default=os.environ.get("NSTS_RUNWAY_LIGHTING"),
+                    help="the SLF's night lights (default: the Controls window's last setting, else full; "
+                         "NSTS_RUNWAY_LIGHTING).  reduced, for a slow GPU: dark until the vehicle descends, and "
+                         "every other edge lamp")
     ap.add_argument("--runway-lights", choices=('on', 'off'), default=None,
                     help="the Shuttle Landing Facility's lights and floodlights at night (default: --night-lights)")
     ap.add_argument("--pad-lights", choices=('on', 'off'), default=None,
@@ -5778,7 +5847,14 @@ def main(argv=None):
     TERRAIN['on'] = args.terrain == 'on'
     EarthLayer.NIGHT_AMB = args.night_terrain
     PAD_LIGHTS['on'] = (args.pad_lights or args.night_lights) == 'on'
-    LIGHTING['reduced'] = args.lighting == 'reduced'
+    saved = controls_load()
+    LIGHTING['pad_reduced'] = (args.pad_lighting or saved.get('pad_lighting') or 'full') == 'reduced'
+    LIGHTING['runway_reduced'] = (args.runway_lighting or saved.get('runway_lighting') or 'full') == 'reduced'
+    if not args.fps:
+        args.fps = float(saved.get('fps') or 60.0)
+    print("portview: %g frames a second; pad lighting %s, runway lighting %s" % (
+        min(60.0, max(1.0, args.fps)), "reduced" if LIGHTING['pad_reduced'] else "full",
+        "reduced" if LIGHTING['runway_reduced'] else "full"), file=sys.stderr, flush=True)
     RUNWAY_LIGHTS.update(on=(args.runway_lights or args.night_lights) == 'on', runway='15' if args.lit_runway == 'auto' else args.lit_runway,
                          auto=args.lit_runway == 'auto')
     MSAA['samples'] = args.msaa

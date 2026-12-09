@@ -93,8 +93,6 @@ OPTIONS = {
     "views":    ("which Orbiter windows (front, up, left, right, aft, cctv, rpop)?", str, "front,up,left,right"),
     "starcore": ("star/planet sharpness (e.g., 1.0 for 4K, 0.1 for 1080p)", float, 1.0),
     "stargain": ("star/planet brightness (e.g., 1.0 for 4K, 0.7 for 1080p)", float, 1.0),
-    "pvfps":    ("out-of-window view frames per second (60 for a fast GPU; 5 or less on a Raspberry Pi)", float, 60.0),
-    "lighting": ("night lights in the out-of-window views (full, or reduced for a slow GPU)", str, "full"),
     "station":  ("crew station (fwd, aft, both, auto)", str, "both"),
     "input":    ("hand controllers (joystick, virtual, both, auto, none)", str, "virtual"),
     "keys":     ("RHC/THC hotkey file (- for the built-in keys; --hand-controllers makes local/hand-keys.json)", str, ""),
@@ -112,7 +110,7 @@ OPTIONS = {
 }
 # Settings that may be emptied again: "-" at their prompt (a blank answer keeps the old value).
 CLEARABLE = ("layout", "keys")
-COMMON = ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "pvfps", "lighting", "station", "input", "keys", "hold", "layout"]
+COMMON = ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout"]
 
 
 FLIGHT_SECONDS = {"ipl": 360, "prelaunch": 3000, "launch": 4400, "rtls": 2500, "tal": 3400, "rendezvous": 16600,
@@ -326,7 +324,7 @@ def save_settings(s):
 def visible(sc, mine):
     """The settings worth showing: not the portview ones when there are no views, not the hotkeys with no hand controller,
     not a stop with only one choice."""
-    keep = [k for k in sc["opts"] if (mine.get("portview") or k not in ("views", "starcore", "stargain", "pvfps", "lighting"))
+    keep = [k for k in sc["opts"] if (mine.get("portview") or k not in ("views", "starcore", "stargain"))
             and (mine.get("input") != "none" or k != "keys")]
     if sc["stop"] and len(sc["stop"][1]) > 1:
         keep.append("stop")
@@ -703,14 +701,10 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
 
 def star_env(o, env):
     """portview's --star-core and --star-gain, through the environment the drivers and simulatePASS pass on (0 = not set),
-    its window size: the same percentage as the displays', with 50% the 368 simulatePASS gives portview by default,
-    and its frame rate (NSTS_PORTVIEW_HZ; a GPU that cannot keep up with 60 is held flat out at 60, hot, for nothing)."""
+    and its window size: the same percentage as the displays', with 50% the 368 simulatePASS gives portview by default.
+    (Its frame rate and reduced lighting are set in portview's Controls window, which remembers them.)"""
     if o.get("portview"):
         env["NSTS_PORTVIEW_SIZE"] = str(int(round(368 * float(o.get("size", 50)) / 50.0)))
-        if float(o.get("pvfps") or 0) > 0:
-            env["NSTS_PORTVIEW_HZ"] = "%g" % float(o["pvfps"])
-        if o.get("lighting") in ("full", "reduced"):
-            env["NSTS_LIGHTING"] = o["lighting"]
         for key, var in (("starcore", "NSTS_STAR_CORE"), ("stargain", "NSTS_STAR_GAIN")):
             if float(o.get(key) or 0) > 0:
                 env[var] = "%g" % float(o[key])
