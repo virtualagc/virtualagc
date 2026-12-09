@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derive a CON80 (link-control deck set) for OI-30.17 from OI-34.06's.
 
-    oi30_con80.py OI340600/CON80 OUT_DIR [OI301700-source-root] [--keep-dr] [--strict]
+    oi30_con80.py OI340600/CON80 OUT_DIR [OI301700-source-root] [--keep-dr] [--keep-mfb]
 
 OI301700/CON80 is empty in PFS: the OI-30.17 recovery brought back HAL/S and
 AP-101S sources only.  OI-34.06's CON80 is the same layout four releases on,
@@ -14,11 +14,14 @@ possible rather than a guess:
   A= list of a comment tagged OI32.xx or later (and the comment itself) did
   not exist in OI-30.17 and is dropped.  C= and D= lists are NOT reversed:
   the text a card had before is not recorded anywhere we have.
-* Memory-layout changes (the GNC code moved to GPC upper memory, OI33.01 and
-  OI34.01, with the cards they deleted) are KEPT unless --strict: what they
-  deleted is not recoverable, so reversing only their additions would build a
-  layout that never existed.  The modules are the same; the addresses are
-  ours either way.
+* The GNC code moved to GPC UPPER memory (OI33.01, OI34.01) is NOT kept.
+  OI-34's FCMMGBOV ignores overlay load blocks in upper memory ("LOAD BLOCKS
+  WITH ADDRESSES IN UPPER MEMORY ARE IGNORED", OI33.01); OI-30's does not, so
+  a load block there makes its MM/GTG BCE program carry a 19-bit #LBR address
+  that no BCE can execute.  The cards OI33.01 deleted (MFB3 4200-4600,
+  4850-6000) are not recoverable; MFB3's code and library INSERTs are put back
+  in bank 4, below the displays, from the cards OI33.01 added (revision BO).
+  --keep-mfb keeps OI-34's arrangement instead.
 * OI-34.06 sources that OI-30.17 has no file for (APPLSRC 34, SSSRC 3, ...:
   `only_in_34`) cannot be linked, so a card that INSERTs one is dropped; a
   card that merely names one in a LIBRARY or CRTFMTCU list has the name
@@ -59,10 +62,50 @@ def seq_of(line):
     return int(m.group(1)) if m else None
 
 
+def reseat_mfb3(cards, srcfile, note):
+    """Put the GNC MFB code and library INSERTs back in bank 4, before the
+    displays (the cards OI33.01 deleted from 4850-6000 are gone, but the
+    ones it added, revision BO, name the same modules)."""
+    orig = open(srcfile, errors="replace").read().split("\n")
+    block = []
+    for l in orig:
+        m = SEQ.search(l)
+        if l.startswith("*") or not m:
+            continue
+        seq, rev = int(m.group(1)), m.group(2)
+        if 6602 <= seq <= 8600 and (rev == "BO" or seq == 7089 or 8152 <= seq <= 8157):
+            # BP's library INSERTs (SNCS, DATAN2...) are kept: left out, the
+            # linker autocalls them and puts them after the last csect, in
+            # upper memory, where OI-30 cannot load them
+            block.append(l)
+    block = [l.replace("BANK  9", "BANK  4").replace("$Y039001", "$Y034001") for l in block]
+    # PCH03SRC defines the phase-3 patch spaces $Y030001 (bank 0), $Y032001,
+    # $Y033001, $Y034001 and $Y037001; OI-34's deck inserts them for banks 0, 3,
+    # 7 and 9 only.  Bank 4's closes the re-seated block (OI33.01 renamed it
+    # $Y039001 when the block moved to bank 9); bank 2's goes beside bank 3's (a bank-2 card was not honoured: the
+    # patch object PCH03TXT is linked whole, and what it defines that no card
+    # places goes after the last csect).
+    bank2 = ["         INSERT  $Y032001                                          MFB3 004841BD"]
+    # the library INSERTs (SNCS...) and OVERLAY names stay as they were
+    out = []
+    done = False
+    for l in cards:
+        if not done and "MFB3DFB2" in l and l.lstrip().startswith("INCLUDE"):
+            out.extend(block)
+            done = True
+            note("  MFB3: %d cards re-seated in bank 4 before the displays (OI33.01's, revision BO)" % len(block))
+        out.append(l)
+        if "$Y033001" in l and l.lstrip().startswith("INSERT"):
+            out.extend(bank2)
+    if not done:
+        note("  MFB3: WARNING no MFB3DFB2 card, the code block was not re-seated")
+    return out
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     keep_dr = "--keep-dr" in sys.argv
-    keep_layout = "--strict" not in sys.argv
+    keep_layout = "--keep-mfb" in sys.argv
     kept_layout = []
     src, out = args[0], args[1]
     root30 = args[2] if len(args) > 2 else os.path.expanduser("~/workspace/PFS/OI301700")
@@ -162,6 +205,8 @@ def main():
             n_edit += 1
             note("  %-9s edit (no OI-30.17 source %s): %s" % (f, ",".join(hit), l.rstrip()[:70]))
             keep.append(new.rstrip().ljust(72) + l[72:])
+        if f == "MFB3" and not keep_layout:
+            keep = reseat_mfb3(keep, os.path.join(src, f), note)
         open(os.path.join(out, f), "w").write("\n".join(keep) + "\n")
     for k in kept_layout:
         note("  kept (memory-layout change, OI-34 arrangement): " + k)
