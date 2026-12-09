@@ -129,6 +129,11 @@ PYEOF
 [ $? -eq 0 ] || exit 1
 fi
 
+if [ -n "${OI30_ILOADS:-}" ]; then
+echo "  4d. STS-134's flown I-loads, carried by variable name (OI-30)"
+python3 $TOOLS/oi30_iloads.py --work "$WORK" --sdf30 "${OI30_SDFLIB:?}" --splice-libs || exit 1
+fi
+
 echo "  5a. FCMSSLPT into PHASE10.lib"
 PYTHONPATH=$S python3 - "$C" "$T" <<'PYEOF'
 import sys, os; sys.path.insert(0, os.environ["C80SRC_RESOLVED"])
