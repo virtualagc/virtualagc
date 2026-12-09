@@ -1686,8 +1686,13 @@ class Flight:
             a0 = max(1.0, min(14.0, aa + (cl0 - st["cl_log"]) / max(slope, 0.03)))
         kk = math.degrees(32.174 * g("CLA", 0.07) * q / (WS * V))        # path rate per degree of alpha above trim, deg/s
         hd_gs = -gs_ft * math.tan(math.radians(g("GS_DEG", 19.0)))
-        pf0, pf1 = g("PF_START_FT", 3000.0), g("PF_END_FT", 300.0)
-        hd_pf = -(g("PF_SINK", 20.0) + max(0.0, wh - pf1) / (pf0 - pf1) * (-hd_gs - g("PF_SINK", 20.0)))
+        # 2026-12-09 (owner's RTLS: touchdown 166-170 kt at 5-6 ft/s, a bounce, against PASS's 207): the preflare began at 3,000 ft and sank to 20 ft/s at
+        # 300 ft, a long shallow glide that drag bled to 400 ft/s (PASS: 480) before the flare, so it touched down at 170 kt with the alpha limit reached.
+        # Now 2,200 ft and 34 ft/s (the flare's own schedule at 300 ft, 38, takes over smoothly), and no nose-down pulse in the flare (an under-sink
+        # was answered by pushing the nose down, and the next pull-out came too late): RTLS 195 kt 2.5 ft/s with one 0.8 ft/s hop; Ben Guerir 205 kt
+        # 0.6 ft/s; Zaragoza 216 kt 0.9 ft/s, no hop.  The old values: FLY_CREW_PF_START_FT=3000 FLY_CREW_PF_SINK=20 FLY_CREW_U_DOWN_FLARE=0.15 FLY_CREW_U_DOWN_CAPPED=0.15.
+        pf0, pf1 = g("PF_START_FT", 2200.0), g("PF_END_FT", 300.0)
+        hd_pf = -(g("PF_SINK", 34.0) + max(0.0, wh - pf1) / (pf0 - pf1) * (-hd_gs - g("PF_SINK", 34.0)))
         hd_pf = max(hd_gs, hd_pf)
         # the flare: the sink wanted falls linearly with height (TD_SINK at the ground, KF per second of height above; 0.12 since 2026-12-06: at 0.18
         # the flare began about 90 ft up, with the pitch pulses already saturated, and the heavy, fast cases (Zaragoza, Moron, RTLS 33) touched down at 8-11 ft/s;
@@ -1706,7 +1711,7 @@ class Flight:
         # to turn at: a command referred to the present path angle alone lags a ramp by (rate x lag) -- tal65's preflare
         th_cmd = gam + a_cmd + g("T_LEAD_S", 1.2) * gdot_cmd
         u = (g("K_TH_FLARE", 0.8) if low else g("K_TH", 0.6)) * (th_cmd - th) / G
-        u = max(-(g("U_DOWN_FLARE", 0.15) if low else g("U_MAX", 0.25)), min(g("U_MAX", 0.25), u))      # nose-down pulses are limited in the flare
+        u = max(-(g("U_DOWN_FLARE", 0.0) if low else g("U_MAX", 0.25)), min(g("U_MAX", 0.25), u))      # nose-down pulses are limited in the flare
         # NO NOSE-UP PULSE WHILE AN ELEVON IS NEAR ITS LIMIT CHECK: PASS annunciates FCS SAT POS when an elevon's feedback passes +12 deg while the
         # Orbiter is in the air (GACLIM.hal); PASS's own flares stay under 9, this app's reached 12-14 (owner's demo-manual6, 2026-12-02)
         # (positive elevon is trailing-edge DOWN, i.e. nose-down: t1b's spikes to 14-16 deg came with NOSE-DOWN pulses, u < 0 -- the first version of this
@@ -1714,7 +1719,7 @@ class Flight:
         if u < 0.0 and st.get("elev_max", 0.0) >= g("ELEV_CAP", 9.0):
             u = 0.0
         elif u < 0.0 and low:
-            u = max(u, -g("U_DOWN_CAPPED", 0.15))
+            u = max(u, -g("U_DOWN_CAPPED", 0.0))
         self.say("crew-pitch: t %.0f wh %.0f hdot %+.1f (cmd %+.1f) gamma %+.2f (cmd %+.2f) alpha %.1f (trim %.1f, cmd %.1f) theta %+.1f (cmd %+.1f) RHC %+.2f s*u q %.0f gs %.0f"
                  % (t, wh, hdot, hd, gam, gam_cmd, alpha, a0, a_cmd, th, th_cmd, u, q, gs))
         if wh < g("HOLD_FT", 10.0):
