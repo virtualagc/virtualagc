@@ -57,6 +57,9 @@ def expand(lst):
     return out
 
 
+LIB_LITERALS = {3780, 3790, 3791, 3792, 3793}
+
+
 def seq_of(line):
     m = SEQ.search(line.rstrip("\n"))
     return int(m.group(1)) if m else None
@@ -176,6 +179,13 @@ def main():
         keep = []
         for l in lines:
             s = seq_of(l)
+            # the literal pools of the library routines whose code INSERTs are kept
+            # (#LSNCS, #LDSNCS, #LEATAN2, #LVV5D3, #LDATAN2): without them the
+            # routine's constant references point at nothing (SNCS then raised
+            # a HAL/S error SVC in GMH_ACP's COS and the gyrocompass died)
+            if f == "MFB3" and s in LIB_LITERALS:
+                keep.append(l)
+                continue
             if s is not None and s in gone:
                 n_drop_rev += 1
                 note("  %-9s drop (added after OI-30.17): %s" % (f, l.rstrip()[:90]))

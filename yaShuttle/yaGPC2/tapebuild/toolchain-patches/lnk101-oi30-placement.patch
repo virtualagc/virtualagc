@@ -1,8 +1,8 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..77f43b0 100644
+index ee7ccd4..b39036e 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
-@@ -662,25 +662,132 @@ class Linker:
+@@ -662,25 +662,138 @@ class Linker:
          """
          occupied = self._occupiedIntervals()
          currentAddr = Addr(startAddr)
@@ -105,7 +105,12 @@ index ee7ccd4..77f43b0 100644
 +                for _lo, _hi, _pr in _placedProt:
 +                    if _pr != _myProt:
 +                        _occ.append((_lo - 4, _hi + 4))
-+                cand = Addr(_ffFloor).align(4)
++                _fl = _ffFloor
++                if _par is not None and label == "auto-DATA":
++                    # the data zone's cursor may already be past the parent's
++                    # sector; look for room inside that sector itself
++                    _fl = (_par // 0x10000) * 0x10000 or ZCON_END
++                cand = Addr(_fl).align(4)
 +                while True:
 +                    cand = cand.align(4)
 +                    clash = None
@@ -149,12 +154,13 @@ index ee7ccd4..77f43b0 100644
 +                currentAddr = currentAddr + section.length
 +                if _ffLimit:
 +                    occupied = sorted(occupied + [(int(section.baseAddress), int(currentAddr))])
++                    _placedAddr[section.name.strip()] = int(section.baseAddress)
 +                log.info(f"  {section.name:8s} @ 0x{section.baseAddress:06X} "
 +                         f"({section.length} bytes){' [' + label + ']' if label else ''}")
          return currentAddr
  
      @staticmethod
-@@ -1858,6 +1965,19 @@ class Linker:
+@@ -1858,6 +1971,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  
