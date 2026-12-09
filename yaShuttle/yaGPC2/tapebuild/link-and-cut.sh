@@ -104,7 +104,7 @@ grep -E '^PHASE' $WORK/xres.log \
   | awk '{r += $2} / still unresolved/ {split($0, a, ", "); for (i in a) if (a[i] ~ /still unresolved/) {split(a[i], b, "/"); u += b[2] + 0}} END {printf "    %d site(s) resolved, %d left unresolved (must be 2)\n", r, u; exit (u != 2)}' \
   || { grep -B2 -A6 'still unresolved' $WORK/xres.log | grep -v ' 0 symbol' >&2; exit 1; }
 
-if [ -z "${NO_EXTSYMS:-}" ]; then
+if [ -z "${NO_POOLWORDS:-${NO_EXTSYMS:-}}" ]; then
 echo "  4c. root pool words whose target no phase links"
 PYTHONPATH=$S python3 - "$C" "$IN/zcon-pool-unlinked.json" <<'PYEOF'
 import json, sys, os; sys.path.insert(0, os.environ["C80SRC_RESOLVED"])
