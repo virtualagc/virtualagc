@@ -93,7 +93,7 @@ for f in glob.glob(os.path.join(sys.argv[1], "mafgen", "csects-*.json")):
             fl[k] = max(fl.get(k, 0), v["end"] - v["start"] + 1)
 json.dump(fl, open(sys.argv[2], "w"))
 PYEOF
-NO_EXTSYMS=1 MMB_GPT_SIZE=1093 LNK101_FIRSTFIT_LIMIT_HW=0x40000 LNK101_STACK_FLOOR_JSON="$W/stack-floor.json" DPS="$DPS" \
+OI30_ILOADS=1 OI30_SDFLIB="$T/SDFLIB" NO_EXTSYMS=1 MMB_GPT_SIZE=1093 LNK101_FIRSTFIT_LIMIT_HW=0x40000 LNK101_STACK_FLOOR_JSON="$W/stack-floor.json" DPS="$DPS" \
   T="$T" S="$SDL/src" WORK="$W" IN="$HERE/inputs" TOOLS="$TOOLS" DFG="$WORK/dfg" \
   bash "$HERE/link-and-cut.sh" || die "link-and-cut.sh"
 echo "### done -> $W/OI340700-v44boot.mmv"
