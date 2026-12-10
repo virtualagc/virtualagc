@@ -182,11 +182,19 @@ def main():
             same = os.environ.get("OI30_ILOADS_SAME_DEFAULT", "1") == "1"
             cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph], gen30 if same else None)
             # CGNS_GPS_LOCKOUT 3 (tools/sites/sts134-gps-lockout.json: GPS TO NAV / INCORPORATE legal); not in the flown diff
+            # THE VEHICLE'S GPS CONFIGURATION (OI-30 is single-string: FIOGPSPG overlays receivers 1 and 3 with a BCE bypass, OI-34.07 -- not
+            # .06 -- enabled all three; the GPS STATUS page of a running OI-30 shows GPS1 and GPS3 "M", GPS2 PVA): PASS's own
+            # CGNV_NUM_GPS_INSTALLED is the OPS-3 default 3, so with one receiver a midvalue select never has a quorum and GPS never reaches the
+            # navigation.  1 here (OI30_NUM_GPS), and CGNS_GPS_TAC_CONFIG OFF (OI30_TAC_CONFIG=0) so that entry navigation takes TACAN too,
+            # which a vehicle with fewer than three receivers runs (GYTTAC.hal:236).  (Assumptions for STS-117; the flown I-loads are not at hand.)
+            veh = {"CGNS_GPS_LOCKOUT": 3, "CGNV_NUM_GPS_INSTALLED": int(os.environ.get("OI30_NUM_GPS", "1")),
+                   "CGNS_GPS_TAC_CONFIG": int(os.environ.get("OI30_TAC_CONFIG", "0"))}
             for cn, x in cs.items():
                 if cn.startswith("#PC") and cn not in res:
                     c30 = comp(L30, c30c, cn[2:])
-                    if c30 and "CGNS_GPS_LOCKOUT" in c30.vars:
-                        cells[x["start"] + c30.vars["CGNS_GPS_LOCKOUT"].offset] = 3
+                    for vn, val in veh.items():
+                        if c30 and vn in c30.vars:
+                            cells[x["start"] + c30.vars[vn].offset] = val
             lib = mb.LibModule.read(p)
             have = set()
             for x in lib.extents:
