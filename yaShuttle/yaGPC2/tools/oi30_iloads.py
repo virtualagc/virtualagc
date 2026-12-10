@@ -61,6 +61,10 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--sdf30", required=True)
     ap.add_argument("--sdf34", default=os.path.expanduser("~/pass-build/OI340700/SDFLIB"))
+    ap.add_argument("--sites", default="ksc,edw",
+                    help="landing-site files (tools/sites/<name>.json) written into CGN13R's runway, MLS and TACAN area "
+                         "tables of the G16 and G3 phase libraries (tools/landing_sites.py's cells, moved to OI-30's #PCGN13R; "
+                         "its layout is OI-34's)")
     ap.add_argument("--tc-src", default=os.path.expanduser("~/work/oi30/tc/nsts-sdl-dps/src"))
     ap.add_argument("--splice-libs", action="store_true", required=True,
                     help="write the carried cells into the phase libraries (04-07) instead of a finished volume")
@@ -151,8 +155,18 @@ def main():
                 mb._splice(lib, addrs[i], [cells[c] for c in range(addrs[i], addrs[j] + 1)], "iload")
                 n += j - i + 1
                 i = j + 1
+            nsite = 0
+            if ph in ("04", "06") and a.sites and "#PCGN13R" in cs:
+                import landing_sites as LS
+                base = cs["#PCGN13R"]["start"]
+                for nm in [x for x in a.sites.split(",") if x]:
+                    site = json.load(open(os.path.join(HERE, "sites", nm + ".json")))
+                    for c in LS.cells(site):
+                        hw = [int(c["H"][i:i + 4], 16) for i in range(0, len(c["H"]), 4)]
+                        mb._splice(lib, base + int(c["addr"], 16) - LS.RW_BASE, hw, "site")
+                        nsite += len(hw)
             lib.write(p)
-            print("  PHASE%s.lib: %d I-load cells written (%d carried, %d skipped %s)" % (ph, n, moved, skipped, why))
+            print("  PHASE%s.lib: %d site cells; %d I-load cells written (%d carried, %d skipped %s)" % (ph, nsite, n, moved, skipped, why))
         return
     sys.exit("only --splice-libs is supported (patching a finished volume matched too few runs)")
 
