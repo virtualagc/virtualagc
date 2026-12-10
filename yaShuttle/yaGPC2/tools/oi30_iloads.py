@@ -21,6 +21,7 @@ sys.path.insert(0, HERE)
 import flown_iloads as FI
 import pasvar
 
+PHASE_CFG = {"04": "G16", "05": "G2", "06": "G3", "07": "G8"}   # the memory configuration each phase library is
 NEVER = set(FI.NEVER_SET)
 
 
@@ -70,7 +71,7 @@ def main():
                     help="write the carried cells into the phase libraries (04-07) instead of a finished volume")
     a = ap.parse_args()
 
-    a34, b34, cs34 = FI.dumps("G16")
+    dumps34 = {}
     L34, L30 = pasvar.SDFLib(a.sdf34), pasvar.SDFLib(a.sdf30)
     c34c, c30c = {}, {}
 
@@ -82,8 +83,11 @@ def main():
                 cache[name] = None
         return cache[name]
 
-    def carry(cs30, resident):
-        """{OI-30 address: value}: STS-134's flown cells, moved by variable name."""
+    def carry(cs30, resident, cfg):
+        """{OI-30 address: value}: STS-134's flown cells of memory configuration cfg, moved by variable name."""
+        if cfg not in dumps34:
+            dumps34[cfg] = FI.dumps(cfg)
+        a34, b34, cs34 = dumps34[cfg]
         out = {}
         moved = skipped = 0
         why = {}
@@ -113,12 +117,14 @@ def main():
                     continue
                 if nm not in s30:
                     skipped += 1; why["not in OI-30"] = why.get("not in OI-30", 0) + 1
+                    why.setdefault("_names", set()).add("%s:%s absent" % (cname[2:], nm))
                     continue
                 end34, end30 = s34[nm][1], s30[nm][1]
                 sz34 = None if end34 is None else end34 - vo
                 sz30 = None if end30 is None else end30 - s30[nm][0]
                 if sz34 != sz30:
                     skipped += 1; why["size differs"] = why.get("size differs", 0) + 1
+                    why.setdefault("_names", set()).add("%s:%s %s->%s" % (cname[2:], nm, sz34, sz30))
                     continue
                 t = cs30[cname]["start"] + s30[nm][0] + rel
                 if t > cs30[cname]["end"]:
@@ -141,7 +147,13 @@ def main():
             p = Path(a.work) / "c80" / ("PHASE%s.lib" % ph)
             cs = {x["name"]: {"start": x["address"], "end": x["address"] + x["size"] - 1}
                   for x in mb._lib_sym(p)["sections"] if x.get("size")}
-            cells, moved, skipped, why = carry(cs, res)
+            cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph])
+            # CGNS_GPS_LOCKOUT 3 (tools/sites/sts134-gps-lockout.json: GPS TO NAV / INCORPORATE legal); not in the flown diff
+            for cn, x in cs.items():
+                if cn.startswith("#PC") and cn not in res:
+                    c30 = comp(L30, c30c, cn[2:])
+                    if c30 and "CGNS_GPS_LOCKOUT" in c30.vars:
+                        cells[x["start"] + c30.vars["CGNS_GPS_LOCKOUT"].offset] = 3
             lib = mb.LibModule.read(p)
             have = set()
             for x in lib.extents:
@@ -166,7 +178,10 @@ def main():
                         mb._splice(lib, base + int(c["addr"], 16) - LS.RW_BASE, hw, "site")
                         nsite += len(hw)
             lib.write(p)
+            names = sorted(why.pop("_names", ()))
             print("  PHASE%s.lib: %d site cells; %d I-load cells written (%d carried, %d skipped %s)" % (ph, nsite, n, moved, skipped, why))
+            if names and os.environ.get("OI30_ILOADS_VERBOSE"):
+                print("    skipped variables: " + "; ".join(names))
         return
     sys.exit("only --splice-libs is supported (patching a finished volume matched too few runs)")
 
