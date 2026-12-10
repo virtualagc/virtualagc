@@ -1,8 +1,8 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..d854abf 100644
+index ee7ccd4..9d5fd1c 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
-@@ -662,25 +662,138 @@ class Linker:
+@@ -662,25 +662,146 @@ class Linker:
          """
          occupied = self._occupiedIntervals()
          currentAddr = Addr(startAddr)
@@ -99,6 +99,14 @@ index ee7ccd4..d854abf 100644
 +            if _ffLimit and (label != "auto-DATA" or _par is not None):
 +                _myProt = bool(_pad_prot(section.name.strip()))
 +                _occ = list(occupied)
++                # the co-resident base's own csects (modules flagged external, whose sections _placedSDs() skips)
++                # stay where they are: a phase's program must not land on a resident one ($0GEPENT on the base
++                # copy of $0DGMWRT at 0x100F8 destroyed it)
++                for _m in self.modules:
++                    if _m.external:
++                        for _s in _m.sections.values():
++                            if _s.type == 'SD' and _s.baseAddress is not None and int(_s.length) > 0:
++                                _occ.append((int(_s.baseAddress), int(_s.baseAddress + _s.length)))
 +                if _par is not None:
 +                    _sec_lo = (_par // 0x10000) * 0x10000      # a sector is 0x8000 hw = 0x10000 bytes
 +                    _occ += [(0, _sec_lo), (_sec_lo + 0x10000, 1 << 40)]
@@ -160,7 +168,26 @@ index ee7ccd4..d854abf 100644
          return currentAddr
  
      @staticmethod
-@@ -1858,6 +1971,19 @@ class Linker:
+@@ -1030,6 +1151,18 @@ class Linker:
+                          for s in m.sections.values()
+                          if s.type == 'SD' and s.baseAddress is not None})
+         resupplied = [s for s in unassigned if s.name in baseAddr]
++        # OI-30 build (no csect pins): a base copy whose address is already taken by a csect this phase's
++        # deck placed (the overlay origin: $0GEPENT on $0DGMWRT at 0x100F8) is not re-supplied in place --
++        # it stays unassigned and the first-fit puts it in a free hole
++        _taken = self._occupiedIntervals() if os.environ.get("LNK101_FIRSTFIT_LIMIT_HW") else []
++        _kept = []
++        for s in resupplied:
++            _a = baseAddr[s.name]
++            if any(lo < _a + int(s.length) and _a < hi for lo, hi in _taken):
++                log.info(f"  {s.name:8s} base copy 0x{_a:06X} is taken: placed by first-fit")
++                continue
++            _kept.append(s)
++        resupplied = _kept
+         for s in resupplied:
+             s.baseAddress = Addr(baseAddr[s.name])
+             log.info(f"  {s.name:8s} @ 0x{int(s.baseAddress):06X} "
+@@ -1858,6 +1991,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  

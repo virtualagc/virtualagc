@@ -23,6 +23,7 @@ import pasvar
 
 PHASE_CFG = {"04": "G16", "05": "G2", "06": "G3", "07": "G8"}   # the memory configuration each phase library is
 NEVER = set(FI.NEVER_SET)
+SRC = {}                      # OI-30 address -> the OI-34 address its value came from (for audits)
 
 
 def image30(work, tc_src, phases=("02", "04", "05", "06", "07")):
@@ -83,7 +84,7 @@ def main():
                 cache[name] = None
         return cache[name]
 
-    def carry(cs30, resident, cfg):
+    def carry(cs30, resident, cfg, gen30=None):
         """{OI-30 address: value}: STS-134's flown cells of memory configuration cfg, moved by variable name."""
         if cfg not in dumps34:
             dumps34[cfg] = FI.dumps(cfg)
@@ -130,7 +131,14 @@ def main():
                 if t > cs30[cname]["end"]:
                     skipped += 1; why["out of csect"] = why.get("out of csect", 0) + 1
                     continue
+                # only where the two releases' GENERIC cells agree: a variable whose default changed between OI-30
+                # and OI-34 has a different design, and the flight's value for the OI-34 meaning is not OI-30's
+                if gen30 is not None and t in gen30 and gen30[t] != int(a34[r["start"] + off]):
+                    skipped += 1; why["default differs"] = why.get("default differs", 0) + 1
+                    why.setdefault("_names", set()).add("%s:%s default %04x->%04x" % (cname[2:], nm, int(a34[r["start"] + off]), gen30[t]))
+                    continue
                 out[t] = int(b34[r["start"] + off])
+                SRC[t] = r["start"] + off
                 moved += 1
         return out, moved, skipped, why
 
@@ -143,11 +151,16 @@ def main():
             q = Path(a.work) / "c80" / ("PHASE%s.lib" % ph0)
             if q.exists():
                 res.update(x["name"] for x in mb._lib_sym(q)["sections"] if x.get("size"))
-        for ph in ("04", "05", "06", "07"):
+        for ph in [x for x in os.environ.get("OI30_ILOADS_PHASES", "04,05,06,07").split(",") if x]:
             p = Path(a.work) / "c80" / ("PHASE%s.lib" % ph)
             cs = {x["name"]: {"start": x["address"], "end": x["address"] + x["size"] - 1}
                   for x in mb._lib_sym(p)["sections"] if x.get("size")}
-            cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph])
+            gen30 = {}
+            for x in mb.LibModule.read(p).extents:
+                for i in range(x.hwLength):
+                    gen30[x.address // 2 + i] = (x.data[2 * i] << 8) | x.data[2 * i + 1]
+            same = os.environ.get("OI30_ILOADS_SAME_DEFAULT", "1") == "1"
+            cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph], gen30 if same else None)
             # CGNS_GPS_LOCKOUT 3 (tools/sites/sts134-gps-lockout.json: GPS TO NAV / INCORPORATE legal); not in the flown diff
             for cn, x in cs.items():
                 if cn.startswith("#PC") and cn not in res:
