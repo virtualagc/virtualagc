@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..9d5fd1c 100644
+index ee7ccd4..c454492 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,25 +662,146 @@ class Linker:
@@ -168,7 +168,120 @@ index ee7ccd4..9d5fd1c 100644
          return currentAddr
  
      @staticmethod
-@@ -1030,6 +1151,18 @@ class Linker:
+@@ -863,8 +984,112 @@ class Linker:
+                 best = mhi
+         return best
+ 
++    def _repairAuxSectors(self):
++        """OI-30.17 build (LNK101_FIRSTFIT_LIMIT_HW set): an auxiliary procedure A<n>/B<n><NAME> is called by a 16-bit address in
++        its parent #C<NAME>'s sector, so it has to live there.  The CON80 layout's autocall waves place a module's csects by wave and
++        stream, and where OI-30's sizes differ from OI-34's the pair can straddle a sector boundary: A1GYAADT in sector 4 and
++        #CGYAADT in sector 5 made SCAL R0,X'FEBC' land at 0x2FEBC, inside #CGKUIMU.  Move the auxiliary into a hole of its parent's
++        sector (a fullword of margin each side: the load block's checksum slot, and a protection-class change); say so, and shout
++        if there is no hole."""
++        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW"):
++            return
++        import re as _re2
++        SEC = 0x10000                       # one sector: 0x8000 hw
++        sds = {s.name.strip(): s for s in self._placedSDs() if s.length > 0}
++        ext = [(int(_s.baseAddress), int(_s.baseAddress + _s.length))
++               for _m in self.modules if _m.external for _s in _m.sections.values()
++               if _s.type == 'SD' and _s.baseAddress is not None and int(_s.length) > 0]
++        for nm in sorted(sds):
++            m = _re2.match(r"^[A-Z]\d([A-Z0-9]{5,7})$", nm)
++            par = sds.get("#C" + m.group(1)) if m else None
++            if par is None:
++                continue
++            s = sds[nm]
++            if int(s.baseAddress) // SEC == int(par.baseAddress) // SEC:
++                continue
++            lo = (int(par.baseAddress) // SEC) * SEC
++            hi = lo + SEC
++            occ = sorted([(int(o.baseAddress), int(o.baseAddress + o.length)) for k, o in sds.items() if k != nm] + ext)
++            need = int(s.length) + 4
++            cur = lo
++            spot = None
++            for a, b in occ + [(hi + 8, hi + 8)]:
++                if b <= cur:
++                    continue
++                c = (cur + 3) // 4 * 4
++                if c + need + 4 <= min(a, hi):
++                    spot = c
++                    break
++                cur = max(cur, b) + 4
++                if cur >= hi:
++                    break
++            evicted = []
++            if spot is None:
++                # no hole: clear a window by moving library csects (math routines: V*/M*/E*/..., no F/P/#/$ names, no
++                # auxiliaries -- called through ZCONs, so they can sit in any sector) into holes elsewhere
++                def _movable(k, o):
++                    return (k not in ("A", ) and not k.startswith(("#", "$", "F", "P")) and not _re2.match(r"^[A-Z]\d[A-Z0-9]{5,7}$", k)
++                            and k != nm and int(o.baseAddress) % 4 == 0)
++                _in = [(int(o.baseAddress), int(o.baseAddress + o.length), k, o) for k, o in sds.items()
++                       if int(o.baseAddress) < hi and int(o.baseAddress + o.length) > lo and k != nm]
++                fixed = sorted([(a, b) for a, b, k, o in _in if not _movable(k, o)] + [(a, b) for a, b in ext if a < hi and b > lo])
++                starts = [lo] + [b + 4 for a, b in fixed]
++                best = None
++                for c in starts:
++                    c = (c + 3) // 4 * 4
++                    if c + need + 4 > hi:
++                        continue
++                    if any(a - 4 < c + need + 4 and c - 4 < b for a, b in fixed):
++                        continue
++                    ev = [(k, o) for a, b, k, o in _in if _movable(k, o) and a < c + need + 4 and c - 4 < b]
++                    cost = sum(int(o.length) for k, o in ev)
++                    if best is None or cost < best[0]:
++                        best = (cost, c, ev)
++                if best is not None:
++                    _, spot, ev = best
++                    # holes elsewhere (every sector from 2 up to the first-fit limit), the evicted ones' own space not counted
++                    _lim = int(os.environ["LNK101_FIRSTFIT_LIMIT_HW"], 0) * 2
++                    gone = {k for k, o in ev} | {nm}
++                    others = sorted([(int(o.baseAddress), int(o.baseAddress + o.length)) for k, o in sds.items() if k not in gone] + ext)
++                    ok = True
++                    moves = []
++                    for k, o in sorted(ev, key=lambda t: -int(t[1].length)):
++                        n2 = int(o.length) + 4
++                        cur = 2 * SEC
++                        got = None
++                        for a, b in others + [(_lim + 8, _lim + 8)]:
++                            if b <= cur:
++                                continue
++                            c2 = (cur + 3) // 4 * 4
++                            if c2 + n2 + 4 <= min(a, _lim) and not (lo - 4 < c2 + n2 and c2 - 4 < hi and False):
++                                if not (lo <= c2 < hi):
++                                    got = c2
++                                    break
++                            cur = max(cur, b) + 4
++                        if got is None:
++                            ok = False
++                            break
++                        others = sorted(others + [(got, got + int(o.length))])
++                        moves.append((k, o, got))
++                    if ok:
++                        for k, o, got in moves:
++                            log.warning(f"  {k}: moved 0x{int(o.baseAddress):06X} -> 0x{got:06X} to make room for {nm} in sector "
++                                        f"{int(par.baseAddress) // SEC}")
++                            o.baseAddress = Addr(got)
++                            evicted.append(k)
++                    else:
++                        spot = None
++            if spot is None:
++                log.error(f"  {nm}: parent {par.name.strip()} is in sector {int(par.baseAddress) // SEC} and no hole there holds it "
++                          f"({int(s.length)} bytes): its calls will land in the wrong place")
++                continue
++            log.warning(f"  {nm}: moved 0x{int(s.baseAddress):06X} -> 0x{spot:06X} into its parent {par.name.strip()}'s sector "
++                        f"{int(par.baseAddress) // SEC}")
++            s.baseAddress = Addr(spot)
++
+     def _finishAddressAssignment(self):
+         """Common post-placement: resolve LD labels, update symbols, compute size."""
++        self._repairAuxSectors()
+         self._resolveLDLabels()
+         self._updateGlobalSymbols()
+         self._computeImageSize()
+@@ -1030,6 +1255,18 @@ class Linker:
                           for s in m.sections.values()
                           if s.type == 'SD' and s.baseAddress is not None})
          resupplied = [s for s in unassigned if s.name in baseAddr]
@@ -187,7 +300,7 @@ index ee7ccd4..9d5fd1c 100644
          for s in resupplied:
              s.baseAddress = Addr(baseAddr[s.name])
              log.info(f"  {s.name:8s} @ 0x{int(s.baseAddress):06X} "
-@@ -1858,6 +1991,19 @@ class Linker:
+@@ -1858,6 +2095,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  

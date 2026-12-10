@@ -11,6 +11,7 @@ pointer of 1, stored through 0x1B4 and took a store-protect check).  Sector plac
 only for programs OI-34 also compiled the same way; this audit is what catches the rest.
 """
 import collections
+import re
 import json
 import os
 import sys
@@ -51,6 +52,25 @@ def audit(c80, phase):
     return cnt, bad
 
 
+AUX = re.compile(r"^[A-Z]\d([A-Z0-9]{5,7})$")
+
+
+def audit_aux(c80, phase):
+    """An auxiliary procedure A<n>/B<n><NAME> is called by a 16-bit address in its parent #C<NAME>'s sector (SCAL R0,X'FEBC' = the
+    caller's BSR sector + the low 15 bits).  One placed in the neighbouring sector is called at the wrong address: #CGYAADT (sector 5)
+    called A1GYAADT (sector 4, 0x27EBC) as 0x2FEBC, in the middle of #CGKUIMU, and the IMU-align item processor ran with the air-data
+    procedure's registers -- zeroing the MPS gimbal commands the next pass converted (a program check on every cycle)."""
+    j = json.load(open(Path(c80) / ("PHASE%s" % phase) / ("PHASE%s.sym.json" % phase)))
+    S = {s["name"]: s for s in j["sections"]}
+    bad = []
+    for n, s in S.items():
+        m = AUX.match(n)
+        par = S.get("#C" + m.group(1)) if m else None
+        if par and s["size"] and (s["address"] >> 15) != (par["address"] >> 15):
+            bad.append((n, hex(s["address"]), "parent", par["name"], hex(par["address"])))
+    return bad
+
+
 def main():
     c80 = sys.argv[1]
     phases = sys.argv[2:] or sorted(p[5:7] for p in os.listdir(c80) if p.startswith("PHASE") and p.endswith(".lib"))
@@ -62,6 +82,10 @@ def main():
             continue
         print("PHASE%s: %s%s" % (ph, dict(cnt), "" if not bad else "  WRONG SECTOR: %s" % bad))
         rc |= bool(bad)
+        ab = audit_aux(c80, ph)
+        if ab:
+            print("PHASE%s: AUXILIARY IN THE WRONG SECTOR: %s" % (ph, ab))
+            rc = 1
     return rc
 
 
