@@ -23,6 +23,11 @@ import pasvar
 
 PHASE_CFG = {"04": "G16", "05": "G2", "06": "G3", "07": "G8"}   # the memory configuration each phase library is
 NEVER = set(FI.NEVER_SET)
+# The program-data csects whose flown cells are the abort I-loads (tools/sites/sts134-abort-iloads.json's list).  NOT the rest of
+# the #DG csects: #DGSRRSL (the RSLS countdown timing), #DGG31ST (first stage), ... carry the launch day's own values, and
+# with them the vehicle never started its engines.
+DG_ABORT = {"#DGG42ND", "#DGG9GLI", "#DGHHPHA", "#DGDORTL", "#DGEHRTL", "#DGSTETS", "#DGSSSSM", "#DGSMMPS", "#DGSFABT",
+            "#DGSQASC"}
 SRC = {}                      # OI-30 address -> the OI-34 address its value came from (for audits)
 
 
@@ -93,7 +98,7 @@ def main():
         moved = skipped = 0
         why = {}
         for cname, r in sorted(cs34.items()):
-            if cname.startswith("#DG") and cname in cs30 and cname not in resident:
+            if cname in DG_ABORT and cname in cs30 and cname not in resident:
                 # a program's own data csect (no compool, so no variable names): the flown cells move by offset, only
                 # where the csect has the same size in both releases and the generic cell agrees
                 if (cs30[cname]["end"] - cs30[cname]["start"]) != (r["end"] - r["start"]):
