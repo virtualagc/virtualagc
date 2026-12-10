@@ -90,7 +90,7 @@ keeps its field of view; with --crop it keeps its angle per pixel instead,
 so a bigger window shows more sky.
 
 Keys: + / - exposure up / down 1/3 stop; ] / [ the Milky Way's brightness
-relative to the stars; H the status line (with the settings); Ctrl+Q (Cmd+Q
+relative to the stars; H the status line (only with --hud-key; otherwise H does nothing); Ctrl+Q (Cmd+Q
 on a Mac) quits -- nothing else does, so a stray key can't close the views.
 """
 import argparse
@@ -5499,7 +5499,9 @@ class ViewWidget(QOpenGLWidget):
         x = self.app.exposure
         if k == Qt.Key.Key_Q and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
             confirm_quit(self)                # Ctrl+Q; Qt maps the Mac's Cmd to Control
-        elif k == Qt.Key.Key_H:
+        elif k == Qt.Key.Key_H and self.app.hud_key:
+            # the operator's status line: off the keyboard unless portview was started with --hud-key, so a stray
+            # 'h' in a crew view can never put simulator text (GMT, altitude, exposure) on it
             self.app.hud = not self.app.hud
         elif k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
             x.ev += 1.0 / 3.0
@@ -5523,6 +5525,7 @@ class Portview(object):
         self.exposure = exposure
         self.frame = FrameState()
         self.hud = False
+        self.hud_key = False             # set from --hud-key in main()
         self.ticks = 0
         self.ground = []
         # Frames at FRAME_HZ: a fine tick that draws whenever a frame is due,
@@ -5805,6 +5808,9 @@ def main(argv=None):
                     help="only say whether portview can run here (modules, assets), and exit")
     ap.add_argument("--stats", action="store_true",
                     help="print each view's frames per second to stdout, every 5 s")
+    ap.add_argument("--hud-key", action="store_true",
+                    help="let the H key toggle the operator's status line (GMT, altitude, exposure) over the views; "
+                         "without it H does nothing, and no simulator text is ever drawn on a crew view")
     ap.add_argument("--exposure", type=float, default=-1.0, metavar="EV",
                     help="exposure, stops above (+) or below (-) the design one "
                          "(default -1)")
@@ -5999,6 +6005,7 @@ def main(argv=None):
               SunLayer(), MoonLayer(), EarthLayer(), LampLayer(exposure), VehicleLayer(models, exposure)]
     views = []
     app = Portview(args, feed, views, exposure, ephemeris)
+    app.hud_key = bool(getattr(args, 'hud_key', False))
     app.ground = ground
     for i, n in enumerate(names):
         v = ViewWidget(app, n, VIEWS[n], scale, args.crop, layers)
