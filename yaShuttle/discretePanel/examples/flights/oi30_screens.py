@@ -75,6 +75,9 @@ def shots(self):
     cat.append(dict(kind="BASE", num=None, text=self.ears.screen("crt1"), png=grab(label + "-base")))
     pre = os.environ.get("SHOTS_PRE")        # crew-script texts (lines ';'-separated, steps '|'-separated): each played, then the screen shown
     for k, step in enumerate(pre.split("|") if pre else []):
+        if step.startswith("@"):          # "@120 keys ..." : wait 120 SIMULATED seconds first (a script step's own delay is too slow)
+            w, _, step = step[1:].partition(" ")
+            self.wait_sim(float(w))
         self.play(step.replace(";", "\n") + "\n", "shot-pre")
         self.script_done("shot-pre", 120)
         time.sleep(3)
