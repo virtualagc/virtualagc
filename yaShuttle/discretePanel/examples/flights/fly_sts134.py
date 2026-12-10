@@ -1181,7 +1181,11 @@ class Flight:
         dry = vd[167] if len(vd) > 167 and vd[167] > 50000.0 else vd[-1]
         kg = dry + sum(vd[16:21])
         prplt = kg / 0.45359237 * (1.0 - math.exp(-dv / 10136.8))
-        return dict(tig=tig, ei=ei, theta=theta, c1=c1, c2=c2, ht=ht, prplt=prplt)
+        out_d = dict(tig=tig, ei=ei, theta=theta, c1=c1, c2=c2, ht=ht, prplt=prplt)
+        lv = g(r"LVLH dV X ([-+][\d.]+) Y ([-+][\d.]+) Z ([-+][\d.]+)")
+        if lv:      # the burn as an ORBIT MNVR EXEC EXT DV (fly_deorb_ops2.py)
+            out_d["lvlh"] = [float(x) for x in lv.groups()]
+        return out_d
 
     def patch_memory(self, request, what="memory patch"):
         """THE RUNNING COMPUTERS' MEMORY, written live (simulatePASS 'patch', run.c batchrunner_apply_patch): `request` is

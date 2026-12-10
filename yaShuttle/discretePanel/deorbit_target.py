@@ -260,6 +260,14 @@ def main():
           % ((a_ * (1 + e_) - RE) / NMI, (a_ * (1 - e_) - RE) / NMI))
     print("  C1 %.0f  C2 %+.4f  HT %.3f  THETA T %.3f   (items 14, 15, 16, 17)" % (C1, C2, HT, theta))
     print("  impulsive dV %.1f ft/s; coast to EI %.2f min" % (dv, tfree / 60.0))
+    # the same burn as a vector in the TIG point's LVLH axes (Z to the earth's centre, Y against the orbit normal, X = Y x Z),
+    # for an ORBIT MNVR EXEC burn keyed as EXT DV (an OPS 2 deorbit: fly_deorb_ops2.py)
+    dvv = add(vdd, scale(-1.0, vt))
+    k = dv / norm(dvv)
+    lz = scale(-1.0 / norm(rt), rt)
+    ly = scale(-1.0, cross(rt, vt)); ly = scale(1.0 / norm(ly), ly)
+    lx = cross(ly, lz)
+    print("  LVLH dV X %+.1f Y %+.1f Z %+.1f ft/s" % (k * dot(dvv, lx), k * dot(dvv, ly), k * dot(dvv, lz)))
     print("EI GMT %s  lat %.2f lon %.2f  V %.0f ft/s inertial  gamma %.3f deg  REI %.0f n.mi."
           % (fmt_gmt(ge), math.degrees(la), math.degrees(lo), norm(ve),
              math.degrees(math.atan2(vr, vh)), surface_range(la, lo, lat_rw, lon_rw)))
