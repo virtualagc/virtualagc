@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..b39036e 100644
+index ee7ccd4..d854abf 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,25 +662,138 @@ class Linker:
@@ -57,11 +57,11 @@ index ee7ccd4..b39036e 100644
 +        # to that parent's sector.
 +        import re as _re
 +        def _aux_parent(nm):
-+            # A<n><NAME> -> #C<NAME> (auxiliary procedure of the procedure);
++            # A<n>/B<n><NAME> -> #C<NAME> (auxiliary procedure of the procedure);
 +            # #X<NAME>   -> #D<NAME> (the exclusive-resource csect lives in its
 +            # data compool's sector: the reserve SVC reads it through the
 +            # caller's DSE for that compool)
-+            m = _re.match(r"^A\d([A-Z0-9]{5,7})$", nm)
++            m = _re.match(r"^[A-Z]\d([A-Z0-9]{5,7})$", nm)   # A1..A9, B0.. (OI-34 names its auxiliaries up to B0)
 +            if m:
 +                return "#C" + m.group(1)
 +            m = _re.match(r"^#X([A-Z0-9]{5,7})$", nm)
