@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Audit a linked OI-30 build: every #C program that addresses its #D DSR-relative must have that #D in sector 0 or 1.
+
+    oi30_dsr_audit.py C80_DIR [PHASE ...]      exit 1 if any program is wrong
+
+OI-30.17's compiler addresses a program's #D data one of two ways.  *Remote*: `LHI R1,#D` followed by `NHI R1,X'7FFF'` --
+the offset only, and the sector comes from the frame, so the #D can be anywhere (sector 7 holds most of them).  *Plain*:
+`LHI R1,#D` with bit 15 set for any sector but 0, and nothing loads a DSR -- the data is read through the DSR the program was
+entered with, which is 1.  A plain program whose #D the linker put in sector 7 reads the wrong words (GP8HYD took a table
+pointer of 1, stored through 0x1B4 and took a store-protect check).  Sector placement therefore comes from OI-34's CON80
+only for programs OI-34 also compiled the same way; this audit is what catches the rest.
+"""
+import collections
+import json
+import os
+import sys
+from pathlib import Path
+
+SRC = os.path.expanduser(os.environ.get("TOOLCHAIN_SRC", "~/work/oi30/tc/nsts-sdl-dps/src"))
+sys.path.insert(0, SRC)
+from ap101Utils import mmbstamp as mb  # noqa: E402
+
+
+def audit(c80, phase):
+    lib = mb.LibModule.read(Path(c80) / ("PHASE%s.lib" % phase))
+    h = {}
+    for x in lib.extents:
+        for i in range(x.hwLength):
+            h[x.address // 2 + i] = (x.data[2 * i] << 8) | x.data[2 * i + 1]
+    j = json.load(open(Path(c80) / ("PHASE%s" % phase) / ("PHASE%s.sym.json" % phase)))
+    S = {s["name"]: s for s in j["sections"]}
+    cnt = collections.Counter()
+    bad = []
+    for n, s in S.items():
+        if not n.startswith("#CG"):
+            continue
+        d = S.get("#DG" + n[3:])
+        if not d:
+            continue
+        a = s["address"]
+        dsec = d["address"] >> 15
+        low = (d["address"] & 0x7FFF) | (0x8000 if dsec else 0)
+        hit = next((k for k in range(14) if h.get(a + k) == 0xE9F3 and h.get(a + k + 1) in (low, d["address"] & 0x7FFF)), None)
+        if hit is None:
+            cnt["unknown"] += 1
+            continue
+        masked = h.get(a + hit + 2) == 0xB6E1 and h.get(a + hit + 3) == 0x7FFF
+        cnt["remote" if masked else "plain"] += 1
+        if not masked and dsec > 1:
+            bad.append((n, hex(d["address"]), dsec))
+    return cnt, bad
+
+
+def main():
+    c80 = sys.argv[1]
+    phases = sys.argv[2:] or sorted(p[5:7] for p in os.listdir(c80) if p.startswith("PHASE") and p.endswith(".lib"))
+    rc = 0
+    for ph in phases:
+        try:
+            cnt, bad = audit(c80, ph)
+        except FileNotFoundError:
+            continue
+        print("PHASE%s: %s%s" % (ph, dict(cnt), "" if not bad else "  WRONG SECTOR: %s" % bad))
+        rc |= bool(bad)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

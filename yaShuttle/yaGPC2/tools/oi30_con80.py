@@ -40,6 +40,8 @@ import os
 import re
 import sys
 
+# (file, card): GNC3 #DGP8HYD, #DGKMRMS, #DGYEADT; GNC2 #DGKORMO (its change comment is tagged "OI3306", no dot, which TAG misses)
+PLAIN_D_REMOTE = {("GNC3", 3098), ("GNC3", 3099), ("GNC3", 3100), ("GNC2", 3683)}
 CUT = (32, 0)          # first release tag that is NOT in OI-30.17 (no OI31.xx exists)
 TAG = re.compile(r"OI(\d\d)\.(\d\d)")
 SEQ = re.compile(r"\s(\d{6})([A-Z0-9]{2})\s*$")
@@ -185,6 +187,15 @@ def main():
             # a HAL/S error SVC in GMH_ACP's COS and the gyrocompass died)
             if f == "MFB3" and s in LIB_LITERALS:
                 keep.append(l)
+                continue
+            # #D csects the OI-34 deck puts in the REMOTE chain (sector 7) with a later revision's cards (3098-3100, rev CU) that
+            # OI-30.17's compiler did not treat as remote: its GP8HYD / GKMRMS / GYEADT address #D DSR-relative (LHI R1,#D with bit
+            # 15 set, no `NHI R1,X'7FFF'`) and never load a DSR, so the #D has to sit in the DSR sector (1) or in sector 0.
+            # Placed remote they read sector 1's low words instead (R2 = 1 for a table pointer, a store to 0x1B4, store protect).
+            # tools/oi30_dsr_audit.py is the check that no other one is hiding.
+            if (f, s) in PLAIN_D_REMOTE:
+                n_drop_rev += 1
+                note("  %-9s drop (OI-30.17's code is not remote-#D; placed by first fit in sector 0/1): %s" % (f, l.rstrip()[:90]))
                 continue
             if s is not None and s in gone:
                 n_drop_rev += 1
