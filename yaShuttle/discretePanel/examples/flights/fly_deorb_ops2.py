@@ -9,7 +9,7 @@ as an OPS 202 ORBIT MNVR EXEC burn with the ground's delta-V keyed as EXT DV (LV
 MNVR, EXEC at TIG-15 s.  There is NO transition to OPS 3: no OPS 301, no entry I-loads, no OPS 303, no entry guidance, no landing.
 After the cutoff there are no scripted actions of any kind (FLY_DEORB2_FREE=1 adds ONE: DAP FREE on both panels, attitude hold off).  PASS stays in OPS 202 holding the burn attitude with its orbit DAP
 (and has no aerodynamics in it), while the physics -- vehdyn's atmosphere, drag, lift, aerodynamic moments, heating -- takes the
-orbiter down.  The run ends when the vehicle reaches the surface (or after FLY_DEORB2_MAX_S sim seconds, default 4500), with a
+orbiter down.  The run ends when the vehicle reaches the surface (or after FLY_DEORB2_MAX_S sim seconds, default 6000), with a
 line every 30 s of sim time: altitude, speed, dynamic pressure, flight-path angle.  Nothing is captured past the burn.
 """
 import json
@@ -21,6 +21,9 @@ import time
 import fly_return as FR
 import fly_rndz134 as R
 import fly_sts134
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+import integrity
 
 NAV_DT = 30.0
 
@@ -47,7 +50,7 @@ class DeorbOps2(FR.Return):
                   "wait crt 1 title MNVR EXEC timeout 60\n"
                   "+3     keys ITEM 1 EXEC\n"
                   "+4     keys ITEM 9 + %s EXEC\n"
-                  "+3     keys ITEM 1 0 + %d + %s + %s + %s EXEC\n"
+                  "+3     keys ITEM 1 0 + %s + %s + %s + %s EXEC\n"
                   "+4     keys ITEM 1 9 %s %s %s EXEC\n"
                   "+3     keys ITEM 2 2 EXEC\n"
                   "+4     keys ITEM 2 3 EXEC\n"
@@ -58,7 +61,7 @@ class DeorbOps2(FR.Return):
                   "+3     dap c3 x_norm\n"
                   "+2     dap c3 y_norm\n"
                   "+2     dap c3 z_norm\n"
-                  % (" ".join("%d" % round(wt)), d, " ".join("%d" % h), " ".join("%d" % m_), " ".join("%.1f" % sx),
+                  % (" ".join("%d" % round(wt)), " ".join("%d" % d), " ".join("%d" % h), " ".join("%d" % m_), " ".join("%.1f" % sx),
                      R.keys_num(lv[0], "%.1f"), R.keys_num(lv[1], "%.1f"), R.keys_num(lv[2], "%.1f")), "ops202-deorb")
         self.script_done("ops202-deorb", 300)
         self.say("crew: OPS 202, both OMS, WT %d lb, EXT DV keyed, LOAD, TIMER, MNVR to the burn attitude" % round(wt))
@@ -95,7 +98,24 @@ class DeorbOps2(FR.Return):
         return ""
 
     def descend(self, tig):
-        limit = float(os.environ.get("FLY_DEORB2_MAX_S", "4500"))
+        # THE INTEGRITY MONITOR (integrity.py) reads the log as it grows; the physics never breaks the vehicle, so the first
+        # failure criterion it meets ends the run unless FLY_DEORB2_CONTINUE is set
+        site = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "yaGPC2", "tools", "sites", "ksc.json")
+        live = integrity.Live(integrity.load_k(), site)
+        logpath = os.path.join(self.a.logs, "logs", "yaGPC2.log")
+        pos = [0]
+
+        def feed():
+            try:
+                with open(logpath, "rb") as fh:
+                    fh.seek(pos[0])
+                    data = fh.read()
+                    pos[0] = fh.tell()
+                live.feed(data.decode("utf-8", "replace"))
+            except OSError:
+                pass
+        feed()
+        limit = float(os.environ.get("FLY_DEORB2_MAX_S", "6000"))
         t_end = tig + 240.0 + limit
         nxt = 0.0
         while True:
@@ -108,11 +128,17 @@ class DeorbOps2(FR.Return):
             re = 6378137.0 * (1.0 - (1.0 / 298.257223563) * math.sin(lat) ** 2)
             alt = rn - re
             gmt = self.truth()["gmt"]
+            feed()
+            if live.failure and not os.environ.get("FLY_DEORB2_CONTINUE"):
+                name, r = live.failure
+                self.say("VEHICLE LOST (%s): %s" % (name, integrity.fmt(r)))
+                self.say("INTEGRITY: the physics would go on flying an intact vehicle; the run ends here")
+                return
             if gmt >= nxt:
                 vr = sum(a * b for a, b in zip(r, v)) / rn
                 self.say("DESCENT: GMT %.0f (TIG%+.0f s) alt %7.1f km  V %6.0f m/s  gamma %+6.2f deg%s"
                          % (gmt, gmt - tig, alt / 1000.0, vn, math.degrees(math.asin(max(-1.0, min(1.0, vr / vn)))),
-                            self.aero_text()))
+                            self.aero_text() + ("  | n %.2f g  nose %.0f C" % (live.rows[-1]["n"], live.rows[-1]["Tn"]) if live.rows else "")))
                 nxt = gmt + NAV_DT
             if alt < 300.0:
                 self.say("DESCENT: the vehicle is at the surface (alt %.0f m) at GMT %.0f, %.0f s after TIG" % (alt, gmt, gmt - tig))

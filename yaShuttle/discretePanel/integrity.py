@@ -17,7 +17,10 @@ few percent:
                   NOMINAL entry (the log given to --calibrate; default the stored constants) peaks at 90% of the 1650 C (3000 F) RCC
                   limit -- the flux is calibrated, its dependence on density and speed is physics.  No angle-of-attack dependence of
                   the heating is modelled, so a path flown at an unusual attitude is only roughly judged.
-  * FAILURE       the first of: n >= 3.5 g, q >= 700 psf, an RCC node at 1.2 x its limit (1980 C).  Warnings at the limits.
+  * ATTITUDE      tail-first (|alpha| >= 120 deg) at q >= 20 psf: the aft fuselage, OMS pods and SSME nozzles carry no entry
+                  thermal protection and the vehicle is not designed for base-first loads.  A judgement, not a measurement.
+  * FAILURE       the first of: |n| >= 3.5 g, q >= 700 psf, an RCC node at 1.2 x its limit (1980 C), or the attitude condition.
+                  Warnings at the limits.
 The result is a threshold crossing, not a structural simulation: it says WHEN the path left the envelope and WHERE that was.
 """
 import argparse
@@ -138,10 +141,71 @@ def load_k():
         return dict(K_STORED)
 
 
+class Live(object):
+    """The same assessment, a line at a time: feed() it the newest lines of the log, it keeps the heating state between calls."""
+
+    def __init__(self, k, site=None, slot=1):
+        self.k, self.site, self.slot = k, site, slot
+        self.T = {"nose": 280.0, "LE": 280.0}
+        self.tprev = None
+        self.last_t = -1.0
+        self.state = []
+        self.failure = None
+        self.rows = []
+        if site:
+            rw = [x for x in json.load(open(site))["runways"] if x["slot"] == slot][0]
+            self.rw = (math.radians(dms(rw["lat_dms"])), math.radians(dms(rw["lon_dms"])))
+
+    def feed(self, text):
+        for l in text.splitlines():
+            if l.startswith("vehdyn-state:"):
+                m = re.search(r"t=([\d.]+) gmt=(-?[\d.]+) r_ft=(\S+) (\S+) (\S+) v_fts=(\S+) (\S+) (\S+) mass_kg=([\d.]+)", l)
+                if m:
+                    v = [float(x) for x in m.groups()]
+                    self.state.append((v[0], v[1], v[2:5], v[3:5], v[8]))
+                    del self.state[:-40]
+            elif l.startswith("vehdyn-entry:"):
+                m = re.match(r"vehdyn-entry: t=([\d.]+) h=(-?\d+) ft M=([\d.]+) alpha=(-?[\d.]+) beta=(-?[\d.]+) q=([\d.]+) psf "
+                             r"CL=(-?[\d.]+) CD=(-?[\d.]+)", l)
+                if not m or not self.state:
+                    continue
+                t, h, M, al, be, q, cl, cd = (float(x) for x in m.groups())
+                if t <= self.last_t:
+                    continue
+                self.last_t = t
+                s = min(self.state, key=lambda x: abs(x[0] - t))
+                self._step(t, h, M, al, be, q, cl, cd, s)
+
+    def _step(self, t, h, M, al, be, q, cl, cd, s):
+        ar = math.radians(al)
+        n = q * S_FT2 * (cl * math.cos(ar) + cd * math.sin(ar)) / (s[4] / 0.45359237)
+        hm = h * FT
+        V = M * a_sound(hm)
+        rho = 2.0 * q * PSF / V ** 2 if q >= 2.0 else 1.225 * math.exp(-hm / 7160.0)
+        dt = 0.0 if self.tprev is None else max(0.0, t - self.tprev)
+        self.tprev = t
+        for node in self.T:
+            qd = self.k[node] * 1.7415e-4 * math.sqrt(rho / RN[node]) * V ** 3
+            nsub = max(1, int(dt / 0.5))
+            for _ in range(nsub):
+                self.T[node] += (dt / nsub) * (qd - EPS * SIGMA * self.T[node] ** 4) / C_RCC
+        row = dict(t=t, h_ft=h, M=M, alpha=al, beta=be, q=q, n=n, Tn=self.T["nose"] - 273.15, Tl=self.T["LE"] - 273.15, gmt=s[1])
+        if self.site:
+            lat, lon, _ = DT.geodetic(DT.to_earth(list(s[2]), s[1]))
+            row.update(lat=math.degrees(lat), lon=math.degrees(lon), miles=DT.surface_range(lat, lon, *self.rw) * 1.15078)
+        self.rows.append(row)
+        if self.failure is None:
+            ev = events([row])
+            bk = [nm for nm in ev if "BREAKUP" in nm or "BURN-THROUGH" in nm]
+            if bk:
+                self.failure = (bk[0], row)
+
+
 def events(rows):
     ev = {}
     for r in rows:
-        for name, cond in (("n>%.1f g (design limit)" % LIM_N, r["n"] >= LIM_N), ("n>%.1f g (ultimate): BREAKUP" % ULT_N, r["n"] >= ULT_N),
+        for name, cond in (("|n|>%.1f g (design limit)" % LIM_N, abs(r["n"]) >= LIM_N), ("|n|>%.1f g (ultimate): BREAKUP" % ULT_N, abs(r["n"]) >= ULT_N),
+                           ("tail-first at q>=20 psf: BREAKUP", abs(r["alpha"]) >= 120.0 and r["q"] >= 20.0),
                            ("q>%.0f psf: BREAKUP" % ULT_Q, r["q"] >= ULT_Q),
                            ("nose RCC > %.0f C (limit)" % LIM_T, r["Tn"] >= LIM_T), ("leading edge RCC > %.0f C (limit)" % LIM_T, r["Tl"] >= LIM_T),
                            ("nose RCC > %.0f C: BURN-THROUGH" % ULT_T, r["Tn"] >= ULT_T),
