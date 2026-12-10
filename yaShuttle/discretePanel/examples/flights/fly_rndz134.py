@@ -140,6 +140,7 @@ sys.path.insert(0, HERE)
 import downlist      # noqa: E402
 import fly_sts134    # noqa: E402
 import pilotmode      # noqa: E402
+import oi30_addr      # noqa: E402
 import groundstation  # noqa: E402
 from rndz_manual import ManualPhase  # noqa: E402
 import rndz_manual  # noqa: E402
@@ -807,6 +808,10 @@ class PassMemory(object):
                 "DISP_MISS": self.sp(A["DISP_MISS"]), "ALARM_KILL": self.hw(A["ALARM_KILL"])[0],
                 "TARGET_MASS_CD_AREA": [self.sp(A["TARGET_MASS"]), self.sp(A["TARGET_CD"]),
                                         self.sp(A["TARGET_AREA"])]}
+
+
+# an OI-30 volume (FLY_OI30_BUILD=<c80 dir>): PASS's variables by name, not at OI-34's addresses
+PassMemory.A = oi30_addr.translate(PassMemory.A)
 
 
 class StarTrackerNav(object):
