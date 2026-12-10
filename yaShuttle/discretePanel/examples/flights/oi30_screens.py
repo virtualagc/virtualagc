@@ -73,12 +73,24 @@ def shots(self):
 
     cat = []
     cat.append(dict(kind="BASE", num=None, text=self.ears.screen("crt1"), png=grab(label + "-base")))
+    pre = os.environ.get("SHOTS_PRE")        # crew-script texts (lines ';'-separated, steps '|'-separated): each played, then the screen shown
+    for k, step in enumerate(pre.split("|") if pre else []):
+        self.play(step.replace(";", "\n") + "\n", "shot-pre")
+        self.script_done("shot-pre", 120)
+        time.sleep(3)
+        cat.append(dict(kind="PRE", num=k, text=self.ears.screen("crt1"), png=grab("%s-pre%d" % (label, k))))
+        self.say("SHOTS: PRE %d %s\n%s" % (k, step, "\n".join(l for l in self.ears.screen("crt1").splitlines()[:26] if l.strip())))
     for n in range(lo, hi + 1):
         before = self.ears.screen("crt1")
         self.play("+0.5   keys SPEC %s PRO\n" % " ".join(str(n)), "shot-key")
         self.script_done("shot-key", 90)
         text = settle(before)
-        bad = "ILLEGAL" in text.upper() or text == before
+        # a page is real if its title line carries the number asked for (after the display ID: "2011/020/", "2011/   /099");
+        # a refused number leaves the old page up, often with ILLEGAL ENTRY still on the screen, so that word proves nothing
+        import re
+        title = (text.splitlines() or [""])[0]
+        body = re.sub(r"^\s*\d{4}/", "", title)
+        bad = not re.search(r"(^|/)\s*0*%d(/|\s|$)|\b%03d\b" % (n, n), body) or text == before
         rec = dict(kind="SPEC", num=n, text=text, illegal=bad)
         if not bad:
             rec["png"] = grab("%s-spec-%03d" % (label, n))

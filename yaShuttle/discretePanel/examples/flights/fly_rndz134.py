@@ -1507,6 +1507,8 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
             cmd += ["--scale", os.environ["SIM_SCALE"]]
         if os.environ.get("FLY_YAGPC"):          # another yaGPC2 build, for bisecting and experiments (fly_sts134 does the same)
             cmd += ["--yagpc", os.environ["FLY_YAGPC"]]
+        if os.environ.get("FLY_YAGPC_EXTRA"):    # as fly_sts134's: extra yaGPC2 options (--break, --watch ...)
+            cmd += ["--yagpc-extra", os.environ["FLY_YAGPC_EXTRA"]]
         if resume and self.a.zero_sensor_bias:
             self.zero_sensor_bias(resume)
         if resume and self.a.lambert_mc:
