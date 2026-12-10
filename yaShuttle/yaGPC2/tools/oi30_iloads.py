@@ -93,6 +93,21 @@ def main():
         moved = skipped = 0
         why = {}
         for cname, r in sorted(cs34.items()):
+            if cname.startswith("#DG") and cname in cs30 and cname not in resident:
+                # a program's own data csect (no compool, so no variable names): the flown cells move by offset, only
+                # where the csect has the same size in both releases and the generic cell agrees
+                if (cs30[cname]["end"] - cs30[cname]["start"]) != (r["end"] - r["start"]):
+                    continue
+                for off in np.nonzero(a34[r["start"]:r["end"] + 1] != b34[r["start"]:r["end"] + 1])[0]:
+                    off = int(off)
+                    t = cs30[cname]["start"] + off
+                    if gen30 is not None and t in gen30 and gen30[t] != int(a34[r["start"] + off]):
+                        skipped += 1; why["#DG default differs"] = why.get("#DG default differs", 0) + 1
+                        continue
+                    out[t] = int(b34[r["start"] + off])
+                    SRC[t] = r["start"] + off
+                    moved += 1
+                continue
             if not cname.startswith("#PC") or cname in ("#PCGN13R",) or cname not in cs30 or cname in resident:
                 continue
             diff = np.nonzero(a34[r["start"]:r["end"] + 1] != b34[r["start"]:r["end"] + 1])[0]
