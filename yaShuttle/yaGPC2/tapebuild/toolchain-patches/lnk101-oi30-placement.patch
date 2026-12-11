@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..2b5a6e8 100644
+index ee7ccd4..daab178 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,25 +662,146 @@ class Linker:
@@ -179,7 +179,7 @@ index ee7ccd4..2b5a6e8 100644
 +        #CGYAADT in sector 5 made SCAL R0,X'FEBC' land at 0x2FEBC, inside #CGKUIMU.  Move the auxiliary into a hole of its parent's
 +        sector (a fullword of margin each side: the load block's checksum slot, and a protection-class change); say so, and shout
 +        if there is no hole."""
-+        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW"):
++        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW") or os.environ.get("LNK101_NO_AUX_REPAIR"):
 +            return
 +        import re as _re2
 +        SEC = 0x10000                       # one sector: 0x8000 hw
