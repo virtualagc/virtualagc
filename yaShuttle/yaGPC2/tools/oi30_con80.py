@@ -42,6 +42,11 @@ import sys
 
 # (file, card): GNC3 #DGP8HYD, #DGKMRMS, #DGYEADT; GNC2 #DGKORMO (its change comment is tagged "OI3306", no dot, which TAG misses)
 PLAIN_D_REMOTE = {("GNC3", 3098), ("GNC3", 3099), ("GNC3", 3100), ("GNC2", 3683)}
+# Process descriptors (#E<NAME>) are named by a 16-bit field in the program's #D that SCHEDULE reads with the DSR in effect, so they
+# must lie in sector 0 or 1.  OI-34's deck never names them (the DASS-pinned layout puts them there); with no pins the autocall
+# waves left #EGEHRTL (PHASE04) and #EGEJORB (PHASE07) in sector 2, so GEH_RTLS_LFE never ran in OPS 6.  (file, anchor card, new card)
+EVENT_INSERTS = (("GNC1", "INSERT  FCMBMT16", "         INSERT  #EGEHRTL"),
+                 ("GNC8", "INSERT  FCMBMT38", "         INSERT  #EGEJORB"))
 CUT = (32, 0)          # first release tag that is NOT in OI-30.17 (no OI31.xx exists)
 TAG = re.compile(r"OI(\d\d)\.(\d\d)")
 SEQ = re.compile(r"\s(\d{6})([A-Z0-9]{2})\s*$")
@@ -228,6 +233,12 @@ def main():
             keep.append(new.rstrip().ljust(72) + l[72:])
         if f == "MFB3" and not keep_layout:
             keep = reseat_mfb3(keep, os.path.join(src, f), note)
+        for ef, anchor, card in EVENT_INSERTS:
+            if f == ef:
+                at = [i for i, l in enumerate(keep) if anchor in l]
+                assert len(at) == 1, (f, anchor)
+                keep.insert(at[0] + 1, card.ljust(58) + f.ljust(8) + " %06d" % 0 + "XE")
+                note("  %-9s add (process descriptor in bank 1, sector 1): %s" % (f, card.strip()))
         open(os.path.join(out, f), "w").write("\n".join(keep) + "\n")
     for k in kept_layout:
         note("  kept (memory-layout change, OI-34 arrangement): " + k)

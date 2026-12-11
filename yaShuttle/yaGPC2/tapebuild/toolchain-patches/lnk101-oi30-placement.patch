@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..20a3ce1 100644
+index ee7ccd4..2b5a6e8 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,25 +662,146 @@ class Linker:
@@ -282,7 +282,7 @@ index ee7ccd4..20a3ce1 100644
 +        0xFFCA (#Y041001) and RTLS entry's executive, GEH_RTLS_LFE, never ran -- no gravity refresh, no navigation aids, no
 +        low-frequency keyboard items, so PASS's state drifted 100 kft by touchdown.  Move such a csect into a hole of sector 0
 +        (else 1); say so, and shout if there is none."""
-+        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW"):
++        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW") or os.environ.get("LNK101_NO_EVENT_REPAIR"):
 +            return
 +        SEC = 0x10000
 +        sds = {s.name.strip(): s for s in self._placedSDs() if s.length > 0}
