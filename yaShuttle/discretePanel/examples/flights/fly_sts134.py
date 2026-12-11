@@ -930,14 +930,26 @@ class Flight:
                 self.say("crew: roll complete (R180): ADI ATT (two) LVLH")
                 lvlh = True
             if not aborted:
+                fails = re.findall(r"eiu: ME\d FAILED at t=[\d.]+", self.log_text())
                 m = re.search(r"eiu: ME\d FAILED at t=[\d.]+", self.log_text())
+                if getattr(self.a, "abort", None) == "ECAL":
+                    m = re.search(re.escape(fails[1]), self.log_text()) if len(fails) >= 2 else None      # the second engine out
                 if m:
                     # the crew's minimum (ASC/134 cue cards' boundaries are
                     # the caller's: it picks the failure time and the mode):
                     # ABORT MODE rotary to the mode, ABORT pb, rotary OFF
                     self.wait_sim(getattr(self.a, "abort_react", 5.0))
-                    self.play("+0     switch abort_mode %s\n+1     press abort_pb\n"
-                              "+3     switch abort_mode OFF\n" % getattr(self.a, "abort", None), "abort")
+                    if getattr(self.a, "abort", None) == "ECAL":
+                        # THE CONTINGENCY ABORT, 2 OUT SECOND (STS-134 Ascent Checklist, CONTINGENCY ABORT card): TRAJ ABORT ITEM 2 (arm) and
+                        # ITEM 4 (start the contingency), ABORT RTLS, then G50 SELECT SITE: SPEC 50 ITEM 41 + the area (GKFHOR.hal:345-349
+                        # takes any area once a contingency start is set); MM 602 then comes by itself.
+                        info = abort_sites.find(getattr(self.a, "abort_site", None) or "FMH")
+                        self.play("+0     keys ITEM 2 EXEC\n+2     keys ITEM 4 EXEC\n+2     switch abort_mode RTLS\n+1     press abort_pb\n"
+                                  "+3     switch abort_mode OFF\n+2     keys SPEC 5 0 PRO\n+8     keys ITEM 4 1 + %s EXEC\n+8     keys RESUME\n"
+                                  % " ".join(str(info["area"])), "abort")
+                    else:
+                        self.play("+0     switch abort_mode %s\n+1     press abort_pb\n"
+                                  "+3     switch abort_mode OFF\n" % getattr(self.a, "abort", None), "abort")
                     self.say("crew: %s seen; ABORT MODE %s, ABORT pb" % (m.group(0), getattr(self.a, "abort", None)))
                     aborted = True
                     if getattr(self.a, "abort", None) == "RTLS" and getattr(self.a, "rtls_runway", "15") == "33":
@@ -962,7 +974,7 @@ class Flight:
         # the ascent is over: CRT 2 from the A/E PFD to the ORBIT PFD, ahead of
         # the OMS burn displays (a run resumed past this does it in ops2)
         # (not after an RTLS or TAL: those go on to entry and keep the A/E PFD)
-        if getattr(self.a, "abort", None) not in ("RTLS", "TAL"):
+        if getattr(self.a, "abort", None) not in ("RTLS", "TAL", "ECAL"):
             self.orbit_pfd()
         if getattr(self.a, "abort", None) == "ATO":
             self.wait_sim(5)
@@ -1801,7 +1813,7 @@ class Flight:
         itself, autoland in A/L); the crew deploys the gear and the drag
         chute and brakes; until the wheels stop or the time runs out."""
         self.pfd_on_crt2()
-        if os.environ.get("FLY_TACAN") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+        if os.environ.get("FLY_TACAN") and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
             # a TACAN vehicle (OV-104, STS-81): an abort's entry skips entry_ei, where TACAN is put to AUTO (SPEC 50 ITEM 19;
             # INHIBIT is PASS's default), so without this an abort landing flew on inertial navigation alone (STS-81 TAL
             # runs, 2026-11-30: 13,900-41,000 ft short at the TAL site)
@@ -1816,7 +1828,7 @@ class Flight:
             self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM %s EXEC\n+8     keys RESUME\n" % item, "tacan-auto-land")
             self.script_done("tacan-auto-land", 60)
             self.say("crew: TACAN to AUTO (SPEC 50 ITEM 19) at Mach 10")
-        if getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+        if getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
             # an abort's entry flies itself (MM 304 after a TAL's ET SEP; RTLS
             # MM 601-603 then 305): the air data probes at Mach 5, not before
             while (self.last_entry_state() or {}).get("M", 99.0) > 5.0:
@@ -1826,9 +1838,9 @@ class Flight:
             self.play(AIR_DATA, "air-data")
             self.script_done("air-data", 60)
             self.air_data_done = True
-            self.adta_h_workaround(getattr(self.a, "abort", None) == "RTLS")
+            self.adta_h_workaround(getattr(self.a, "abort", None) in ("RTLS", "ECAL"))
             self.say("crew: ADTA PROBES DEPLOY; ADTA H and ADTA to G&C AUT (ITEMS 25 and 28, at the start of LAND)")
-        if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+        if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
             # HORIZ SIT ITEM 9 "ALTM", the landing field's altimeter setting, as entry_ei keys it (PASS's pressure altitude
             # is zero at 29.92 inHg, so with the default a day of 30.2 reads ~300 ft low).  Only a field with no MLS needs
             # it: where MLS covers the end of the approach it corrects the height.  FLY_ALTM is the setting in inHg,
@@ -1890,7 +1902,7 @@ class Flight:
             pilot = getattr(self.a, "pilot", False) or bool(os.environ.get("FLY_PILOT"))
             if pilot:
                 done.update(("arm", "dn", "chute", "brakes", "jett", "nws", "sbtc"))     # the person's, not the script's
-            if not pilot and os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
+            if not pilot and os.environ.get("FLY_CREW_PITCH_TEST") and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
                 self.crew_pitch_test(tr)
             if not pilot and os.environ.get("FLY_CREW_LATERAL"):          # the piloting app (pilotmode.py): any landing, abort or not
                 self.crew_lateral(tr, text)
@@ -1953,7 +1965,7 @@ class Flight:
             self.start(resume)
         stop = PHASES.index(self.a.to) + 1 if self.a.to else len(PHASES)
         phases = PHASES[start:stop]
-        if getattr(self.a, "abort", None) in ("RTLS", "TAL") and "ASCENT" in phases:
+        if getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL") and "ASCENT" in phases:
             # no orbit: from the abort's ET SEP straight to the landing
             phases = phases[:phases.index("ASCENT") + 1] + (["LAND"] if "LAND" in phases else [])
         if phases and not self.a.attach:
@@ -2027,7 +2039,7 @@ def main():
     ap.add_argument("--gps-auto-at-land", action="store_true",
                     help="DEVELOPMENT: GPS TO NAV AUTO (SPEC 50 item 42) as LAND starts; an abort's entry otherwise "
                          "never sends the V = 7K GPS steps")
-    ap.add_argument("--abort", choices=["RTLS", "TAL", "ATO"],
+    ap.add_argument("--abort", choices=["RTLS", "TAL", "ATO", "ECAL"],
                     help="ASCENT: on the first engine failure (YAGPC_SSME_FAIL), the crew's "
                          "ABORT MODE rotary and ABORT pb; RTLS and TAL then go from ET SEP "
                          "straight to LAND (give --land-time for the whole entry)")
@@ -2077,8 +2089,8 @@ def main():
     ap.add_argument("--flight", help="a JSON file of another flight's constants (default STS-134)")
     a = ap.parse_args()
     pilotmode.apply(a)                      # who flies the landing: auto, the piloting app or a person
-    if a.abort == "TAL":                    # vehdyn's ground at the TAL runway
-        site = a.abort_site or TAL_DEFAULT
+    if a.abort in ("TAL", "ECAL"):          # vehdyn's ground at the TAL / ECAL runway
+        site = a.abort_site or (TAL_DEFAULT if a.abort == "TAL" else "FMH")
         info = abort_sites.find(site)                # the tape's own runway table: the area, the runway's height
         # portview takes the sites in turn as the eye moves (--site ksc,zza): the launch's at KSC, the landing's here;
         # the first is on the GPU at the start, so it is the one the run begins at.  Only sites portview has imagery for
