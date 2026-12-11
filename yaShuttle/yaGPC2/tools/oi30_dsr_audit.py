@@ -71,6 +71,14 @@ def audit_aux(c80, phase):
     return bad
 
 
+def audit_event(c80, phase):
+    """A process-descriptor csect #E<NAME> is named by a 16-bit data field that SCHEDULE reads with the DSR in effect: it must be in sector 0 or 1.
+    #EGEHRTL at 0x17FCA (sector 2) meant GEH_RTLS_LFE never ran in OPS 6: no gravity refresh, no nav aids, a state 100 kft wrong."""
+    j = json.load(open(Path(c80) / ("PHASE%s" % phase) / ("PHASE%s.sym.json" % phase)))
+    return [(s["name"], hex(s["address"])) for s in j["sections"] if s["name"].startswith("#E") and s["size"] and (s["address"] >> 15) > 1
+            and phase not in ("15",)]
+
+
 def main():
     c80 = sys.argv[1]
     phases = sys.argv[2:] or sorted(p[5:7] for p in os.listdir(c80) if p.startswith("PHASE") and p.endswith(".lib"))
@@ -82,6 +90,10 @@ def main():
             continue
         print("PHASE%s: %s%s" % (ph, dict(cnt), "" if not bad else "  WRONG SECTOR: %s" % bad))
         rc |= bool(bad)
+        eb = audit_event(c80, ph)
+        if eb:
+            print("PHASE%s: PROCESS DESCRIPTOR OUTSIDE SECTORS 0/1: %s" % (ph, eb))
+            rc = 1
         ab = audit_aux(c80, ph)
         if ab:
             print("PHASE%s: AUXILIARY IN THE WRONG SECTOR: %s" % (ph, ab))

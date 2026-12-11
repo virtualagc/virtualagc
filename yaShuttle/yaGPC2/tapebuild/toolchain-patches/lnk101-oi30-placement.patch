@@ -1,5 +1,5 @@
 diff --git a/src/lnk101/linker.py b/src/lnk101/linker.py
-index ee7ccd4..c454492 100644
+index ee7ccd4..20a3ce1 100644
 --- a/src/lnk101/linker.py
 +++ b/src/lnk101/linker.py
 @@ -662,25 +662,146 @@ class Linker:
@@ -168,7 +168,7 @@ index ee7ccd4..c454492 100644
          return currentAddr
  
      @staticmethod
-@@ -863,8 +984,112 @@ class Linker:
+@@ -863,8 +984,155 @@ class Linker:
                  best = mhi
          return best
  
@@ -275,13 +275,56 @@ index ee7ccd4..c454492 100644
 +                        f"{int(par.baseAddress) // SEC}")
 +            s.baseAddress = Addr(spot)
 +
++    def _repairEventCsects(self):
++        """OI-30.17 build (LNK101_FIRSTFIT_LIMIT_HW set): a process-descriptor csect #E<NAME> is named by a 16-bit field of a data csect
++        (#DGO6RTL holds #EGEHRTL's) that SCHEDULE reads with the DSR in effect, so it has to lie in sector 0 or 1.  The layout's
++        autocall waves put #EGEHRTL (PHASE04) at 0x17FCA and #EGEJORB (PHASE07) at 0x100F8, sector 2: the field then resolved to
++        0xFFCA (#Y041001) and RTLS entry's executive, GEH_RTLS_LFE, never ran -- no gravity refresh, no navigation aids, no
++        low-frequency keyboard items, so PASS's state drifted 100 kft by touchdown.  Move such a csect into a hole of sector 0
++        (else 1); say so, and shout if there is none."""
++        if not os.environ.get("LNK101_FIRSTFIT_LIMIT_HW"):
++            return
++        SEC = 0x10000
++        sds = {s.name.strip(): s for s in self._placedSDs() if s.length > 0}
++        ext = [(int(_s.baseAddress), int(_s.baseAddress + _s.length))
++               for _m in self.modules if _m.external for _s in _m.sections.values()
++               if _s.type == 'SD' and _s.baseAddress is not None and int(_s.length) > 0]
++        for nm in sorted(sds):
++            s = sds[nm]
++            if not nm.startswith("#E") or int(s.baseAddress) // SEC <= 1:
++                continue
++            need = int(s.length) + 4
++            spot = None
++            for lo in (0, SEC):
++                hi = lo + SEC
++                occ = sorted([(int(o.baseAddress), int(o.baseAddress + o.length)) for k, o in sds.items() if k != nm] + ext)
++                cur = max(lo, 0x1000 if lo == 0 else lo)
++                for a, b in occ + [(hi + 8, hi + 8)]:
++                    if b <= cur:
++                        continue
++                    c = (cur + 3) // 4 * 4
++                    if c + need + 4 <= min(a, hi):
++                        spot = c
++                        break
++                    cur = max(cur, b) + 4
++                    if cur >= hi:
++                        break
++                if spot is not None:
++                    break
++            if spot is None:
++                log.error(f"  {nm}: at 0x{int(s.baseAddress):06X} (sector {int(s.baseAddress) // SEC}) and no hole in sectors 0/1 holds it")
++                continue
++            log.warning(f"  {nm}: moved 0x{int(s.baseAddress):06X} -> 0x{spot:06X} (a process descriptor must be in sector 0/1)")
++            s.baseAddress = Addr(spot)
++
      def _finishAddressAssignment(self):
          """Common post-placement: resolve LD labels, update symbols, compute size."""
 +        self._repairAuxSectors()
++        self._repairEventCsects()
          self._resolveLDLabels()
          self._updateGlobalSymbols()
          self._computeImageSize()
-@@ -1030,6 +1255,18 @@ class Linker:
+@@ -1030,6 +1298,18 @@ class Linker:
                           for s in m.sections.values()
                           if s.type == 'SD' and s.baseAddress is not None})
          resupplied = [s for s in unassigned if s.name in baseAddr]
@@ -300,7 +343,7 @@ index ee7ccd4..c454492 100644
          for s in resupplied:
              s.baseAddress = Addr(baseAddr[s.name])
              log.info(f"  {s.name:8s} @ 0x{int(s.baseAddress):06X} "
-@@ -1858,6 +2095,19 @@ class Linker:
+@@ -1858,6 +2138,19 @@ class Linker:
              if sizeHW <= 0:
                  continue
  
