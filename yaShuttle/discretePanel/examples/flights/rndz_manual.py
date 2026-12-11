@@ -558,12 +558,15 @@ class ManualPhase(object):
             t = (fmt % abs(x)).rstrip("0").rstrip(".") or "0"
             t = t[1:] if t.startswith("0.") else t
             return ("- " if x < 0 else "+ ") + " ".join(t)
-        self.play("+1     keys SPEC 2 0 PRO\n"
-                  "wait crt 1 title /020/ timeout 120\n"
-                  "+3     keys ITEM 1 0 %s EXEC\n"
-                  "+3     keys ITEM 2 3 %s EXEC\n"
-                  "+3     keys RESUME\n" % (keys_short(pri, "%.4f"), keys_short(vern, "%.4f")), name)
-        self.script_done(name, 240)
+        # under the panel lock: the radar watcher throws RADAR OUTPUT LOW at 700 ft, which is about where the RPM starts, and a script
+        # played meanwhile stops this one (the last keys are dropped without a word: rz117, '+3 keys RESUME' never appeared)
+        with fly_sts134.PANEL_LOCK:
+            self.play("+1     keys SPEC 2 0 PRO\n"
+                      "wait crt 1 title /020/ timeout 120\n"
+                      "+3     keys ITEM 1 0 %s EXEC\n"
+                      "+3     keys ITEM 2 3 %s EXEC\n"
+                      "+3     keys RESUME\n" % (keys_short(pri, "%.4f"), keys_short(vern, "%.4f")), name)
+            self.script_done(name, 240)
 
     # --- the phases -------------------------------------------------------------
     def man_start(self):

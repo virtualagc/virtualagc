@@ -10,7 +10,6 @@
  "norad": 25544,
  "targets": "sts117-targets.txt",
  "notes": "Ti = OMS-6 161/17:00:37.3 (Mission Report JSC-63978); epoch = Ti - 68 min (15:52:37), ten minutes before NCC (161/16:02:58 RCS).  Target line: Space-Track's NORAD 25544 set of 2007-06-10T15:37:33 SGP4'd to the epoch (/mnt/STORAGE/forClaude/orbital-elements/), lvlh attitude, the docking port as STS-134's PMA-2 (15.655 0 5.562: a MODEL value; in 2007 PMA-2 sat on Destiny's forward port, ISS config differs).  Every tuning below (tgt_sets, ti_point, final_fps, takeover, fp_profile, apds_waits) is STS-81's, to be retuned by flight.",
- "approach": "rbar",
  "undock": {
   "free": "170/14:39:07",
   "hook": "170/14:39:47",
@@ -100,5 +99,6 @@
  "takeover_min": 5.0,
  "takeover_note": "Manual takeover 5 min after MC-3's TIG (Ti+67), when the Orbiter is about 2,800 ft below (JSC-63400 Fig 20.17: 'manual takeover about 2,800 ft below ... braking gates 2,000-1,200 ft'); before, the manual phase began at T2 (Ti+72.2) 878 ft out with 5 ft/s of closing, overshot to 632 ft and took 11 min to settle.",
  "oms_used_lb": "4266.0,4459.0",
- "orbiter_kg_note": "vehdyn's ORBITER_KG is the Orbiter with FULL OMS and RCS, from which the propellant used is then subtracted (OMS_USED_LB, RCS_USED_LB); it was given 105,600 (the mass at Ti), so the typed STS-134 OMS use (15.7 klb) was subtracted again and the sim's Orbiter weighed 97,284 kg at Ti (the Ti burn lasted 10.0 s against the flown 12.0 s).  Now: A-6's 242,178 lb at insertion = 109,847 kg, less the STS-81 burns' OMS propellant before Ti at 19.32 lb/s per engine (OMS-2, OMS-3, OMS-5, OMS-6 both engines 47.6+51.4+58.5+63.3 = 220.8 s, NC-2 right engine 10.0 s: L 4,266 lb, R 4,459 lb) and the typed RCS use: about 105,380 kg at Ti (the ascent's own 8 klb consumption is already in the 242,178)."
+ "orbiter_kg_note": "vehdyn's ORBITER_KG is the Orbiter with FULL OMS and RCS, from which the propellant used is then subtracted (OMS_USED_LB, RCS_USED_LB); it was given 105,600 (the mass at Ti), so the typed STS-134 OMS use (15.7 klb) was subtracted again and the sim's Orbiter weighed 97,284 kg at Ti (the Ti burn lasted 10.0 s against the flown 12.0 s).  Now: A-6's 242,178 lb at insertion = 109,847 kg, less the STS-81 burns' OMS propellant before Ti at 19.32 lb/s per engine (OMS-2, OMS-3, OMS-5, OMS-6 both engines 47.6+51.4+58.5+63.3 = 220.8 s, NC-2 right engine 10.0 s: L 4,266 lb, R 4,459 lb) and the typed RCS use: about 105,380 kg at Ti (the ascent's own 8 klb consumption is already in the 242,178).",
+ "approach_note": "ISS approach: the driver's default (R-bar, RPM, TORVA, V-bar to the port), as STS-134; STS-81's 'rbar' key was Mir's approach from below with no RPM."
 }
