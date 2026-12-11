@@ -2391,6 +2391,7 @@ wait crt 1 title {year}/ timeout 600
         # major mode's own page.
         script = ("+1     keys RESUME\n"
                   "+1     keys OPS 2 0 1 PRO\n"
+                  "+4     keys RESUME\n"                              # OI-30 keeps the last SPEC up after OPS 201 PRO (OI-34 goes to the mode's page): RESUME again
                   "wait crt 1 title UNIV PTG timeout 180\n" +
                   "+3     keys ITEM 2 1 EXEC\n"
                   "+3     keys ITEM 8 + 1 EXEC\n"
@@ -2991,6 +2992,7 @@ wait crt 1 title {year}/ timeout 600
         whole coast, which [12A] does not, and whose translations move the
         truth itself."""
         self.play("+1     keys OPS 2 0 1 PRO\n"
+                  "+4     keys RESUME\n"                              # OI-30 keeps the last SPEC up after OPS 201 PRO (OI-34 goes to the mode's page): RESUME again
                   "wait crt 1 title UNIV PTG timeout 180\n" + self.TRACK_KEYS, name)
         self.script_done(name, 300)
         self.say("crew: OPS 201, -Z target track")
