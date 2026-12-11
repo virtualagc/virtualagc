@@ -274,9 +274,11 @@ def atmosphere_item(gmt_s):
 # at the I-loaded 85,200 ft, and below Mach 2.5 NOTHING counts as processed: PASS raises NAV EDIT ALT after 7 passes (ledger
 # #354) on every landing this driver flew.  FLY_ADTA_H_INH=1 leaves it inhibited, as the drivers did before 2026-11-21.
 _ADTA_H_AUT = "" if os.environ.get("FLY_ADTA_H_INH") else "+8     keys ITEM 2 5 EXEC\n"
+# FLY_ADTA_DELAY=S (default 0): seconds between the probes' DEPLOY and the SPEC 50 keys.  OI-30's PASS ended an RTLS with ADTA H still
+# INHIBIT (OI-34's took ITEM 25 three seconds after the switches); the probes need time to come out.
 AIR_DATA = ("+1     switch adp_l DEPLOY\n"
             "+1     switch adp_r DEPLOY\n"
-            "+1     keys SPEC 5 0 PRO\n"
+            "+%g     keys SPEC 5 0 PRO\n" % (1 + float(os.environ.get("FLY_ADTA_DELAY", "0")))
             + _ADTA_H_AUT +
             "+8     keys ITEM 2 8 EXEC\n"
             "+8     keys RESUME\n")
@@ -315,6 +317,18 @@ TAL_OPS3 = "+1     keys OPS 3 0 1 PRO\nwait crt 1 title 3041/ timeout 180\n"
 # (areas 12-14, slots 23-28, repeat them).  PASS flies CGNS_TAL_PRIME_AREA:
 # the tape's 2 (Ben Guerir); flown 4 (Zaragoza, DASS_G3 patch summary 0002 ->
 # 0004), which sts134-abort-iloads.json puts in both copies (G16, G3) on -full2.
+# THE LANDING SITE of an entry flown from orbit (FLY_LANDING_SITE=edw): KSC's runways are PASS's default.  Edwards (tools/sites/edw.json,
+# written into the volume by oi30_iloads --sites ksc,edw, and on OI-34's tape as the flown #PCGN13R): area 45 = slots 89 (EDW 22, the
+# primary) and 90 (EDW 04); the crew selects the area on SPEC 50 ITEM 41 (the HORIZ SIT page's site entry).  Runway height above the
+# ellipsoid, ft, from the navaids file.
+LAND_SITES = {"edw": dict(area=45, slot=89, alt=2281.9)}
+
+
+def land_site():
+    s = os.environ.get("FLY_LANDING_SITE", "").strip().lower()
+    return LAND_SITES.get(s) if s else None
+
+
 TAL_SITES = {"BEN": 1449.0, "MRN": 326.0, "ZZA": 927.0}
 TAL_DEFAULT = "ZZA"
 
@@ -1157,8 +1171,11 @@ class Flight:
         """THE GROUND'S DEORBIT TARGETS from the truth at the ORBIT capture:
         deorbit_target.py, standing in for Mission Control's tracking."""
         cap = os.path.join(self.a.logs, FL["name"] + "-orbit")
-        site = os.path.join(PANEL, "..", "yaGPC2", "tools", "sites", "ksc.json")
-        out = subprocess.run([sys.executable, os.path.join(PANEL, "deorbit_target.py"), cap, site] + list(getattr(self, "DEORBIT_ARGS", [])),
+        ls_ = land_site()
+        site = os.path.join(PANEL, "..", "yaGPC2", "tools", "sites", ("%s.json" % os.environ["FLY_LANDING_SITE"].strip().lower()) if ls_ else "ksc.json")
+        extra_ = ["--runway", str(ls_["slot"])] if ls_ else []
+        out = subprocess.run([sys.executable, os.path.join(PANEL, "deorbit_target.py"), cap, site] + list(getattr(self, "DEORBIT_ARGS", [])) + extra_
+                             + __import__("shlex").split(os.environ.get("FLY_DEORBIT_ARGS", "")),   # e.g. "--after 1.0": a later opportunity
                              check=True, capture_output=True, text=True).stdout
         for line in out.strip().splitlines():
             self.say("ground: " + line.strip())
@@ -1368,6 +1385,10 @@ class Flight:
         # FLY_LANDING_RUNWAY=33 (the wizard's landing runway): SPEC 50 ITEM 4, the secondary runway of the area (ITEM 3 the
         # primary, CG0500.dfg), before the altimeter setting
         rwy = "+8     keys ITEM 4 EXEC\n" if os.environ.get("FLY_LANDING_RUNWAY") == "33" else ""
+        if land_site():
+            # a landing area other than KSC: SPEC 50 ITEM 41 + the area number (EDW: 45), before the runway of it
+            rwy = "+8     keys ITEM 4 1 + %s EXEC\n" % " ".join(str(land_site()["area"])) + rwy
+            self.say("crew: HORIZ SIT ITEM 41, landing area %d (%s)" % (land_site()["area"], os.environ["FLY_LANDING_SITE"].upper()))
         if rwy:
             self.say("crew: HORIZ SIT ITEM 4, the secondary runway (KSC 33)")
         self.play("+1     keys SPEC 5 0 PRO\n%s+8     keys ITEM 9 + %s EXEC\n+8     keys RESUME\n" %
@@ -1410,8 +1431,18 @@ class Flight:
         self.play(AIR_DATA, "air-data")
         self.script_done("air-data", 60)
         self.air_data_done = True
+        self.adta_h_workaround(False)
         self.say("crew: V = 7K, ADTA PROBES DEPLOY; ADTA H to AUT and ADTA to G&C AUT (SPEC 50 ITEMS 25 and 28)")
         self.wait_gmt(t["ei"] + 25 * 60.0)
+
+    def adta_h_workaround(self, g16):
+        """FLY_ADTA_H_PATCH=1 (OI-30 builds): SPEC 50 ITEM 25 never reaches GKFHOR on OI-30 (a break at its entry never fires for items 22-27 and
+        42-44, while items 3, 4, 28-30 do), so ADTA H stays INHIBIT and the barometric altitude never updates the navigated one.  Write the
+        AUT (1) into CGNV_BARO_AIF live, where the ITEM would have put it: #PCGNFL1+16C, 0xD7C0 in the OPS 1/6 memory (G16), 0xC7FA in
+        OPS 3's (G3), only where it still holds INHIBIT (2)."""
+        if not os.environ.get("FLY_ADTA_H_PATCH"):
+            return
+        self.patch_memory("%05X 0002 0001\n" % (0xD7C0 if g16 else 0xC7FA), "ADTA H AUT (CGNV_BARO_AIF)")
 
     def last_entry_state(self):
         """The newest vehdyn-entry line's numbers: h (ft), M, and t."""
@@ -1795,6 +1826,7 @@ class Flight:
             self.play(AIR_DATA, "air-data")
             self.script_done("air-data", 60)
             self.air_data_done = True
+            self.adta_h_workaround(getattr(self.a, "abort", None) == "RTLS")
             self.say("crew: ADTA PROBES DEPLOY; ADTA H and ADTA to G&C AUT (ITEMS 25 and 28, at the start of LAND)")
         if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL"):
             # HORIZ SIT ITEM 9 "ALTM", the landing field's altimeter setting, as entry_ei keys it (PASS's pressure altitude
@@ -2064,6 +2096,13 @@ def main():
         os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % info["alt"]
         print("fly_sts134: TAL to %s (area %d): ground at %g ft above the ellipsoid"
               % (site, info["area"], info["alt"]), flush=True)
+    if land_site():                         # vehdyn's ground and the landing aids at the landing site
+        os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % land_site()["alt"]
+        nv = os.path.join(PANEL, "..", "yaGPC2", "tools", "sites", "%s-navaids.txt" % os.environ["FLY_LANDING_SITE"].strip().lower())
+        if os.path.exists(nv):
+            os.environ["YAGPC_NAVAIDS"] = os.path.normpath(nv)
+        print("fly_sts134: landing at %s: ground %g ft above the ellipsoid, navaids %s"
+              % (os.environ["FLY_LANDING_SITE"].upper(), land_site()["alt"], os.environ.get("YAGPC_NAVAIDS")), flush=True)
     if a.flight:
         global EPOCH, T0, GMTLO, OMS2_DTIG
         f = json.load(open(a.flight))
