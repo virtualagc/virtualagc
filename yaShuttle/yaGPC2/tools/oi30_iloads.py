@@ -39,7 +39,11 @@ def image30(work, tc_src, phases=("02", "04", "05", "06", "07")):
     cs = {}
     resident = set()
     from pathlib import Path as _P
-    for ph0 in ("01", "03", "08", "09", "10", "12", "13", "14", "15", "18"):
+    # RESIDENT = in the memory every configuration shares (phases 01-03).  The other OPS overlays (08 OPS 2, 09, 12-15, 18 ...) are
+    # different memory configurations: a compool that also sits in one of them is still an ordinary G16/G3 compool here.  Counting
+    # them as resident dropped #PCGEIPB's flown cells (CGGV_MASS_HFE stayed at the 57,979 placeholder, so a TAL entry -- which has
+    # no OPS 2 to set the mass -- ran with q-bar 9x too high and lost control at 170 kft; ledger #373).
+    for ph0 in ("01", "03"):
         q = _P(work) / "c80" / ("PHASE%s.lib" % ph0)
         if q.exists():
             resident.update(x["name"] for x in mb._lib_sym(q)["sections"] if x.get("size"))
@@ -116,6 +120,8 @@ def main():
             if not cname.startswith("#PC") or cname in ("#PCGN13R",) or cname not in cs30 or cname in resident:
                 continue
             diff = np.nonzero(a34[r["start"]:r["end"] + 1] != b34[r["start"]:r["end"] + 1])[0]
+            if os.environ.get("OI30_TRACE") == cname:
+                print("TRACE %s cfg %s: %d differing cells; first offsets %s" % (cname, cfg, len(diff), list(map(int, diff[:6]))))
             if not len(diff):
                 continue
             c34, c30 = comp(L34, c34c, cname[2:]), comp(L30, c30c, cname[2:])
@@ -167,7 +173,7 @@ def main():
         from pathlib import Path
         from ap101Utils import mmbstamp as mb
         res = set()
-        for ph0 in ("01", "02", "03", "08", "09", "10", "12", "13", "14", "15", "18"):
+        for ph0 in ("01", "02", "03"):      # the memory every configuration shares (see image30); OPS 2/9/12.. overlays are other configurations
             q = Path(a.work) / "c80" / ("PHASE%s.lib" % ph0)
             if q.exists():
                 res.update(x["name"] for x in mb._lib_sym(q)["sections"] if x.get("size"))
@@ -212,6 +218,20 @@ def main():
             if ph in ("04", "06") and a.sites and "#PCGN13R" in cs:
                 import landing_sites as LS
                 base = cs["#PCGN13R"]["start"]
+                # THE TAL / ABORT AREAS (BEN, MRN, ZZA ... and the target-index tables behind them): #PCGN13R's I-load cells from STS-134's
+                # flown abort loads, at OI-34 addresses, moved to OI-30's #PCGN13R (the layout is OI-34's).  Without them the area table
+                # holds only KSC and Edwards: a TAL area is a blank runway, TAL guidance flies at nothing, and the post-MECO logic then
+                # declares RTLS (ledger: TAL abort went to MM 602 on b25).  Written before the site files, so those still win.
+                ab = os.path.join(HERE, "sites", "sts134-abort-iloads.json")
+                cfg = {"04": "G16", "06": "G3"}[ph]
+                RWB, RWN = LS.RW_BASE, 3165
+                for c in json.load(open(ab))["cells"]:
+                    ad = int(c["addr"], 16)
+                    if c["config"] != cfg or not RWB <= ad < RWB + RWN:
+                        continue
+                    hw = [int(c["H"][i:i + 4], 16) for i in range(0, len(c["H"]), 4)]
+                    mb._splice(lib, base + ad - RWB, hw, "abort-area")
+                    nsite += len(hw)
                 for nm in [x for x in a.sites.split(",") if x]:
                     site = json.load(open(os.path.join(HERE, "sites", nm + ".json")))
                     for c in LS.cells(site):
