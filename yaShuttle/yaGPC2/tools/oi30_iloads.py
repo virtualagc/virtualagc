@@ -27,7 +27,12 @@ NEVER = set(FI.NEVER_SET)
 # the #DG csects: #DGSRRSL (the RSLS countdown timing), #DGG31ST (first stage), ... carry the launch day's own values, and
 # with them the vehicle never started its engines.
 DG_ABORT = {"#DGG42ND", "#DGG9GLI", "#DGHHPHA", "#DGDORTL", "#DGEHRTL", "#DGSTETS", "#DGSSSSM", "#DGSMMPS", "#DGSFABT",
-            "#DGSQASC"}
+            "#DGSQASC",
+            # THE RENDEZVOUS AND ORBIT-NAV PROGRAM DATA (the flown I-loads from DASS_G2.ASC's PATCH SUMMARY; every one holds the same size in both releases).
+            # The OI-30 source's placeholders (GLQREN's four sensor-bias INITs are 1.0 rad, flown 0) put a 57 deg residual on the first sensor mark, the
+            # radar was then rejected, the nav filter ran 238 kft off, and COMPUTE T1 died with ALARM KILL (ledger #375).
+            "#DGLQREN", "#DGLJRCV", "#DGLUACC", "#DGL6COV", "#DGLGCOA", "#DGLRREN", "#DGLCSTA", "#DGLWRNP", "#DGLTREF", "#DGL5NAV", "#DGLBRRA",
+            "#DGWSORB", "#DGWWORB", "#DGWYORB", "#DGWXORB", "#DGWGORB", "#DGWRORB"}
 SRC = {}                      # OI-30 address -> the OI-34 address its value came from (for audits)
 
 
