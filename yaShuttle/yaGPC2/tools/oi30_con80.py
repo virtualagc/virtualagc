@@ -45,8 +45,8 @@ PLAIN_D_REMOTE = {("GNC3", 3098), ("GNC3", 3099), ("GNC3", 3100), ("GNC2", 3683)
 # Process descriptors (#E<NAME>) are named by a 16-bit field in the program's #D that SCHEDULE reads with the DSR in effect, so they
 # must lie in sector 0 or 1.  OI-34's deck never names them (the DASS-pinned layout puts them there); with no pins the autocall
 # waves left #EGEHRTL (PHASE04) and #EGEJORB (PHASE07) in sector 2, so GEH_RTLS_LFE never ran in OPS 6.  (file, anchor card, new card)
-EVENT_INSERTS = (("GNC1", "INSERT  FCMBMT16", "         INSERT  #EGEHRTL"),
-                 ("GNC8", "INSERT  FCMBMT38", "         INSERT  #EGEJORB"))
+EVENT_INSERTS = (("GNC1", "INSERT  #PCDAP04", "         INSERT  #EGEHRTL"),
+                 ("GNC8", "INSERT  #PCDAP07", "         INSERT  #EGEJORB"))
 RE_HEADER = [
     "*" * 71,
     "* REVERSE-ENGINEERED CARD DECK -- NOT AN ORIGINAL OI-30.17 MEMBER.",
@@ -68,7 +68,8 @@ RE_COMMENT_EVENT = [
     "* DASS-pinned layout put it there.  With no pins OI-30.17's autocall",
     "* left it in sector 2, the field resolved to the wrong word and the",
     "* program was never dispatched (GEH_RTLS_LFE: RTLS navigation never",
-    "* ran).  Bank 1 is sector 1.  Checked by tools/oi30_dsr_audit.py.",
+    "* ran).  Placed in the OPS-dependent data overlay (bank 0), where the",
+    "* program's @0 stack already sits.  Checked by oi30_dsr_audit.py.",
     "*" + "-" * 70,
 ]
 RE_COMMENT_PLAIN_D = [
