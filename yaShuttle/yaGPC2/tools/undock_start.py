@@ -15,7 +15,7 @@ used.  Instead:
          --targets <any line within 30 days> --start-utc 2011-05-30T03:11:30 --to UPLINK --rate 3
      -> FRESH/sts134r-uplink, its clock (read from its capture.json gmtUnix) the timing unit's
   2. the ISS line for exactly that time: tools/tle_target.py TLEFILE --at ISOTIME --port 15.655,0,5.562
-     (the TLEs: forClaude/iss-tle-2011-149-150.txt)
+     (the TLEs: forClaude/orbital-elements/iss-tle-2011-149-150.txt)
   3. this tool: undock_start.py SOURCE DEST/sts134r-dock --base FRESH/sts134r-uplink
        --gmt <that time> --targets <that line>
   4. examples/flights/undock_gate.py --from GATE restores DEST (as sts134r-dock under
