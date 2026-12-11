@@ -211,19 +211,47 @@ Rule (owner, 2026-11-05): a simulation passes on Linux alone; NOT-REQUIRED on a 
 |---|---|---|---|---|---|---|
 | Linux | PASS | launch, RTLS, TAL, coast, rendezvous, undock, return coast, landing (W6-W9) | master 13731c69b | launch ET sep as AB26; RTLS main gear 207 kt / 1.4 ft/s; TAL 191 kt / 3.0 ft/s; W6 HARD MATE TCS 5.4 ft +0.001 ft/s; W7 return coast ORBIT 1.09 ft / 0.074 deg (AB30 1.28 / 0.098); W8 undock SEP3 range 2708 ft (AB28 2840), same burn timeline; W9 landing wheels stopped t=4184 s (AB29 4180), chute armed 190 vs 191 KGS | ~/sts134-runs/singletape/W6*, W7.wizard.out, W8-wizard-undock/RUN-NOTE.txt, W9-wizard-landing/RUN-NOTE.txt | not yet through the wizard: the real encrypted archives with py7zr; Mac, Win11, WSL |
 
-## Snapshot retake after ledger #370 (2026-12-08)
+## OI-30.17: volume build and IPL to OPS 9
 
 | Platform | Verdict | Run | Build | Numbers | Evidence | Note |
 |---|---|---|---|---|---|---|
-| Linux | PASS | STS-81 OI-34 (73 snapshots) and STS-134 (195 snapshots) retaken | master f108e399d | STS-81 OMS-2 91.7 ft/s accepted; STS-134 IPL/ST6/ST2/ST4 retaken, ST3b/ST3c/ST5 kept; dock capture 0.9 in off axis, hard mate; both archives pass the snapshot gate and `flightwizard.py --scrub-check` | `STS134-snapshots.7z`, `STS81-OI34-snapshots.7z` and their index/bundle JSON, committed and pushed (pre-push guard PASS) | Mac, Win11, WSL and Pi not re-run on the new archives |
+| Linux | PASS | w19, b6 | w19, b6 (build-oi30.sh) | build-oi30.sh with OBJ_REUSE reproduces the hand-built volume byte for byte (2,566,948 -> 2,802,360 bytes, 2497+ blocks); 2048 objects, 0 compile failures; 18 phases link, 2 cross-phase sites left (as OI-34), cut 2483 blocks, 0 oversize, DEU critical formats 3657 hw; IPL, both NBATs, OPS 9 01 PRO, GSE POLL, DOLILU uplink accepted | tools/oi30_con80.py, tapebuild/build-oi30.sh, tapebuild/toolchain-patches/lnk101-oi30-placement.patch; CLAUDE_LOG 2026-12-09 entries (synced 2026-12-10) | OI301700/CON80 is empty in PFS: derived from OI340600's by its own change comments (cards added by OI32.xx+ dropped, INSERTs of the 49 OI-34-only files dropped); the OI33.01/34.01 GNC-in-upper-memory layout is dropped (OI-30's FCMMGBOV does not ignore upper-memory load blocks: a 19-bit #LBR cannot execute) and MFB3 re-seated in bank 4. lnk101 patch: first-fit below hw 0x40000, stack floor from OI-34's sizes (@0VG9OPS overran 108 hw vs 246), a fullword between neighbours of different protection class, a fullword after each csect. No OI-30 image exists to compare (DASS dumps are OI-34): a RECONSTRUCTION. |
 
-## Wizard landing: preflare retuned (2026-12-09)
-
-The wizard's own pilot (`--pilot-mode app`, `_crew_pitch` in fly_sts134.py) landed the KSC RTLS slowly and bounced: owner's Pi run 166 kt / 5.9 ft/s with a hop; reproduced on Linux at rate 3, 170 kt / 4.8 ft/s.  Cause: the preflare began at 3,000 ft and eased the sink to 20 ft/s at 300 ft, a long shallow glide that drag bled to 402 ft/s at 300 ft (PASS has 480), so touchdown came with alpha at its 15° limit; nose-down pulses answering an under-sink in the flare then porpoised it.  Fix (195b7a35d): PF_START_FT 2200, PF_SINK 34, U_DOWN_FLARE 0, U_DOWN_CAPPED 0 (the old values remain as `FLY_CREW_*` overrides).
+## OI-30.17: OPS 101 to liftoff and ascent
 
 | Platform | Verdict | Run | Build | Numbers | Evidence | Note |
 |---|---|---|---|---|---|---|
-| Linux | PASS | wizard landing, new defaults, rate 3, headless | master 195b7a35d | RTLS15 193 kt / 3.3 ft/s and 200 kt / 1.7 ft/s; RTLS33 198 kt / 2.7 ft/s (small hop, rebound ~1 ft/s); STS-81 Ben Guerir 205 kt / 0.6 ft/s and STS-134 Zaragoza 216 kt / 0.9 ft/s (no hop); before: 166-170 kt at 5-6 ft/s with a large bounce | RTLS from `sts134-ascent` via `--from LAND` (a copy named `sts134-entry`) | run-to-run spread ~10 kt; PASS lands the RTLS at ~207 kt / 1.8 ft/s without a hop; steeper preflares (start 1500 or 1000 ft) crashed at 85-141 ft/s because the pitch loop cannot pull out; KSC nominal from entry, STS-81 return to KSC, Moron and the Pi not re-run |
+| Linux | PASS | b6 and later | b6 and later | OPS 101 reaches 1011/ LAUNCH TRAJ; 0 program checks in 100 s with the carried I-loads (was 3460); first OI-30 liftoff on b6: IPL -> UPLINK -> IMU (gyrocompass) -> COUNT -> TERMINAL -> ASCENT, MECO | tools/oi30_iloads.py (STS-134's flown cells carried by variable name, per phase), lnk101 patch, oi30_con80.py LIB_LITERALS | Causes, all in OUR build: auxiliary A<n><NAME> must sit in its parent's 32K-hw sector (16-bit calls); #X<NAME> in its #D's sector; code and data must not touch (majority protection class of a load block); a load block's 2-hw checksum slot overwrote FIOGNCDL's first instruction (counter 2 never re-armed: no I/O cycle); the CON80 derivation dropped the library literal pools #LSNCS/#LDSNCS/#LEATAN2/#LVV5D3/#LDATAN2 (SNCS raised a HAL/S error SVC and killed the keyboard); I-load transplant used one csect address per name for all overlay phases (CURRENT_SIP_TQE ran 4.7 h ahead: no SSME start). |
+
+## OI-30.17: ascent to OMS-2 and orbit
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | b6 | b6 (STS-134 profile) | insertion 26.4 x 123.4 nm; after OMS-2 126.8 x 172.4 nm, 51.45 deg (STS-134 flown 124.3 x 175.8); dV 262.1 ft/s; 0 program checks through OPS 201 and PLBD open | examples/flights/fly_sts134.py --from TERMINAL --to OPS2 (one process) | Run ascent and OMS-2 in ONE driver process: the OMS-2 targets are designed from the actual insertion only if this run's log holds ET SEPARATION (separate --from stages burned 920 ft/s, apogee 807 nm: not an OI-30 defect). |
+
+## OI-30.17: rendezvous to hard mate
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | b6 | b6 (STS-134 profile) | Ti 9.63 ft/s, left OMS 11.92 s (STS-117 flew 9.8, 12.2); residuals 0.2 ft/s; HARD MATE (hooks 1, 2 closed, interface sealed) | fly_rndz134 IPL to HOLD, then dock_autopilot --from DOCK30; examples/flights/oi30_addr.py | One OI-30-only defect, in the DRIVER: PassMemory held OI-34's compool addresses (TGT NO 10 'not taken'); oi30_addr.py carries them by variable name (FLY_OI30_BUILD). Observed, unexplained: BACKUP C/W IMU 1 RM FAIL at Ti-37 min. |
+
+## OI-30.17: undock to SEP3
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | b6 | b6 (STS-134 profile) | UNDOCK COMPLETE 130 s after the command (Mission Report drive 127 s); FLYAROUND end 657 ft; SEP1, SEP2 (1.59 ft/s), NH2, MC5, NSR (2.32 ft/s), TPI, TDA, SEP3; 0 tracebacks | undock_start.py recipe + fly_undock.py --from SEPCFG | The targets file must be an ABSOLUTE path. The 42 h return coast on OI-30 is not yet flown. |
+
+## OI-30.17: deorbit, OPS 3 entry and landing at KSC
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | PASS | b17 | b17 (EI capture) ; b15 and earlier FAIL | from the EI capture (fly_sts134 --from ENTRY): main gear 199.8 kt / 1.8 ft/s, 200.3 / 2.2, 199.9 / 2.1 (OI-34 control 195 kt), same touchdown spot; OPS 301-304 with 0 program checks; MLS, GPS, ADTA H and ADTA to G&C all working | tools/oi30_dsr_audit.py, lnk101 patch _repairAuxSectors; ~/work/oi30 n20dl, n21a, n21b | The full-chain run from IPL (v17) touched at 276 kt / 25 ft/s sink and was NOT reproduced (cause unknown; possibly load-related timing). Fixed on the way: #CGP8HYD/#CGKMRMS/#CGYEADT (GNC3) and #CGKORMO (GNC2) are DSR-relative in OI-30.17 and OI-34's later cards put their #D in sector 7 (OPS 301 store-protect); A1GYAADT/A1GYXADT/A1GZHDIP/A1GGTTAE were in the wrong sector (a wild call into #CGKUIMU zeroed the MPS gimbal commands). OI-30 is single-string GPS (FIOGPSPG receivers 1, 3 inert); oi30_iloads sets CGNV_NUM_GPS_INSTALLED=1, CGNS_GPS_TAC_CONFIG=0 (b18). |
+
+## OI-30.17: RTLS abort to KSC
+
+| Platform | Verdict | Run | Build | Numbers | Evidence | Note |
+|---|---|---|---|---|---|---|
+| Linux | FAIL | b12, b14, b15, b17, b18 | b12, b14, b15, b17, b18 | gear down 590-730 ft at ~301 kt, then ground contact at 130-150 kt without the gear; the track leaves the runway to the north (OI-34 control T1: 205 kt, 1.7 ft/s) | ~/work/oi30 ab12-rtls .. ab19-rtls | Not the runway tables (CGN13R identical to OI-34), not ADTA H (forced AUT: no change), not the GPS configuration or a TACAN station. Cause open; the downlink (groundstation.py downlink --log; downlist.decode_full takes int words) is the next probe. |
 
 ## Landing runs on disk (from the logs)
 

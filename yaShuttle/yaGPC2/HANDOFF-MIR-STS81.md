@@ -582,6 +582,39 @@ Branch `review/pad-choice` (worktree `~/work/wt-pad`; commits 2205ee7b1, e652cbd
   runway selection for Edwards.
 
 
+## Phase 2 progress 2026-12-09/10: OI-30.17 on yaGPC2 (from CLAUDE_LOG, synced)
+
+Phase 3 plan change (owner, 2026-12-09): Phase 3 no longer simulates STS-81 on OI-30.  It simulates TWO missions with OI-30 and the
+pre-glass cockpit: a Hubble Space Telescope rendezvous mission and a very early mission.  Agreed: **STS-103 (HST rendezvous) and
+STS-1**.  STS-109 cannot be the pre-glass one (its Mission Report records a MEDS anomaly, so a glass cockpit); STS-103 (OV-103) flew
+OI-26B and its report mentions no MEDS.  Phase 3 starts only on the owner's explicit confirmation; attention stays on Phase 2.
+
+Phase 2 (owner goal, 2026-12-09): OI-30.17 MMU tapes, then a native OI-30 mission; the owner chose STS-117 (OV-104, Edwards 22) and
+asked for the COMPLETE mission (docked time excepted), the Edwards landing, and a couple of aborts, at least one never done before
+(e.g. a contingency abort to an East-coast runway other than the SLF).  Per-phase status is in PHASES.md ("OI-30.17: ..." rows).
+What stands, as of 2026-12-10 (build b17/b18; the STS-134 profile with STS-134's I-loads stands in until STS-117's data is built):
+- Works: volume build (reproduces byte for byte), IPL, OPS 9, uplink, IMU, count, liftoff, ascent, OMS-2, orbit, rendezvous to
+  hard mate, undock to SEP3, deorbit, OPS 301-304 entry, and the KSC landing from the EI capture (3 of 3 clean, 199.8-200.3 kt,
+  1.8-2.2 ft/s; OI-34 control 195 kt).  One full-chain run from IPL touched at 276 kt / 25 ft/s and is not reproduced.
+- Open: the RTLS lands without gear on every build (cause not found; not the runway tables, ADTA H, GPS configuration or TACAN);
+  Edwards landing (drivers have FLY_LANDING_SITE=edw, untested); the other aborts including the East-coast one; the 42 h return
+  coast; STS-117's own flight files (the research is in memory: ISS state and MECO altitude are missing); the final full run.
+- Defects found in OUR build chain (none in OI-30's flight code): OPS 301 -- #CGP8HYD, #CGKMRMS, #CGYEADT (GNC3) and #CGKORMO
+  (GNC2) are DSR-relative in OI-30.17 (LHI R1,#D, no NHI R1,X'7FFF') while OI-34's later cards put their #D in sector 7
+  (tools/oi30_con80.py PLAIN_D_REMOTE, checked by tools/oi30_dsr_audit.py); OPS 3 entry -- #CGYAADT called A1GYAADT in the
+  neighbouring sector (SCAL R0,X'FEBC' landed inside #CGKUIMU, which zeroed the MPS gimbal commands: overflow program checks
+  every cycle), also A1GYXADT, A1GZHDIP, A1GGTTAE (lnk101 patch _repairAuxSectors moves an auxiliary into its parent's sector,
+  evicting library csects if needed); oi30_iloads carries only the abort I-loads' #DG csects (all #DG, incl. #DGSRRSL, left the
+  engines uncommanded).
+- GPS: OI-30 is single-string.  FIOGPSPG's BCE slots for receivers 1 and 3 are delay+wait and the BCE management tables list only
+  receiver 2; OI-34.07 branches all three, so three-string GPS needed a code change, not an I-load.  The GPS STATUS page of a
+  running OI-30 shows GPS1/GPS3 missing, GPS2 PVA.  oi30_iloads now sets CGNV_NUM_GPS_INSTALLED=1 and CGNS_GPS_TAC_CONFIG=0 (b18).
+- Keyboard items of HORIZ SIT in OPS 1/6 are processed at HFE/MFE/LFE by GKC_ASC_RTLS_KIP (called from GEAASC/GEGASC/GEHRTL);
+  the LFE call sits in GEHRTL's navigation pass (MM 603 only), so items keyed in MM 602 wait.
+- New tools: discretePanel/examples/flights/oi30_screens.py and oi30_screens_pdf.py (DPS page screenshots, one PDF, captions
+  OI30_PASS_GNC_SPEC_050_001), fly_deorb_ops2.py and integrity.py (an OPS 2 deorbit, then the uncontrolled descent with a load,
+  pressure and heating estimate).
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS
