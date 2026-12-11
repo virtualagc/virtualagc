@@ -27,6 +27,7 @@ CAP = 46
 
 
 def signature(text):
+    text = "\n".join(l for l in text.splitlines() if "ILLEGAL ENTRY" not in l and "FLEX" not in l and "BCE BYP" not in l)   # the status row, which a message replaces      # a refused earlier number's message is not the layout
     t = re.sub(r"(\d+/)?\d\d:\d\d:\d\d(\.\d+)?", "", text)
     t = re.sub(r"[0-9]", "#", t)
     return "\n".join(l.rstrip() for l in t.splitlines() if l.strip())
@@ -54,16 +55,32 @@ def main():
             del args[i:i + 2]
     out, ctxs = args[0], [a.split("=", 1) for a in args[1:]]
     pages = {}
+    skipped = {}
+    clean = set()           # (mode, number) with a capture that carries no stale message: a dirty one of the same page is dropped
     for label, d in ctxs:
         d = os.path.expanduser(d)
-        for rec in json.load(open(os.path.join(d, label + ".json"))):
+        jp0 = [q for q in (os.path.join(d, label + ".json"), os.path.join(d, label + "c.json")) if os.path.exists(q)][0]
+        for rec in json.load(open(jp0)):
+            if rec.get("kind") == "SPEC" and not rec.get("illegal") and rec.get("png") and "ILLEGAL ENTRY" not in rec["text"]:
+                clean.add((label, rec["num"]))
+    for label, d in ctxs:
+        d = os.path.expanduser(d)
+        jp = [q for q in (os.path.join(d, label + ".json"), os.path.join(d, label + "c.json")) if os.path.exists(q)][0]   # LABEL.json, or a re-capture's LABELc.json
+        for rec in json.load(open(jp)):
             if rec.get("kind") != "SPEC" or rec.get("illegal") or not rec.get("png"):
+                continue
+            if "ILLEGAL ENTRY" in rec["text"] and (label, rec["num"]) in clean:
+                continue
+            if "NO CFMT BKGD" in rec["text"]:      # PASS has no format background for the page: not the screen, a build defect
+                skipped.setdefault(rec["num"], []).append(label)
                 continue
             sig = signature(rec["text"])
             ent = pages.setdefault(rec["num"], [])
             for e in ent:
                 if e["sig"] == sig:
                     e["modes"].append(label)
+                    if "ILLEGAL ENTRY" in e["rec"]["text"] and "ILLEGAL ENTRY" not in rec["text"]:
+                        e["rec"], e["png"] = rec, os.path.join(d, rec["png"])      # the capture without a stale message
                     break
             else:
                 ent.append(dict(sig=sig, modes=[label], rec=rec, png=os.path.join(d, rec["png"])))
@@ -91,6 +108,8 @@ def main():
         raise SystemExit("no pages")
     c.save()
     print("%d screenshots -> %s" % (n, out))
+    for k in sorted(skipped):
+        print("  skipped SPEC %d (NO CFMT BKGD) in %s" % (k, ",".join(skipped[k])))
 
 
 if __name__ == "__main__":

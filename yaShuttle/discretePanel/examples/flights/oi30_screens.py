@@ -83,7 +83,8 @@ def shots(self):
         time.sleep(3)
         cat.append(dict(kind="PRE", num=k, text=self.ears.screen("crt1"), png=grab("%s-pre%d" % (label, k))))
         self.say("SHOTS: PRE %d %s\n%s" % (k, step, "\n".join(l for l in self.ears.screen("crt1").splitlines()[:26] if l.strip())))
-    for n in range(lo, hi + 1):
+    nums = [int(x) for x in os.environ["SHOTS_NUMS"].split(",") if x] if os.environ.get("SHOTS_NUMS") else range(lo, hi + 1)
+    for n in nums:
         before = self.ears.screen("crt1")
         self.play("+0.5   keys SPEC %s PRO\n" % " ".join(str(n)), "shot-key")
         self.script_done("shot-key", 90)
@@ -96,6 +97,15 @@ def shots(self):
         bad = not re.search(r"(^|/)\s*0*%d(/|\s|$)|\b%03d\b" % (n, n), body) or text == before
         rec = dict(kind="SPEC", num=n, text=text, illegal=bad)
         if not bad:
+            # a refused number's "ILLEGAL ENTRY" can still be on the message line: CLEAR it (up to three times) so the capture is the page alone
+            for _ in range(3):
+                if "ILLEGAL ENTRY" not in text:
+                    break
+                self.play("+0.5   keys CLEAR\n", "shot-clear")
+                self.script_done("shot-clear", 30)
+                time.sleep(2.0)
+                text = self.ears.screen("crt1")
+            rec["text"] = text
             rec["png"] = grab("%s-spec-%03d" % (label, n))
         cat.append(rec)
         self.say("SHOTS: SPEC %3d %s %s" % (n, "illegal" if bad else "PAGE   ",
