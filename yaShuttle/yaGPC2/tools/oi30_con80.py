@@ -47,6 +47,44 @@ PLAIN_D_REMOTE = {("GNC3", 3098), ("GNC3", 3099), ("GNC3", 3100), ("GNC2", 3683)
 # waves left #EGEHRTL (PHASE04) and #EGEJORB (PHASE07) in sector 2, so GEH_RTLS_LFE never ran in OPS 6.  (file, anchor card, new card)
 EVENT_INSERTS = (("GNC1", "INSERT  FCMBMT16", "         INSERT  #EGEHRTL"),
                  ("GNC8", "INSERT  FCMBMT38", "         INSERT  #EGEJORB"))
+RE_HEADER = [
+    "*" * 71,
+    "* REVERSE-ENGINEERED CARD DECK -- NOT AN ORIGINAL OI-30.17 MEMBER.",
+    "* The OI-30.17 CON80 library is not in the archive.  This member was",
+    "* derived by tools/oi30_con80.py (yaGPC2) from the OI-34.06 deck:",
+    "* cards whose change comments (OI32.xx and later) or whose sources",
+    "* post-date OI-30.17 are dropped, and a few cards were added or",
+    "* removed to meet link-time constraints the software relies on.",
+    "* Each such deviation carries its own comment below.  The complete",
+    "* list is DERIVATION.txt in this directory.",
+    "*" * 71,
+]
+RE_COMMENT_EVENT = [
+    "*" + "-" * 70,
+    "* REVERSE-ENGINEERED CARD (not in any original OI-30.17 deck).",
+    "* A process descriptor #E<NAME> is named by a 16-bit field in the",
+    "* program's #D csect and read by SCHEDULE with the DSR in effect, so",
+    "* it must lie in sector 0 or 1.  OI-34's deck never names it: its",
+    "* DASS-pinned layout put it there.  With no pins OI-30.17's autocall",
+    "* left it in sector 2, the field resolved to the wrong word and the",
+    "* program was never dispatched (GEH_RTLS_LFE: RTLS navigation never",
+    "* ran).  Bank 1 is sector 1.  Checked by tools/oi30_dsr_audit.py.",
+    "*" + "-" * 70,
+]
+RE_COMMENT_PLAIN_D = [
+    "*" + "-" * 70,
+    "* REVERSE-ENGINEERED CHANGE (not in any original OI-30.17 deck).",
+    "* OI-34.06 places this #D in the REMOTE chain (sector 7) with a later",
+    "* revision's card.  OI-30.17's compiler did not treat the program as",
+    "* remote-#D: its code addresses the #D DSR-relative with no mask and",
+    "* loads no DSR, so the #D must sit in the DSR sector (1) or sector 0.",
+    "* Placed remote it read sector 1's low words (store-protect crash in",
+    "* OPS 3).  The card is removed so the linker places it by first fit.",
+    "*" + "-" * 70,
+]
+# Column 72 of a CON80 card is the continuation column: ANY comment line wider than 71 columns would swallow the card after it.
+for _l in (RE_HEADER, RE_COMMENT_EVENT, RE_COMMENT_PLAIN_D):
+    assert all(len(x) <= 71 for x in _l), _l
 CUT = (32, 0)          # first release tag that is NOT in OI-30.17 (no OI31.xx exists)
 TAG = re.compile(r"OI(\d\d)\.(\d\d)")
 SEQ = re.compile(r"\s(\d{6})([A-Z0-9]{2})\s*$")
@@ -201,6 +239,7 @@ def main():
             if (f, s) in PLAIN_D_REMOTE:
                 n_drop_rev += 1
                 note("  %-9s drop (OI-30.17's code is not remote-#D; placed by first fit in sector 0/1): %s" % (f, l.rstrip()[:90]))
+                keep.extend(RE_COMMENT_PLAIN_D + ["*   REMOVED CARD: " + l[:50].strip()[:50]])
                 continue
             if s is not None and s in gone:
                 n_drop_rev += 1
@@ -237,8 +276,9 @@ def main():
             if f == ef:
                 at = [i for i, l in enumerate(keep) if anchor in l]
                 assert len(at) == 1, (f, anchor)
-                keep.insert(at[0] + 1, card.ljust(58) + f.ljust(8) + " %06d" % 0 + "XE")
+                keep[at[0] + 1:at[0] + 1] = RE_COMMENT_EVENT + [card.ljust(len(keep[at[0]]) - 13) + f.ljust(4) + " 000000XE"]
                 note("  %-9s add (process descriptor in bank 1, sector 1): %s" % (f, card.strip()))
+        keep = RE_HEADER + keep
         open(os.path.join(out, f), "w").write("\n".join(keep) + "\n")
     for k in kept_layout:
         note("  kept (memory-layout change, OI-34 arrangement): " + k)
