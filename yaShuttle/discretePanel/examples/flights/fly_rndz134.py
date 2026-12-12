@@ -259,7 +259,13 @@ def apply_mission(a):
         # a TACAN vehicle (OV-102/103/104; OV-105 had none): the navaids file with the site's TACAN stations, PASS
         # configured for TACAN (entry_iloads.tacan_cells), and SPEC 50's TACAN item to AUTO in the entry
         os.environ["FLY_TACAN"] = "1"
-        _na = os.path.normpath(os.path.join(HERE, "..", "..", "..", "yaGPC2", "tools", "sites", "ksc-navaids-tacan.txt"))
+        # the LANDING SITE's file when one is named (FLY_LANDING_SITE=edw: edw-navaids-tacan.txt), else KSC's.  A mission file's "tacan" key used to
+        # mean KSC always, so an Edwards return flew with KSC's runways, MLS, TACAN and radar-altimeter ground (STS-117, 2026-12-12).
+        _sd = os.path.join(HERE, "..", "..", "..", "yaGPC2", "tools", "sites")
+        _site = os.environ.get("FLY_LANDING_SITE", "").strip().lower() or "ksc"
+        _na = os.path.normpath(os.path.join(_sd, "%s-navaids-tacan.txt" % _site))
+        if not os.path.exists(_na):
+            _na = os.path.normpath(os.path.join(_sd, "ksc-navaids-tacan.txt"))
         if os.path.exists(_na):
             os.environ["YAGPC_NAVAIDS"] = _na
     if m.get("no_gps"):
