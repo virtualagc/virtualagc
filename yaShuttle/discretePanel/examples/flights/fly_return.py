@@ -417,6 +417,12 @@ def main():
                            "%s-navaids.txt" % (os.environ.get("FLY_LANDING_SITE", "").strip().lower() or "ksc"))
     if os.path.exists(navaids):
         os.environ.setdefault("YAGPC_NAVAIDS", os.path.normpath(navaids))
+    # vehdyn's GROUND at the landing site's height (YAGPC_GROUND_ALT_FT, read once): without it the runway is at sea level in the truth while
+    # PASS's table has it at 2,282 ft at Edwards, so PASS reads 2.3 kft low all the way down, flares 2.3 kft too early and stalls (STS-117's
+    # first Edwards landing from the return chain, 2026-12-11; fly_sts134.main does this for its own flows)
+    import fly_sts134 as _FS
+    if _FS.land_site() and "YAGPC_GROUND_ALT_FT" not in os.environ:
+        os.environ["YAGPC_GROUND_ALT_FT"] = "%g" % _FS.land_site()["alt"]
     R.Rendezvous = Return
     if "--mission" in sys.argv:
         apply_mission_return(sys.argv[sys.argv.index("--mission") + 1])
