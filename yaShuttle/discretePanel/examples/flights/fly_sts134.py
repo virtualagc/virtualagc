@@ -411,6 +411,29 @@ PANEL_LOCK = threading.RLock()
 _PLAYED = threading.local()
 
 
+
+
+# ADTA-ONLY LANDINGS NEED THE RIGHT ALTIMETER SETTING.  Where a runway has MLS, PASS's height near the ground is corrected by it; where it has none
+# (the ECAL sites: TACAN at most) the autoland flies on the barometric height HPC = HPU - BARO(setting), and that is only right when the setting makes
+# it agree with the true height at the field.  The simulator's air-data chain reads PASS's height ~300 ft low at the default 29.92 inHg, so with
+# no MLS the flare starts ~300 ft early and the Orbiter floats and stalls (ECAL: 0 of 8 at 29.92; at 30.14-30.17: 191-207 kt, 3-5 ft/s at
+# Cherry Point, Oceana, Gabreski, Cape Cod, Pease).  This is what a crew does with HORIZ SIT ITEM 9 "ALTM" from the field's reported setting.
+ALTM_NO_MLS = "30.16"
+
+
+def site_has_mls(slots, navaids=None):
+    """True when the navaids file has an MLS line for any of these runway slots ('mls N SLOT ...')."""
+    path = navaids or os.environ.get("YAGPC_NAVAIDS") or ""
+    try:
+        for l in open(os.path.expanduser(path)):
+            q = l.split()
+            if len(q) > 2 and q[0] == "mls" and int(q[2]) in slots:
+                return True
+    except (OSError, ValueError):
+        return True            # the file cannot be read: do not change the setting on a guess
+    return False
+
+
 class Flight:
     @property
     def played_at(self):
@@ -1840,15 +1863,21 @@ class Flight:
             self.air_data_done = True
             self.adta_h_workaround(getattr(self.a, "abort", None) in ("RTLS", "ECAL"))
             self.say("crew: ADTA PROBES DEPLOY; ADTA H and ADTA to G&C AUT (ITEMS 25 and 28, at the start of LAND)")
-        if os.environ.get("FLY_ALTM") and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
+        altm = os.environ.get("FLY_ALTM")
+        if not altm and getattr(self.a, "abort", None) in ("TAL", "ECAL"):
+            # no MLS at the landing runway: the barometric height is all PASS has (see ALTM_NO_MLS)
+            info = abort_sites.find(getattr(self.a, "abort_site", None) or (TAL_DEFAULT if self.a.abort == "TAL" else "FMH"))
+            if not site_has_mls([r[0] for r in info["runways"]]):
+                altm = ALTM_NO_MLS
+        if altm and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
             # HORIZ SIT ITEM 9 "ALTM", the landing field's altimeter setting, as entry_ei keys it (PASS's pressure altitude
             # is zero at 29.92 inHg, so with the default a day of 30.2 reads ~300 ft low).  Only a field with no MLS needs
             # it: where MLS covers the end of the approach it corrects the height.  FLY_ALTM is the setting in inHg,
             # e.g. 30.21 (the field's QNH from the day's sounding for the STS-81 TAL to Ben Guerir).
             self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 9 + %s EXEC\n+8     keys RESUME\n"
-                      % " ".join(os.environ["FLY_ALTM"]), "altimeter-land")
+                      % " ".join(altm), "altimeter-land")
             self.script_done("altimeter-land", 60)
-            self.say("crew: HORIZ SIT ITEM 9, altimeter setting %s inHg at the start of LAND" % os.environ["FLY_ALTM"])
+            self.say("crew: HORIZ SIT ITEM 9, altimeter setting %s inHg at the start of LAND" % altm)
         # INCORPORATE FIRST, THEN AUTO.  GPS to NAV AUTO applies the residual edit test, and until nav has been pulled
         # to GPS the ratio is far above 1 (a TAL's nav has had no GPS since the pad): after an I-loaded number of
         # cycles PASS raises NAV EDIT GPS (GLJRCV.hal 494: GPS_RATIO_FLAG on, GPS TO NAV = AUTO, N_RATIOS_ABOVE_LIMIT
