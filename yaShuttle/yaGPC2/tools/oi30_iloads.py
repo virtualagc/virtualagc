@@ -107,10 +107,18 @@ def main():
         moved = skipped = 0
         why = {}
         for cname, r in sorted(cs34.items()):
-            if cname in DG_ABORT and cname in cs30 and cname not in resident:
+            # ENTRY (G3) PROGRAM DATA: every #DG csect, not an allowlist.  GYDNAV's drag-coefficient constants (KCD1-6, #DGYDNAV) were the
+            # source placeholders on OI-30, so PASS's nav q-bar ran 3-4x high (812 vs OI-34's 258 at V 3,270), the entry flight control scheduled on
+            # it, and an alpha excursion at Mach 2.6 cost 50-80 kft of energy: the intermittent final-approach stall (ledger #376).  ~50 G3 #DG
+            # csects carry flown cells.  The size and same-default guards below still apply; the G16 ascent keeps its allowlist (#DGSRRSL etc.
+            # hold launch-day values and stopped the engines starting).
+            all_dg = cfg == "G3" and cname.startswith("#DG")
+            if (cname in DG_ABORT or all_dg) and cname in cs30 and cname not in resident:
                 # a program's own data csect (no compool, so no variable names): the flown cells move by offset, only
                 # where the csect has the same size in both releases and the generic cell agrees
                 if (cs30[cname]["end"] - cs30[cname]["start"]) != (r["end"] - r["start"]):
+                    why["#DG size differs"] = why.get("#DG size differs", 0) + 1
+                    why.setdefault("_names", set()).add("%s: size %d -> %d" % (cname, r["end"] - r["start"] + 1, cs30[cname]["end"] - cs30[cname]["start"] + 1))
                     continue
                 for off in np.nonzero(a34[r["start"]:r["end"] + 1] != b34[r["start"]:r["end"] + 1])[0]:
                     off = int(off)
