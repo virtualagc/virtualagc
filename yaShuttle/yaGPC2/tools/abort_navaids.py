@@ -86,6 +86,12 @@ def tacans(w, sf):
             ident -= 0x10000
         print("tacan %d T%02d %d %s %.17g %.17g %.17g %.17g" % (
             slot, slot, abs(ident), "Y" if ident < 0 else "X", sf(b + 8), sf(b + 6), sf(b + 4), sf(b)))
+    # The East-coast ECAL airfields' stations (slots 13-18, 29-34), absent from the flown OV-105 table: sites/ecal-tacan.json,
+    # from the Flight Maps (Rev G PCN 3) and the public navaid list -- see make_ecal_tacan.py.
+    import landing_sites
+    for line in landing_sites.navaids(json.load(open(os.path.join(HERE, "sites", "ecal-tacan.json"))), tacan=True).splitlines():
+        if line.startswith("tacan "):
+            print(line)
 
 
 def main():

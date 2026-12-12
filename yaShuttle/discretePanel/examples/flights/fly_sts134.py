@@ -87,6 +87,7 @@ import pilotmode      # noqa: E402
 import abort_sites    # noqa: E402
 
 EPOCH = "2011-05-16T11:30:00"
+
 # THE GROUND'S "GMT OF PREDICTED LIFTOFF" IS NOT T-0.  PASS's RSLS starts the
 # main engines when the countdown (GMT - GMTLO) passes CGSV_T_SSME_ST, -3.8 s,
 # and fires SRB ignition CGSV_T_ENG_OK_CK, 6.6 s, later: T-0 = GMTLO + 2.8 s
@@ -789,6 +790,13 @@ class Flight:
                             "--rate", "%g" % self.a.rate, "--only", ops],
                            check=True)
             self.wait_sim(3)
+        # OI-30: the SPEC 2 ITEM 17 countdown-timer setup before OPS 101 leaves OPS 1's prelaunch IMU alignment ~180 arcsec out (ledger #377,
+        # measured 2026-12-12, nominal ascents restored from the COUNT capture, PASS nav vs truth at insertion: timer + MET steps
+        # +5,394 ft / +23.5 ft/s; MET steps only skipped +4,903 / +20.7; timer skipped +20 ft / +0.22 ft/s, both at T-1292 and T-1160;
+        # OPS 101 timing is NOT the cause).  The timer only drives CRT 1's header countdown, so OI-30 builds leave it out unless
+        # FLY_CRT_TIMER=1 asks for it (to investigate); the MET adjust is inside it and goes with it.
+        if os.environ.get("FLY_OI30_BUILD") and not os.environ.get("FLY_CRT_TIMER"):
+            os.environ["FLY_NO_CRT_TIMER"] = "1"
         if not os.environ.get("FLY_NO_CRT_TIMER"):
             # THE CRT COUNTDOWN TIMER, set up as the T-3:00 hold's "CRT Countdown Timer Setup" (KSC OMI S0007.200 16-168..170, S0017.200
             # 16-416..418) has the CDPS console engineer do it, here in OPS 9: SPEC 2 (the TIME display), ITEM 17 (COUNT TO) + the
@@ -968,8 +976,11 @@ class Flight:
                         # takes any area once a contingency start is set); MM 602 then comes by itself.
                         info = abort_sites.find(getattr(self.a, "abort_site", None) or "FMH")
                         self.play("+0     keys ITEM 2 EXEC\n+2     keys ITEM 4 EXEC\n+2     switch abort_mode RTLS\n+1     press abort_pb\n"
-                                  "+3     switch abort_mode OFF\n+2     keys SPEC 5 0 PRO\n+8     keys ITEM 4 1 + %s EXEC\n+8     keys RESUME\n"
-                                  % " ".join(str(info["area"])), "abort")
+                                  "+3     switch abort_mode OFF\n+2     keys SPEC 5 0 PRO\n+8     keys ITEM 4 1 + %s EXEC\n%s+8     keys RESUME\n"
+                                  % (" ".join(str(info["area"])),
+                                     # FLY_ECAL_MEP=1: the crew's low-energy action, SPEC 50 ITEM 7 = the ENTRY POINT switch to MEP (GKFHOR.hal:470-472: it
+                                     # complements CGZB_ENTRY_POINT_SWITCH); OPS 6 only ALERTS a short-energy vehicle, it never downmodes by itself
+                                     "+8     keys ITEM 7 EXEC\n" if os.environ.get("FLY_ECAL_MEP") else ""), "abort")
                     else:
                         self.play("+0     switch abort_mode %s\n+1     press abort_pb\n"
                                   "+3     switch abort_mode OFF\n" % getattr(self.a, "abort", None), "abort")
