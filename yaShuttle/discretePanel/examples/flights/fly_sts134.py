@@ -1913,6 +1913,12 @@ class Flight:
         # Pi navedit-C and -E; not Pi navedit-D, -F; ledger #360), and ITEM 44 after ITEM 42 ended in FORCE, which is
         # exclusive with AUTO.  The handbook order is force first and AUTO once the ratio is below 1 (JSC-11542 Rev E,
         # 'After the ratio has become less than 1, select AUTO'; ENT/134/FIN FS 3-34, V = 7K: GPS INCORPORATE).
+        if os.environ.get("FLY_ECAL_STRAIGHTIN"):
+            # THE LOW-ENERGY CREW ACTION FOR A LONG OVERHEAD TURN: SPEC 50 ITEM 6 (ALTERNATE HAC) toggles overhead <-> straight-in (GKFHOR.hal:479-492; PASS only
+            # ALERTS with CGGB_OHALRT, GG9GLI.hal:598-603, never downmodes itself); legal only in MM 602/603 (and 101/304/305), so here, after site selection
+            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 6 EXEC\n+8     keys RESUME\n", "straight-in-hac")
+            self.script_done("straight-in-hac", 60)
+            self.say("crew: ALTERNATE HAC (SPEC 50 ITEM 6) -- straight-in (FLY_ECAL_STRAIGHTIN)")
         if getattr(self.a, "gps_to_nav_at_land", False):
             # FORCE (ITEM 44) first, AUTO (ITEM 42) once the ratio is below 1: the order the comment above gives (JSC-11542 Rev E)
             self.play(GPS_INCORPORATE, "gps-incorporate-nav")
