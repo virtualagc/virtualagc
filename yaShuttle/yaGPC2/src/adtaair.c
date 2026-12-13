@@ -88,9 +88,13 @@ void adta_words(int unit, uint16_t w[6]) {
     memset(w, 0, 6 * sizeof w[0]);
     double pPsf, mach, alpha, beta, q;
     if (!vehdyn_enabled() || !vehdyn_air_data(&pPsf, &mach, &alpha, &beta, &q)) return;
-    double wheel = 1e9;
+    double wheel = 1e9, gearPos = 0.0;
     vehdyn_ground_state(&wheel, NULL);
-    int gear = wheel <= 5000.0;
+    vehdyn_gear(&gearPos, NULL);
+    /* PASS's CGRB_GEAR_DOWN (CGRRMC.hal:350 = CGRB_RM_FLAG_1$(8)) switches ON at gear DEPLOYMENT (measured in the end-of-run memory,
+     * ledger #386), and until then PASS decodes the air data without the gear-down increments (GYEADT.hal:137-139, 269-271), so the
+     * encoding carries them from the same moment. */
+    int gear = wheel <= 5000.0 && gearPos > 0.0;
     if (mach < 0.1) mach = 0.1;
     if (mach > 3.5) mach = 3.5;
     if (alpha < -4.0) alpha = -4.0;
