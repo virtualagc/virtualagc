@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--sdf30", required=True)
     ap.add_argument("--sdf34", default=os.path.expanduser("~/pass-build/OI340700/SDFLIB"))
-    ap.add_argument("--sites", default="ksc,edw",
+    ap.add_argument("--sites", default="ksc,edw,ecal-tacan",
                     help="landing-site files (tools/sites/<name>.json) written into CGN13R's runway, MLS and TACAN area "
                          "tables of the G16 and G3 phase libraries (tools/landing_sites.py's cells, moved to OI-30's #PCGN13R; "
                          "its layout is OI-34's)")
@@ -190,7 +190,7 @@ def main():
             q = Path(a.work) / "c80" / ("PHASE%s.lib" % ph0)
             if q.exists():
                 res.update(x["name"] for x in mb._lib_sym(q)["sections"] if x.get("size"))
-        for ph in [x for x in os.environ.get("OI30_ILOADS_PHASES", "04,05,06,07").split(",") if x]:
+        for ph in [x for x in os.environ.get("OI30_ILOADS_PHASES", "03,04,05,06,07").split(",") if x]:
             p = Path(a.work) / "c80" / ("PHASE%s.lib" % ph)
             cs = {x["name"]: {"start": x["address"], "end": x["address"] + x["size"] - 1}
                   for x in mb._lib_sym(p)["sections"] if x.get("size")}
@@ -199,7 +199,10 @@ def main():
                 for i in range(x.hwLength):
                     gen30[x.address // 2 + i] = (x.data[2 * i] << 8) | x.data[2 * i + 1]
             same = os.environ.get("OI30_ILOADS_SAME_DEFAULT", "1") == "1"
-            cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph], gen30 if same else None)
+            if ph in PHASE_CFG:
+                cells, moved, skipped, why = carry(cs, res, PHASE_CFG[ph], gen30 if same else None)
+            else:       # PHASE03 (resident memory): only the vehicle configuration below is written, never the flown abort cells
+                cells, moved, skipped, why = {}, 0, 0, {}
             # CGNS_GPS_LOCKOUT 3 (tools/sites/sts134-gps-lockout.json: GPS TO NAV / INCORPORATE legal); not in the flown diff
             # THE VEHICLE'S GPS CONFIGURATION (OI-30 is single-string: FIOGPSPG overlays receivers 1 and 3 with a BCE bypass, OI-34.07 -- not
             # .06 -- enabled all three; the GPS STATUS page of a running OI-30 shows GPS1 and GPS3 "M", GPS2 PVA): PASS's own
@@ -209,11 +212,34 @@ def main():
             veh = {"CGNS_GPS_LOCKOUT": 3, "CGNV_NUM_GPS_INSTALLED": int(os.environ.get("OI30_NUM_GPS", "1")),
                    "CGNS_GPS_TAC_CONFIG": int(os.environ.get("OI30_TAC_CONFIG", "0"))}
             for cn, x in cs.items():
-                if cn.startswith("#PC") and cn not in res:
+                # NOT limited to non-resident csects: #PCGBGPS sits in PHASE03 and so counted as resident, its CGNV_NUM_GPS_INSTALLED stayed
+                # at 3 on every OI-30 tape through b33, GKFHOR.hal:587 then rejects TACAN AUTO (SPEC 50 ITEM 19) with ILLEGAL ENTRY and
+                # GPS never reaches navigation as the single-string vehicle intends (ledger #379, Fable second opinion 2026-12-12).
+                if cn.startswith("#PC"):
                     c30 = comp(L30, c30c, cn[2:])
                     for vn, val in veh.items():
                         if c30 and vn in c30.vars:
                             cells[x["start"] + c30.vars[vn].offset] = val
+            # THIS FLIGHT'S ENTRY WEIGHT (OI30_ENTRY_MASS_LB, pounds): CGGV_MASS_HFE, the 32-bit float of slugs in #PCGEIPB, carried as STS-134's
+            # 7,343.73 (236,276 lb).  STS-117's Orbiter is about 213,600 lb at entry; PASS believed it 10% heavier than it was and (GGAAUT.hal:141
+            # MASS > WT_GS1) chose the steep glideslope and a drag model for the wrong weight.
+            if os.environ.get("OI30_ENTRY_MASS_LB"):
+                slugs = float(os.environ["OI30_ENTRY_MASS_LB"]) / 32.174
+                import math as _m
+                e, f = (0, slugs)
+                while f >= 1.0:
+                    f /= 16.0; e += 1
+                while 0 < f < 1.0 / 16.0:
+                    f *= 16.0; e -= 1
+                w32 = ((e + 64) << 24) | int(round(f * (1 << 24)))
+                for cn, x in cs.items():
+                    if cn == "#PCGEIPB":
+                        c30 = comp(L30, c30c, "CGEIPB")
+                        if c30 and "CGGV_MASS_HFE" in c30.vars:
+                            o = x["start"] + c30.vars["CGGV_MASS_HFE"].offset
+                            cells[o] = (w32 >> 16) & 0xFFFF
+                            cells[o + 1] = w32 & 0xFFFF
+                            print("  PHASE%s: CGGV_MASS_HFE = %.1f lb (%.2f slug)" % (ph, float(os.environ["OI30_ENTRY_MASS_LB"]), slugs))
             lib = mb.LibModule.read(p)
             have = set()
             for x in lib.extents:
