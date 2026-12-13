@@ -696,6 +696,37 @@ window, no MEP / low-energy crew action (FLY_ECAL_MEP off by default), weaker co
 with the radius change: -230 ft without, -2,078..-5,046 ft with); GPS TO NAV in the abort flow; the DME-only flag; the KSC secondary TACAN
 discrepancy; the 31 un-carried G3 #DG csects; the peer gate for the C changes; the push of the two local Python commits.
 
+## Phase 2 completion 2026-12-13: complete STS-117 mission and every abort landing on OI-30.17 (from CLAUDE_LOG, synced 2026-12-13)
+
+This section SUPERSEDES the "Where the abort landings stand" and "Open" paragraphs above (b34, Wallops never lands, GPS TO NAV not in the abort
+flow, C changes un-gated).  Tape b35 (~/work/oi30/b35: R_GO_RAMP fix #386, ecal-tacan stations, NUM_GPS=1 #379), review simulator, QNH 30.03.
+
+1. **Complete native STS-117 mission** (/tmp/claude-1000/sts117b35.sh, logs ~/work/oi30/fin117b): ascent + OMS-2 (84.2 x 122.2 nmi),
+   rendezvous, docking, undock, 3-day coast, deorbit, entry, Edwards 22 autoland: mains 195.8 kt / 1.6 ft/s at EDW22 X +2344 ft, Y -60 ft,
+   nose 148.2 kt, WHEELS STOP at X +8703, Y -44.
+2. **GPS to NAV in the abort flow** (`fly_sts134.py --gps-to-nav-at-land`: SPEC 50 ITEM 44 then ITEM 42 at the start of LAND; Ascent Flight
+   Procedures 4.8.3.5.4 leaves it to crew judgment at fields with no MLS/PAPI/ball bars; GPS starts INH pre-launch, the ECAL keystroke lists
+   carry only TACAN ITEM 19 and ADTA ITEM 25/28): FOK Y+1, NTU Y+8, PSM Y+6, ZZA30 Y+13, FMH Y+9, NKT Y+7, all on the runway, 187-197 kt,
+   1.5-2.0 ft/s, against Y +29..+351 ft without GPS.  Not on by default.  (Cherry Point's first run rg6 hung on the pad and was never stopped;
+   its repeat rg7 landed.)
+3. **Wallops (#381) solved**: in-window ECAL (engines out ~258-283 s) reaches the field with energy and fails in the ~305-350 deg OVERHEAD HAC,
+   which PASS only ALERTS (CGGB_OHALRT, GG9GLI.hal:598-603); the crew downmodes with SPEC 50 ITEM 6 (alternate HAC = straight-in, legal in MM
+   602/603, GKFHOR.hal:479-492), which the driver never keyed.  `FLY_ECAL_STRAIGHTIN=1` keys it at the start of LAND: 270/275, 265/270,
+   262/267 and 275/280 all land on WAL28 (Y +10..+11 ft, 190-193 kt, 1.6 ft/s).  Outside ~258-283 s it is a handbook capability limit
+   (4.8.3.7.3: 70 kft range under 28 or over 54 nmi -> turn to heading 120 and bail out).  Found by the owner-requested Fable second opinion.
+   With this, TAL Zaragoza and ECAL NKT/NTU/FOK/FMH/PSM/WAL all land on OI-30 b35.
+4. **C changes peer-gated and merged** (branch claude/tacan-cochannel-nearest, head e50ab20f6, merged into local master): Fischer radius and exact
+   height, atmosphere on MSL (YAGPC_GEOID_DELH_FT), runway-table ground (a continuous inverse-square blend within 40,000 ft: a nearest-entry rule
+   flipped 927 -> 899 ft mid-rollout at Zaragoza and dropped the vehicle 28 ft), nearest co-channel TACAN, gear row at deployment, ADTA tables by
+   release (YAGPC_ADTA_RELEASE=oi30, set by the driver on OI-30 builds).  Peer review found and fixed a link failure (vehdyn called landaids; now a
+   ground-provider hook), a stale test radius, and late registration of the ground (landaids_init).  make test clean on Linux, Mac, WSL, Win11
+   and Pi; KSC landings match master; Pi ground cost 0.26 us/call (2 entries), 5.8 us (90).
+5. **Known, harmless**: Zaragoza main gear chatters 10-11 touchdown/lift-off pairs in the first ~4 s (the sloped real thresholds; ledger); one
+   nose-gear lift-off ~0.9 s after nose touchdown on master too (ledger, open, cosmetic).
+6. **Still open**: DME-only (range-only) flag in landaids.c; KSC secondary TACAN (handbook OMN 73X vs Flight Maps COF 97X); FRCS/MPS dumps and
+   landing mass (112,800 kg vs flown 199,305 lb); the 31 un-carried G3 #DG csects; Gabreski repeat count.  Phase 3 (STS-103, STS-1) must not
+   start without the owner's confirmation.
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS
