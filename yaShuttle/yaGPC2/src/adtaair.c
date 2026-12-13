@@ -35,7 +35,27 @@
 
 #include "adtaair.h"
 #include "adtatables.h"
+#include "adtatables30.h"
+#include "envcache.h"
+#include <string.h>
 #include "vehdyn.h"
+
+
+/* THE TABLES ARE THE RELEASE'S: the encoder must carry the same Cps/Cpt/alpha tables that the flight software's GYEADT.hal decodes
+ * with, or PASS decodes Mach ~12% low (offline round trip, ledger #386).  OI-340600's (adtatables.h, ADT_*) is the default; YAGPC_ADTA_RELEASE=oi30
+ * selects OI-30.17's (adtatables30.h, ADT30_*, generated from its own GYEADT.hal: eight coefficient lines differ, all sign flips).
+ * fly_sts134 sets it whenever it runs an OI-30 tape (FLY_OI30_BUILD). */
+typedef struct { const double *mb_aoa, *mb_pt, *mb_sp; const double (*ks)[5], (*kp)[5], (*ka)[4]; } AdtTab;
+static const AdtTab TAB34 = { ADT_MB_AOA, ADT_MB_PT, ADT_MB_SP, ADT_KS, ADT_KP, ADT_KA };
+static const AdtTab TAB30 = { ADT30_MB_AOA, ADT30_MB_PT, ADT30_MB_SP, ADT30_KS, ADT30_KP, ADT30_KA };
+static const AdtTab *tab_in_use(void) {
+    static const AdtTab *t = NULL;
+    if (t == NULL) {
+        const char *e = yagpc_getenv("YAGPC_ADTA_RELEASE");
+        t = (e != NULL && strcmp(e, "oi30") == 0) ? &TAB30 : &TAB34;
+    }
+    return t;
+}
 
 #define PSF_INHG (29.921 / 2116.2)
 #define SF_PS   1.0987e-3
@@ -67,12 +87,12 @@ static double press_c(const double (*K)[5], int gearRow, const double *b, int nb
 
 static double alpha_of_r(double R, double m, int gear) {
     double r;
-    int i = seg(ADT_MB_AOA, 11, m, &r);
-    const double *a = ADT_KA[i], *b = ADT_KA[i + 1];
+    int i = seg(tab_in_use()->mb_aoa, 11, m, &r);
+    const double *a = tab_in_use()->ka[i], *b = tab_in_use()->ka[i + 1];
     double ai = a[0] + R * (a[1] + R * (a[2] + R * a[3]));
     double aj = b[0] + R * (b[1] + R * (b[2] + R * b[3]));
     double al = ai + r * (aj - ai);
-    if (gear) al += ADT_KA[11][0] + R * (ADT_KA[11][1] + R * (ADT_KA[11][2] + R * ADT_KA[11][3]));
+    { const double (*ka)[4] = tab_in_use()->ka; if (gear) al += ka[11][0] + R * (ka[11][1] + R * (ka[11][2] + R * ka[11][3])); }
     return al;
 }
 
@@ -101,8 +121,8 @@ void adta_words(int unit, uint16_t w[6]) {
     if (alpha > 20.0) alpha = 20.0;
     double p = pPsf * PSF_INHG;
     double ptc = p * pow(1.0 + 0.2 * mach * mach, 3.5);
-    double cps = press_c(ADT_KS, 18, ADT_MB_SP, 18, mach, alpha, gear);
-    double cpt = press_c(ADT_KP, 15, ADT_MB_PT, 15, mach, alpha, gear);
+    double cps = press_c(tab_in_use()->ks, 18, tab_in_use()->mb_sp, 18, mach, alpha, gear);
+    double cpt = press_c(tab_in_use()->kp, 15, tab_in_use()->mb_pt, 15, mach, alpha, gear);
     double D = (ptc - p) / (1.0 + cps - cpt);
     double ps = p + cps * D, pac = ps + D;
     /* the port ratio PASS's cubic maps to this alpha: increasing in R */
