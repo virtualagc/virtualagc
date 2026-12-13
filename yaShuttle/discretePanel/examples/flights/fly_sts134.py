@@ -1913,6 +1913,15 @@ class Flight:
         # Pi navedit-C and -E; not Pi navedit-D, -F; ledger #360), and ITEM 44 after ITEM 42 ended in FORCE, which is
         # exclusive with AUTO.  The handbook order is force first and AUTO once the ratio is below 1 (JSC-11542 Rev E,
         # 'After the ratio has become less than 1, select AUTO'; ENT/134/FIN FS 3-34, V = 7K: GPS INCORPORATE).
+        if getattr(self.a, "gps_to_nav_at_land", False):
+            # FORCE (ITEM 44) first, AUTO (ITEM 42) once the ratio is below 1: the order the comment above gives (JSC-11542 Rev E)
+            self.play(GPS_INCORPORATE, "gps-incorporate-nav")
+            self.script_done("gps-incorporate-nav", 60)
+            self.say("crew: GPS INCORPORATE (SPEC 50 ITEM 44) at the start of LAND (--gps-to-nav-at-land)")
+            self.wait_sim(12)
+            self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 4 2 EXEC\n+8     keys RESUME\n", "gps-to-nav-auto")
+            self.script_done("gps-to-nav-auto", 60)
+            self.say("crew: NAV GPS to AUTO (SPEC 50 ITEM 42) (--gps-to-nav-at-land)")
         if self.a.incorporate_at_land:
             self.play(GPS_INCORPORATE, "gps-incorporate-land")
             self.script_done("gps-incorporate-land", 60)
@@ -2092,6 +2101,11 @@ def main():
     ap.add_argument("--attach", action="store_true",
                     help="with --from DEORBIT: drive the vehicle ALREADY RUNNING on --port-base "
                          "(a driver that stopped after sending OPS 301) instead of starting one")
+    ap.add_argument("--gps-to-nav-at-land", action="store_true",
+                    help="at the start of LAND take GPS to NAV as the handbook gives it: SPEC 50 ITEM 44 (incorporate), a wait for the residual "
+                         "ratio to settle, then ITEM 42 (AUTO) -- Ascent Flight Procedures 4.8.3.5.4: where an ECAL site has no MLS, PAPI or "
+                         "ball bars the crew may take GPS to NAV (ceiling/visibility, day/night, unfamiliarity are the factors); no metering "
+                         "override (that is --incorporate-at-land's development aid)")
     ap.add_argument("--gps-auto-at-land", action="store_true",
                     help="DEVELOPMENT: GPS TO NAV AUTO (SPEC 50 item 42) as LAND starts; an abort's entry otherwise "
                          "never sends the V = 7K GPS steps")
@@ -2180,6 +2194,9 @@ def main():
         T0 = hms(f["t0"]) if "t0" in f else T0
         GMTLO = hms(f["gmtlo"]) if "gmtlo" in f else GMTLO
         OMS2_DTIG = f.get("oms2_dtig", OMS2_DTIG)
+    if os.environ.get("FLY_OI30_BUILD"):
+        # an OI-30 tape: the simulated air data must be encoded with OI-30.17's own ADTA tables (src/adtaair.c, ledger #386)
+        os.environ.setdefault("YAGPC_ADTA_RELEASE", "oi30")
     Flight(a).run()
 
 
