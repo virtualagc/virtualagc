@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "envcache.h"
+#include "landaids.h"
 #include "eiumodel.h"
 #include "mecmodel.h"
 
@@ -743,21 +744,34 @@ static double srb_thrust_vac(double tau) {
     return interp(SRB_T, SRB_NT, tau / SRB_TSCALE) * 1e6 * LBF_N * SRB_SCALE * g / SRB_TSCALE;
 }
 
-/* Height above the WGS-84 ellipsoid (first order), m, and the air there. */
-/* The state is in M50, whose Z is the 1950 pole: latitude is measured from
- * the pole of date (about 0.34 deg away by 2011, up to ~100 m of height). */
-static double height_m(const double r[3]) {
-    double rn = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]), p[3];
-    phys_earth_pole(p);
-    double sl = (r[0] * p[0] + r[1] * p[1] + r[2] * p[2]) / rn, f = 1.0 / 298.257223563;
-    return rn - 6378137.0 * (1.0 - f * sl * sl);
+/* Height above PASS's ellipsoid, m: the EXACT geodetic height (geodetic_h_ft, below), not the first-order formula this used to be
+ * (rn - a(1 - f sin^2 lat_geocentric)), which is 62-88 ft low at mid latitudes (87 ft at Zaragoza, 62 ft at KSC, 0 at the equator): the air
+ * data and the atmosphere read that much lower than the vehicle really was (ledger #385).  The state is in M50, whose Z is the 1950 pole:
+ * latitude is measured from the pole of date (geodetic_h_ft does that). */
+static double geodetic_h_ft(const double r[3]);
+static double height_m(const double r[3]) { return geodetic_h_ft(r) * 0.3048; }
+
+/* THE ATMOSPHERE'S HEIGHT: the air (pressure, density, wind) is a function of height above MSL, the physical sea level, not above any
+ * ellipsoid.  The truth's position is in PASS's frame (Fischer ellipsoid); PASS's own table gives the MSL surface's height above that
+ * ellipsoid as DELH (GNCBAR.hal:130: baro altitude = ellipsoid height - CGNV_DELH_MSL_ELLIPSOID_RW).  YAGPC_GEOID_DELH_FT, ft, is that
+ * DELH for the run's landing site; unset = 0 (the old behaviour).  One site's value is used along the whole flight: the real geoid
+ * varies by tens of metres across the track, which no run here can resolve and which matters only near the runway. */
+static double height_msl_m(const double r[3]) {
+    static int init = 0;
+    static double delh_m = 0.0;
+    if (!init) {
+        const char *e = yagpc_getenv("YAGPC_GEOID_DELH_FT");
+        if (e != NULL) delh_m = atof(e) * 0.3048;
+        init = 1;
+    }
+    return height_m(r) - delh_m;
 }
 /* Geodetic height above PASS's ellipsoid (GNKGEO's: a 20,925,646.3255 ft,
  * f 1/298.3), feet -- what PASS's altitude, and so the crew's cue cards, use. */
 static double geodetic_h_ft(const double r[3]) {
     double p[3];
     phys_earth_pole(p);
-    double a = 20925646.3255 * 0.3048, f = 1.0 / 298.3, e2 = f * (2.0 - f);
+    double a = 20925741.4698 * 0.3048, f = 1.0 / 298.3, e2 = f * (2.0 - f);
     double z = r[0] * p[0] + r[1] * p[1] + r[2] * p[2];
     double rr = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], w = sqrt(rr > z * z ? rr - z * z : 0.0);
     double lat = atan2(z, w * (1.0 - e2)), h = 0.0;
@@ -775,7 +789,7 @@ static double geodetic_h_ft(const double r[3]) {
 static double geodetic_up_speed(const double r[3], const double vr[3]) {
     double p[3];
     phys_earth_pole(p);
-    double a = 20925646.3255 * 0.3048, b = a * (1.0 - 1.0 / 298.3), k2 = a * a / (b * b) - 1.0;
+    double a = 20925741.4698 * 0.3048, b = a * (1.0 - 1.0 / 298.3), k2 = a * a / (b * b) - 1.0;
     double z = r[0] * p[0] + r[1] * p[1] + r[2] * p[2], n[3], nn = 0.0, vu = 0.0;
     for (int i = 0; i < 3; i++) { n[i] = r[i] + k2 * z * p[i]; nn += n[i] * n[i]; }
     nn = sqrt(nn);
@@ -1042,7 +1056,7 @@ double vehdyn_srb_pc_psia(void) {
     double k0 = 914.0 / 3.312e6, k1 = 50.0 / 0.2e6;
     double kk = k0 + (k1 - k0) * (tau > end ? 1.0 : tau < 0.0 ? 0.0 : tau / end);
     double pc = kk * srb_thrust_vac(tau) / LBF_N;
-    double h = height_m(st.r), rho, T;
+    double h = height_msl_m(st.r), rho, T;
     us1976(h, &rho, &T);
     double pamb = rho * 287.05 * T / 6894.757;
     return pc > pamb ? pc : pamb;
@@ -1078,7 +1092,7 @@ static void air_velocity(double va[3]) {
     va[1] = st.v[1] - (we[2] * st.r[0] - we[0] * st.r[2]);
     va[2] = st.v[2] - (we[0] * st.r[1] - we[1] * st.r[0]);
     double wE, wN, pole[3], rn = sqrt(st.r[0] * st.r[0] + st.r[1] * st.r[1] + st.r[2] * st.r[2]);
-    sounding_wind(height_m(st.r), &wE, &wN);
+    sounding_wind(height_msl_m(st.r), &wE, &wN);
     if (wE == 0.0 && wN == 0.0) return;
     phys_earth_pole(pole);
     double up[3] = { st.r[0] / rn, st.r[1] / rn, st.r[2] / rn };
@@ -1098,7 +1112,7 @@ static void ascent_loads(double f[3], double tau[3], double *mdotEt, double *mdo
     *mdotEt = *mdotSrb = 0.0;
     if (asc == ASC_NONE) return;
     tvc_signs();
-    double h = height_m(st.r), rho, T;
+    double h = height_msl_m(st.r), rho, T;
     us1976(h, &rho, &T);
     double pamb = rho * 287.05 * T;
     /* the main engines, while the tank has propellant */
@@ -1417,6 +1431,9 @@ static const struct { double xo, yo, zo, k, c, stroke; } GEAR[GEAR_N] = {
 #define CHUTE_XO 1600.0
 #define CHUTE_ZO 550.0
 static double groundFt = -1e9;
+/* the physical ground under the vehicle: the nearest runway's table height when a runway table is loaded (agrees with the radar altimeter),
+ * else the run's single YAGPC_GROUND_ALT_FT plane */
+static double ground_here(void) { return landaids_ground_ft(groundFt < -1e8 ? 8.3 : groundFt); }
 static void ground_forces_body(double f[3], double tau[3]);
 static bool bellyWarned;
 
@@ -1446,7 +1463,7 @@ static void wow_log(const int was[3]) {
  * alpha and beta (deg) and dynamic pressure (psf), relative to the air --
  * entry_aero's own quantities.  False above the tables' altitude. */
 bool vehdyn_air_data(double *pPsf, double *mach, double *alphaDeg, double *betaDeg, double *qPsf) {
-    double h = height_m(st.r);
+    double h = height_msl_m(st.r);
     if (h > EA_ALT_M) return false;
     double rho, T, va[3], R[3][3], vb[3];
     us1976(h, &rho, &T);
@@ -1479,7 +1496,7 @@ void vehdyn_ground_state(double *wheelFt, double *gsKt) {
         to_body(GEAR[g].xo, GEAR[g].yo, GEAR[g].zo, bb);
         for (int i = 0; i < 3; i++) d[i] = bb[i] - cgB[i];
         for (int i = 0; i < 3; i++) rp[i] = st.r[i] + R[i][0] * d[0] + R[i][1] * d[1] + R[i][2] * d[2];
-        double h = geodetic_h_ft(rp) - groundFt;
+        double h = geodetic_h_ft(rp) - ground_here();
         if (h < low) low = h;
     }
     double p[3], wE = phys_earth_rate(), vr[3], rn = 0.0, vu = 0.0, vv = 0.0;
@@ -1507,13 +1524,13 @@ static void ground_forces_body(double f[3], double tau[3]) {
     }
     wowMain[0] = wowMain[1] = wowNose = 0;
     double h0 = geodetic_h_ft(st.r);
-    if (h0 > groundFt + 200.0 && !chuteOut) return;          /* nowhere near the ground */
+    if (h0 > ground_here() + 200.0 && !chuteOut) return;          /* nowhere near the ground */
     double R[3][3], p[3], wE = phys_earth_rate();
     qmat_body(st.q, R);
     phys_earth_pole(p);
-    double a = 20925646.3255 * 0.3048, b = a * (1.0 - 1.0 / 298.3), k2 = a * a / (b * b) - 1.0;
+    double a = 20925741.4698 * 0.3048, b = a * (1.0 - 1.0 / 298.3), k2 = a * a / (b * b) - 1.0;
     bool down = gearPos >= 1.0;
-    if (!down && h0 < groundFt + 30.0 && !bellyWarned) {
+    if (!down && h0 < ground_here() + 30.0 && !bellyWarned) {
         fprintf(stderr, "vehdyn: on the ground WITHOUT THE GEAR DOWN at t=%.1f\n", st.t);
         bellyWarned = true;
     }
@@ -1529,7 +1546,7 @@ static void ground_forces_body(double f[3], double tau[3]) {
             wdI[i] = R[i][0] * wd[0] + R[i][1] * wd[1] + R[i][2] * wd[2];
         }
         for (int i = 0; i < 3; i++) { rp[i] = st.r[i] + dI[i]; vp[i] = st.v[i] + wdI[i]; }
-        double pen = (groundFt - geodetic_h_ft(rp)) * 0.3048;
+        double pen = (ground_here() - geodetic_h_ft(rp)) * 0.3048;
         if (pen <= 0.0) continue;
         if (g < 2) wowMain[g] = 1; else wowNose = 1;
         /* the ground's normal (geodetic) and its own velocity, inertial */
@@ -1594,7 +1611,7 @@ static void ground_forces_body(double f[3], double tau[3]) {
         else area = CHUTE_FULL_FT2;
         double va[3], rho, T;
         air_velocity(va);
-        us1976(height_m(st.r), &rho, &T);
+        us1976(height_msl_m(st.r), &rho, &T);
         double sp = sqrt(va[0] * va[0] + va[1] * va[1] + va[2] * va[2]);
         if (sp > 1.0) {
             double q = 0.5 * rho * sp * sp, F = q * area * 0.092903, Fb[3], bb[3], d[3];
@@ -1670,7 +1687,7 @@ void vehdyn_aero_coeffs(double mach, double alpha, double de, double dbf, double
  * (body, N and N m about the c.g.).  Returns false above EA_ALT_M, where
  * physics.c's drag (the cannonball) stands in. */
 static bool entry_aero(double f[3], double tau[3]) {
-    double h = height_m(st.r);
+    double h = height_msl_m(st.r);
     if (h > EA_ALT_M) return false;
     double rho, T;
     us1976(h, &rho, &T);
@@ -1702,7 +1719,7 @@ static bool entry_aero(double f[3], double tau[3]) {
         static const double hb[] = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.8, 1.0};
         static const double dcl[] = {0.150, 0.082, 0.037, 0.021, 0.014, 0.010, 0.003, 0.0};
         static const double dcd[] = {-0.0125, -0.0087, -0.0059, -0.0036, -0.0017, 0.0, 0.0, 0.0};
-        double hw = geodetic_h_ft(st.r) - (groundFt < -1e8 ? 8.3 : groundFt) - 16.0;
+        double hw = geodetic_h_ft(st.r) - ground_here() - 16.0;
         if (hw < 0.0) hw = 0.0;
         double x = hw / 78.06;
         if (x < 1.0) {
@@ -1782,7 +1799,7 @@ static double bank_deg(void) {
  * rates (deg/s). */
 static void entry_log(void) {
     static double last = -1e9;
-    double hFt = geodetic_h_ft(st.r) - (groundFt < -1e8 ? 8.3 : groundFt);
+    double hFt = geodetic_h_ft(st.r) - ground_here();
     /* YAGPC_ENTRY_LOG_S: the spacing above 400 ft (default 5 s).  A crew model that flies the pitch axis from this log
      * needs fresher alpha than 5 s: with 5 s its attitude estimate drifts and the preflare porpoises in some runs. */
     static double every = -1.0;
@@ -1919,7 +1936,7 @@ static void pad_init(double t) {
      * equatorial radius 20,925,646.3255 ft (CGNS_EARTH_EQU_RADIUS_D) and
      * flattening 1/298.3 -- so that the truth's nav base is exactly above
      * where PASS's navigation starts it (WGS-84 put it 9 ft away). */
-    double a = 20925646.3255 * 0.3048, f = 1.0 / 298.3, e2 = f * (2.0 - f);
+    double a = 20925741.4698 * 0.3048, f = 1.0 / 298.3, e2 = f * (2.0 - f);
     double sl = sin(PAD_LAT_RAD), cl = cos(PAD_LAT_RAD), so = sin(PAD_LON_RAD), co = cos(PAD_LON_RAD);
     double N = a / sqrt(1.0 - e2 * sl * sl);
     padR[0] = (N + padAltM) * cl * co;

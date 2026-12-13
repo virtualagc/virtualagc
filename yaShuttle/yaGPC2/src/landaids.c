@@ -55,7 +55,7 @@
 #include "vehdyn.h"
 
 #define FT_M        0.3048
-#define PASS_A_FT   20925646.3255
+#define PASS_A_FT   20925741.4698
 #define PASS_F      (1.0 / 298.3)
 #define MLS_RANGE_FT_PER_COUNT (10.36 / 4096.0 * 6076.1155)
 #define MLS_DEG_PER_COUNT      (16.0 / 4096.0)
@@ -423,6 +423,26 @@ static uint16_t odd_parity(uint16_t v) {
     unsigned ones = 0;
     for (uint16_t t = v; t; t &= (uint16_t)(t - 1)) ones++;
     return (ones & 1u) == 0 ? (uint16_t)(v | 0x0001u) : v;
+}
+
+/* THE GROUND UNDER THE VEHICLE, ft above PASS's ellipsoid: the nearest runway's table height, the same figure the radar altimeter
+ * reads against, so the physical ground (gear contact, vehdyn) and the altimeter cannot disagree.  `dflt` when no runway table is
+ * loaded (no YAGPC_NAVAIDS file) or no vehicle state is running. */
+double landaids_ground_ft(double dflt) {
+    if (!loaded) load();
+    if (nRw <= 0 || !vehdyn_enabled()) return dflt;
+    double rM[3], vM[3], C[3][3], r[3];
+    vehdyn_navbase_ef(rM, vM, C);
+    for (int i = 0; i < 3; i++) r[i] = rM[i] / FT_M;
+    double near = 1e30, ground = dflt;
+    for (int k = 0; k < nRw; k++) {
+        if (rws[k].id[0] == '\0') continue;
+        double p[3];
+        geodetic_to_ef(rws[k].lat, rws[k].lon, rws[k].alt, p);
+        double d = (r[0] - p[0]) * (r[0] - p[0]) + (r[1] - p[1]) * (r[1] - p[1]) + (r[2] - p[2]) * (r[2] - p[2]);
+        if (d < near) { near = d; ground = rws[k].alt; }
+    }
+    return ground;
 }
 
 void landaids_tacan_ra(int unit, uint16_t w[7]) {
