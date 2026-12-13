@@ -700,8 +700,18 @@ class Flight:
 
     def snapshot(self, name):
         target = os.path.join(self.a.logs, FL["name"] + "-" + name)
-        crewscript.send_session("save %s" % target, self.base)
-        self.wait_file(os.path.join(target, "vehicle.json"), "{", 180)
+        # THE SAVE IS ONE UDP DATAGRAM to the session port: lost (or ignored while the simulator is busy at a batch's start,
+        # six at once), it is never answered and the old single 180 s wait ended the run with "'{' never appeared in
+        # .../vehicle.json" (rt1, rv1, rx1 on 2026-12-13).  So it is sent again, up to four times, 60 s apart.
+        for attempt in range(4):
+            crewscript.send_session("save %s" % target, self.base)
+            try:
+                self.wait_file(os.path.join(target, "vehicle.json"), "{", 60)
+                break
+            except SystemExit:
+                if attempt == 3:
+                    raise
+                self.say("capture %s: no answer to the save command in 60 s, sending it again" % name)
         # the ground's deorbit targets are not in the vehicle: carry them with the capture, so that a start from this
         # snapshot, made anywhere, has them (fly_return.Return.start copies them back)
         tg = os.path.join(self.a.logs, "deorbit-targets.json")
