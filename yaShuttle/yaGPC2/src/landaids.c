@@ -143,12 +143,17 @@ static void load(void) {
             int ch;
             char md[4];
             double q[4];
-            if (sscanf(line + 6, "%d %15s %d %3s %lf %lf %lf %lf", &slot, id, &ch, md, &q[0], &q[1], &q[2], &q[3]) == 8 &&
+            int used = 0;
+            if (sscanf(line + 6, "%d %15s %d %3s %lf %lf %lf %lf%n", &slot, id, &ch, md, &q[0], &q[1], &q[2], &q[3], &used) == 8 &&
                 slot >= 1 && slot <= TACAN_MAX) {
                 Tacan *t = &tac[slot - 1];
                 t->slot = slot; t->channel = ch; t->y = (md[0] == 'Y' || md[0] == 'y');
                 t->lat = q[0]; t->lon = q[1]; t->alt = q[2]; t->magvar = q[3];
-                t->dme = strstr(line + 6, " DME") != NULL;
+                {   /* the token after the eighth number only: a station whose ID is DME is not range-only */
+                    const char *rest = line + 6 + used;
+                    while (*rest == ' ' || *rest == '\t') rest++;
+                    t->dme = strncmp(rest, "DME", 3) == 0 && (rest[3] == '\0' || rest[3] == '\n' || rest[3] == '\r' || rest[3] == ' ' || rest[3] == '\t');
+                }
                 snprintf(t->id, sizeof t->id, "%.7s", id);
                 geodetic_to_ef(t->lat, t->lon, t->alt, t->ef);
                 /* GNG_EF_TO_TOPDET: rows north, east, down */
