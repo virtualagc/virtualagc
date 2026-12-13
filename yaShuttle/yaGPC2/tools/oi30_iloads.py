@@ -22,7 +22,12 @@ import flown_iloads as FI
 import pasvar
 
 PHASE_CFG = {"04": "G16", "05": "G2", "06": "G3", "07": "G8"}   # the memory configuration each phase library is
-NEVER = set(FI.NEVER_SET)
+# CGGS_R_GO_RAMP is the SQUARE of the range inside which autoland takes its height from the RADAR ALTIMETER (GHEUPG.hal:433-437, the same
+# use in OI-34's source).  OI-30's source default is 16,000,000 (a 4,000 ft radius); STS-134's own build holds 0.0, which would keep
+# the radar altimeter off for the whole flight -- a DASS dump artifact (a day-of-launch I-load not applied), not a design.  Carried, it
+# zeroed the constant on every OI-30 tape through b34: no OI-30 autoland ever used the radar altimeter (CGGB_RAW_RA_PROC_MFE stayed
+# 0 in every snapshot), so the no-MLS ECAL runways flared on a barometric/nav height ~20 ft too high (ledger #385).
+NEVER = set(FI.NEVER_SET) | {"CGGS_R_GO_RAMP"}
 # The program-data csects whose flown cells are the abort I-loads (tools/sites/sts134-abort-iloads.json's list).  NOT the rest of
 # the #DG csects: #DGSRRSL (the RSLS countdown timing), #DGG31ST (first stage), ... carry the launch day's own values, and
 # with them the vehicle never started its engines.

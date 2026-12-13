@@ -419,7 +419,16 @@ _PLAYED = threading.local()
 # it agree with the true height at the field.  The simulator's air-data chain reads PASS's height ~300 ft low at the default 29.92 inHg, so with
 # no MLS the flare starts ~300 ft early and the Orbiter floats and stalls (ECAL: 0 of 8 at 29.92; at 30.14-30.17: 191-207 kt, 3-5 ft/s at
 # Cherry Point, Oceana, Gabreski, Cape Cod, Pease).  This is what a crew does with HORIZ SIT ITEM 9 "ALTM" from the field's reported setting.
-ALTM_NO_MLS = "30.16"
+ALTM_NO_MLS = "30.16"      # RETIRED (an empirical fudge for a model error, see ALTM_QNH); kept so old notes still resolve
+
+# THE FIELD'S ALTIMETER SETTING IS THE ATMOSPHERE'S QNH.  PASS's pressure altitude is referenced to the standard atmosphere (29.92 inHg), but
+# the simulator's air is src/vehdyn.c's Patrick table, a warm high-pressure subtropical column with 1017.015 mb = 30.032 inHg at sea level,
+# so at 29.92 PASS's height reads ~103 ft low at sea level, ~134 ft low at Zaragoza's 862 ft and ~208 ft low at 3,000 ft.  What a crew
+# does about that is key the field's reported altimeter setting (HORIZ SIT ITEM 9 "ALTM"), here the table's own sea-level pressure; the
+# residual (the column is warmer than standard) is -0 ft at sea level, -31 ft at 862 ft MSL, -10 ft at 300 ft (ledger #386).  With the
+# 1976 standard (YAGPC_VEHDYN_ATMOS=us1976) the setting is the default 29.92 and nothing is keyed.  Replaces the 30.16 fudge, which
+# over-corrected by ~100 ft and applied only to runways without an MLS.
+ALTM_QNH = "30.03"
 
 
 def site_has_mls(slots, navaids=None):
@@ -691,8 +700,18 @@ class Flight:
 
     def snapshot(self, name):
         target = os.path.join(self.a.logs, FL["name"] + "-" + name)
-        crewscript.send_session("save %s" % target, self.base)
-        self.wait_file(os.path.join(target, "vehicle.json"), "{", 180)
+        # THE SAVE IS ONE UDP DATAGRAM to the session port: lost (or ignored while the simulator is busy at a batch's start,
+        # six at once), it is never answered and the old single 180 s wait ended the run with "'{' never appeared in
+        # .../vehicle.json" (rt1, rv1, rx1 on 2026-12-13).  So it is sent again, up to four times, 60 s apart.
+        for attempt in range(4):
+            crewscript.send_session("save %s" % target, self.base)
+            try:
+                self.wait_file(os.path.join(target, "vehicle.json"), "{", 60)
+                break
+            except SystemExit:
+                if attempt == 3:
+                    raise
+                self.say("capture %s: no answer to the save command in 60 s, sending it again" % name)
         # the ground's deorbit targets are not in the vehicle: carry them with the capture, so that a start from this
         # snapshot, made anywhere, has them (fly_return.Return.start copies them back)
         tg = os.path.join(self.a.logs, "deorbit-targets.json")
@@ -1875,11 +1894,8 @@ class Flight:
             self.adta_h_workaround(getattr(self.a, "abort", None) in ("RTLS", "ECAL"))
             self.say("crew: ADTA PROBES DEPLOY; ADTA H and ADTA to G&C AUT (ITEMS 25 and 28, at the start of LAND)")
         altm = os.environ.get("FLY_ALTM")
-        if not altm and getattr(self.a, "abort", None) in ("TAL", "ECAL"):
-            # no MLS at the landing runway: the barometric height is all PASS has (see ALTM_NO_MLS)
-            info = abort_sites.find(getattr(self.a, "abort_site", None) or (TAL_DEFAULT if self.a.abort == "TAL" else "FMH"))
-            if not site_has_mls([r[0] for r in info["runways"]]):
-                altm = ALTM_NO_MLS
+        if not altm and os.environ.get("YAGPC_VEHDYN_ATMOS", "") != "us1976":
+            altm = ALTM_QNH       # the field's altimeter setting in the simulated atmosphere (see ALTM_QNH), every landing
         if altm and getattr(self.a, "abort", None) in ("RTLS", "TAL", "ECAL"):
             # HORIZ SIT ITEM 9 "ALTM", the landing field's altimeter setting, as entry_ei keys it (PASS's pressure altitude
             # is zero at 29.92 inHg, so with the default a day of 30.2 reads ~300 ft low).  Only a field with no MLS needs
