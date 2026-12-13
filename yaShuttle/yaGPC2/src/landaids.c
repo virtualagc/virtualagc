@@ -338,8 +338,18 @@ static int tacan_measure(int unit, const double r[3], const double v[3], const d
                          double *brg_deg, int *brg_ok) {
     Tacan *st = NULL;
     uint16_t cw = tun[unit].ctrl & 0x21FEu;
-    for (int k = 0; k < nTac; k++)
-        if (tac[k].slot && channel_word(tac[k].channel, tac[k].y) == cw) { st = &tac[k]; break; }
+    /* SEVERAL STATIONS MAY SHARE A CHANNEL (HTO and EWN are both 83X, ORF and Ben Guerir's CBA both 116X): a real receiver hears
+     * whichever is in range, so of the stations the control register is tuned to take the NEAREST to the vehicle -- not the first in
+     * the file, which served New Bern to a Gabreski entry while PASS modelled Hampton (ledger #380) */
+    {
+        double best = 1.0e300;
+        for (int k = 0; k < nTac; k++) {
+            if (!tac[k].slot || channel_word(tac[k].channel, tac[k].y) != cw) continue;
+            double dd = 0.0;
+            for (int i = 0; i < 3; i++) dd += (r[i] - tac[k].ef[i]) * (r[i] - tac[k].ef[i]);
+            if (dd < best) { best = dd; st = &tac[k]; }
+        }
+    }
     if (st == NULL) return 0;
     double t = vehdyn_enabled() ? vehdyn_state()->t : 0.0;
     double rb[3], d[3], R, h_veh;
