@@ -169,6 +169,7 @@ static void load(void) {
     }
     fclose(fp);
     fprintf(stderr, "landaids: %d runway(s), %d MLS site(s), %d TACAN station(s) from %s\n", nRw, nMls, nTac, path);
+    if (nRw > 0) vehdyn_set_ground_provider(landaids_ground_ft);      /* the physical ground then follows the runway table, as the altimeter does */
 }
 
 static uint16_t mag_word(double counts, int sign) {

@@ -453,7 +453,7 @@ int main(int argc, char **argv) {
         vehdyn_hardwired(0x8000u);                       /* ARM */
         vehdyn_hardwired(0x4000u);                       /* DN */
         vehdyn_advance(12e6);                            /* down and locked */
-        double lat = 28.6 * 3.14159265358979323846 / 180, lon = -80.7 * 3.14159265358979323846 / 180, aft = 20925646.3255;
+        double lat = 28.6 * 3.14159265358979323846 / 180, lon = -80.7 * 3.14159265358979323846 / 180, aft = 20925741.4698;
         double f = 1.0 / 298.3, dd = (1 - f) * (1 - f), c = cos(lat), sn = sin(lat);
         double nN = aft / sqrt(c * c + sn * sn * dd), hft = 8.3 + 18.4 + 1.5;
         double rEf0[3] = { (nN + hft) * c * cos(lon) * 0.3048, (nN + hft) * c * sin(lon) * 0.3048,

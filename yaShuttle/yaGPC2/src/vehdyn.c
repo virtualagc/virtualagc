@@ -9,7 +9,6 @@
 #include <time.h>
 
 #include "envcache.h"
-#include "landaids.h"
 #include "eiumodel.h"
 #include "mecmodel.h"
 
@@ -1433,7 +1432,14 @@ static const struct { double xo, yo, zo, k, c, stroke; } GEAR[GEAR_N] = {
 static double groundFt = -1e9;
 /* the physical ground under the vehicle: the nearest runway's table height when a runway table is loaded (agrees with the radar altimeter),
  * else the run's single YAGPC_GROUND_ALT_FT plane */
-static double ground_here(void) { return landaids_ground_ft(groundFt < -1e8 ? 8.3 : groundFt); }
+/* A GROUND PROVIDER, registered by landaids.c when it has a runway table (a hook, not a call: the vehicle model must link without the landing aids,
+ * as the six unit tests that use vehdyn.c alone do); none registered = the run's single plane. */
+static double (*groundProvider)(double dflt) = NULL;
+void vehdyn_set_ground_provider(double (*fn)(double dflt)) { groundProvider = fn; }
+static double ground_here(void) {
+    double d = groundFt < -1e8 ? 8.3 : groundFt;
+    return groundProvider ? groundProvider(d) : d;
+}
 static void ground_forces_body(double f[3], double tau[3]);
 static bool bellyWarned;
 

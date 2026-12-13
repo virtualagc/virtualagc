@@ -161,6 +161,9 @@ void vehdyn_landing_status(uint16_t w[2]);
 /* The lower main wheel's height above the runway (ft) and the ground speed
  * (kt) -- the crew's cues for the gear, the chute and the brakes. */
 void vehdyn_ground_state(double *wheelFt, double *gsKt);
+/* The ground under the vehicle, ft above PASS's ellipsoid, from the landing aids' runway table: landaids.c registers it when it loads a table.
+ * dflt (the run's YAGPC_GROUND_ALT_FT plane) is what it gets and what is used when nothing is registered. */
+void vehdyn_set_ground_provider(double (*fn)(double dflt));
 /* NOSE WHEEL STEERING angle, deg, + right (PASS's CGCV_DNWC), +/-10: turns the nose gear's rolling direction */
 void vehdyn_set_nws(double deg);
 double vehdyn_nws(void);
