@@ -55,7 +55,7 @@
 #include "vehdyn.h"
 
 #define FT_M        0.3048
-#define PASS_A_FT   20925646.3255
+#define PASS_A_FT   20925741.4698
 #define PASS_F      (1.0 / 298.3)
 #define MLS_RANGE_FT_PER_COUNT (10.36 / 4096.0 * 6076.1155)
 #define MLS_DEG_PER_COUNT      (16.0 / 4096.0)
@@ -169,6 +169,7 @@ static void load(void) {
     }
     fclose(fp);
     fprintf(stderr, "landaids: %d runway(s), %d MLS site(s), %d TACAN station(s) from %s\n", nRw, nMls, nTac, path);
+    if (nRw > 0) vehdyn_set_ground_provider(landaids_ground_ft);      /* the physical ground then follows the runway table, as the altimeter does */
 }
 
 static uint16_t mag_word(double counts, int sign) {
@@ -338,8 +339,18 @@ static int tacan_measure(int unit, const double r[3], const double v[3], const d
                          double *brg_deg, int *brg_ok) {
     Tacan *st = NULL;
     uint16_t cw = tun[unit].ctrl & 0x21FEu;
-    for (int k = 0; k < nTac; k++)
-        if (tac[k].slot && channel_word(tac[k].channel, tac[k].y) == cw) { st = &tac[k]; break; }
+    /* SEVERAL STATIONS MAY SHARE A CHANNEL (HTO and EWN are both 83X, ORF and Ben Guerir's CBA both 116X): a real receiver hears
+     * whichever is in range, so of the stations the control register is tuned to take the NEAREST to the vehicle -- not the first in
+     * the file, which served New Bern to a Gabreski entry while PASS modelled Hampton (ledger #380) */
+    {
+        double best = 1.0e300;
+        for (int k = 0; k < nTac; k++) {
+            if (!tac[k].slot || channel_word(tac[k].channel, tac[k].y) != cw) continue;
+            double dd = 0.0;
+            for (int i = 0; i < 3; i++) dd += (r[i] - tac[k].ef[i]) * (r[i] - tac[k].ef[i]);
+            if (dd < best) { best = dd; st = &tac[k]; }
+        }
+    }
     if (st == NULL) return 0;
     double t = vehdyn_enabled() ? vehdyn_state()->t : 0.0;
     double rb[3], d[3], R, h_veh;
@@ -415,6 +426,41 @@ static uint16_t odd_parity(uint16_t v) {
     return (ones & 1u) == 0 ? (uint16_t)(v | 0x0001u) : v;
 }
 
+/* THE RUNWAY TABLE'S GROUND at a point (EF, ft): the heights of the entries within RW_BLEND_FT blended by inverse square distance (weights
+ * 1/d^2 - 1/R^2, zero at the edge), so the figure is CONTINUOUS along a strip -- a runway's two ends can differ by tens of feet
+ * (Zaragoza 927 vs 899), and a nearest-entry rule steps by that much mid-rollout, lifting every wheel at once (Mac-integrate's TAL comparison).
+ * Exactly an entry's height at its threshold; beyond RW_BLEND_FT of every entry, the nearest entry's height. */
+#define RW_BLEND_FT 40000.0
+static double runway_ground_ft(const double r[3], double dflt) {
+    double sw = 0.0, sa = 0.0, near = 1e30, nearAlt = dflt;
+    for (int k = 0; k < nRw; k++) {
+        if (rws[k].id[0] == '\0') continue;              /* a slot the file left empty */
+        double p[3];
+        geodetic_to_ef(rws[k].lat, rws[k].lon, rws[k].alt, p);
+        double d2 = (r[0] - p[0]) * (r[0] - p[0]) + (r[1] - p[1]) * (r[1] - p[1]) + (r[2] - p[2]) * (r[2] - p[2]);
+        if (d2 < near) { near = d2; nearAlt = rws[k].alt; }
+        if (d2 < RW_BLEND_FT * RW_BLEND_FT) {
+            double w = (d2 > 1.0 ? 1.0 / d2 : 1.0) - 1.0 / (RW_BLEND_FT * RW_BLEND_FT);
+            sw += w; sa += w * rws[k].alt;
+        }
+    }
+    return sw > 0.0 ? sa / sw : nearAlt;
+}
+
+/* THE GROUND UNDER THE VEHICLE, ft above PASS's ellipsoid: the runway table's height (blended along a strip), the same figure the radar altimeter
+ * reads against, so the physical ground (gear contact, vehdyn) and the altimeter cannot disagree.  `dflt` when no runway table is
+ * loaded (no YAGPC_NAVAIDS file) or no vehicle state is running. */
+void landaids_init(void) { if (!loaded) load(); }
+
+double landaids_ground_ft(double dflt) {
+    if (!loaded) load();
+    if (nRw <= 0 || !vehdyn_enabled()) return dflt;
+    double rM[3], vM[3], C[3][3], r[3];
+    vehdyn_navbase_ef(rM, vM, C);
+    for (int i = 0; i < 3; i++) r[i] = rM[i] / FT_M;
+    return runway_ground_ft(r, dflt);
+}
+
 void landaids_tacan_ra(int unit, uint16_t w[7]) {
     if (!loaded) load();
     memset(w, 0, 7 * sizeof w[0]);
@@ -440,15 +486,7 @@ void landaids_tacan_ra(int unit, uint16_t w[7]) {
     }
     if (unit > 2) return;                                  /* only RA 1 and 2 */
     w[5] |= 0x0400u;                                       /* RA power on */
-    double ground = 0.0, near = 1e30;
-    for (int k = 0; k < nRw; k++) {                       /* the nearest runway's height */
-        if (rws[k].id[0] == '\0') continue;              /* a slot the file left empty */
-        double p[3];
-        geodetic_to_ef(rws[k].lat, rws[k].lon, rws[k].alt, p);
-        double d = sqrt((r[0] - p[0]) * (r[0] - p[0]) + (r[1] - p[1]) * (r[1] - p[1]) +
-                        (r[2] - p[2]) * (r[2] - p[2]));
-        if (d < near) { near = d; ground = rws[k].alt; }
-    }
+    double ground = nRw > 0 ? runway_ground_ft(r, 0.0) : 0.0;      /* the runway table's height here, the same figure the physical ground uses */
     /* pitch: the body X axis above the local horizontal */
     double rn = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
     double sinth = (C[0][0] * r[0] + C[1][0] * r[1] + C[2][0] * r[2]) / rn;

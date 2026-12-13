@@ -28,7 +28,7 @@ static void check(int ok, const char *what, double got, double want) {
 /* PASS's GNKGEO, ft */
 static void geo_ef(double lat, double lon, double alt, double r[3]) {
     double f = 1.0 / 298.3, d = (1 - f) * (1 - f), c = cos(lat), s = sin(lat);
-    double n = 20925646.3255 / sqrt(c * c + s * s * d);
+    double n = 20925741.4698 / sqrt(c * c + s * s * d);
     r[0] = (n + alt) * c * cos(lon);
     r[1] = (n + alt) * c * sin(lon);
     r[2] = (d * n + alt) * s;
@@ -46,7 +46,7 @@ int main(void) {
     double lat0 = 0.49973583221435547, lon0 = -1.4085865020751953, az = 2.6178817749023438;
     double alt0 = 8.3, back = 30380.0, hgt = 1500.0;   /* 5 n.mi. short, 1500 ft up */
     /* the point on the extended centreline, by the local north/east */
-    double A = 20925646.3255, f = 1.0 / 298.3, e2 = f * (2 - f), s0 = sin(lat0);
+    double A = 20925741.4698, f = 1.0 / 298.3, e2 = f * (2 - f), s0 = sin(lat0);
     double N = A / sqrt(1 - e2 * s0 * s0), M = A * (1 - e2) / pow(1 - e2 * s0 * s0, 1.5);
     double lat = lat0 - back * cos(az) / M, lon = lon0 - back * sin(az) / (N * cos(lat0));
     double rEf[3];
@@ -122,7 +122,7 @@ int main(void) {
      * point past 400 n.mi. read no data; COF (97X) is a different station. */
     {
         double slat = 0.49962085485458374, slon = -1.4084081649780273, salt = 57.0;
-        double A = 20925646.3255, f_ = 1.0 / 298.3, e2_ = f_ * (2 - f_), sn = sin(slat);
+        double A = 20925741.4698, f_ = 1.0 / 298.3, e2_ = f_ * (2 - f_), sn = sin(slat);
         double Nr = A / sqrt(1 - e2_ * sn * sn);
         double vlat = slat, vlon = slon + 250.0 * 6076.1155 / (Nr * cos(slat)), vh = 100000.0;
         double sEf[3], vEf[3], rr[3], vv[3];
