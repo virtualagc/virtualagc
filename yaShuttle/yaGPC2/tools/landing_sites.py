@@ -130,7 +130,7 @@ def navaids(site, tacan=False):
             lat, lon = tacan_position(t, byslot)
             lines.append("tacan %d %s %d %s %.17g %.17g %.17g %.17g" % (
                 t["slot"], t["id"], t["channel"], t["mode"], as_pass(D(lat)), as_pass(D(lon)),
-                as_pass(t["alt_ft"] + t["delh_ft"]), as_pass(D(t["mag_var_deg"]))))
+                as_pass(t["alt_ft"] + t["delh_ft"]), as_pass(D(t["mag_var_deg"]))) + (" DME" if t.get("dme_only") else ""))
     return "\n".join(lines) + "\n"
 
 
