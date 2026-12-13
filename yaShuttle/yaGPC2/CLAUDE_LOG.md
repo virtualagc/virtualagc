@@ -2,4 +2,3 @@
 
 Staging area for documentation updates.  Append timestamped entries as
     ### [YYYY-MM-DD] Target: [Target_Filename.md]
-

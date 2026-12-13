@@ -608,12 +608,93 @@ What stands, as of 2026-12-10 (build b17/b18; the STS-134 profile with STS-134's
   engines uncommanded).
 - GPS: OI-30 is single-string.  FIOGPSPG's BCE slots for receivers 1 and 3 are delay+wait and the BCE management tables list only
   receiver 2; OI-34.07 branches all three, so three-string GPS needed a code change, not an I-load.  The GPS STATUS page of a
-  running OI-30 shows GPS1/GPS3 missing, GPS2 PVA.  oi30_iloads now sets CGNV_NUM_GPS_INSTALLED=1 and CGNS_GPS_TAC_CONFIG=0 (b18).
+  running OI-30 shows GPS1/GPS3 missing, GPS2 PVA.  oi30_iloads was written to set CGNV_NUM_GPS_INSTALLED=1 and CGNS_GPS_TAC_CONFIG=0 (b18),
+  BUT IT DID NOT LAND until b34 (2026-12-12): #PCGBGPS is in PHASE03 and the tool skipped csects counted as resident, so every
+  tape through b33 kept NUM_GPS_INSTALLED = 3, PASS rejected TACAN AUTO (GKFHOR.hal:583-604 ILLEGAL ENTRY) and GPS never reached
+  navigation (ledger #379).
 - Keyboard items of HORIZ SIT in OPS 1/6 are processed at HFE/MFE/LFE by GKC_ASC_RTLS_KIP (called from GEAASC/GEGASC/GEHRTL);
   the LFE call sits in GEHRTL's navigation pass (MM 603 only), so items keyed in MM 602 wait.
 - New tools: discretePanel/examples/flights/oi30_screens.py and oi30_screens_pdf.py (DPS page screenshots, one PDF, captions
   OI30_PASS_GNC_SPEC_050_001), fly_deorb_ops2.py and integrity.py (an OPS 2 deorbit, then the uncontrolled descent with a load,
   pressure and heating estimate).
+
+## Phase 2 progress 2026-12-10/12: STS-117 on OI-30.17, and the abort landings (from CLAUDE_LOG, synced 2026-12-12)
+
+Standing owner rules for this work: abort autolandings MUST succeed on OI-30 (a failure is our bug, not PASS's; "only has to try" was
+rescinded 2026-12-12); score every landing on POSITION (tools/touchdown_x.py) as well as gear speed and sink; implement PASS's own models
+(TACAN station, ellipsoid, baro/DELH) and verify the implementation, do not accept or reject one on landing statistics (owner, 2026-12-12);
+Fable second opinions only on the owner's explicit request.
+
+**Build and nominal chain.**  RTLS root cause (ledger #372): #EGEHRTL/#EGEJORB were linked in sector 2, so GEH_RTLS_LFE never ran in OPS 6
+(no gravity refresh, no nav aids; PASS state drifted ~100 kft).  Fixed by two INSERT cards in the reverse-engineered CON80, committed in
+PFS/OI301700/CON80 (every deviation commented; tools/oi30_con80.py regenerates it; comment lines <= 71 columns).  b19 RTLS from COUNT
+205.2 kt / 1.5 ft/s (OI-34 control 205.6 / 1.6).  b25: first clean full-chain nominal run IPL -> WHEELS STOP, 193.5 kt / 1.7 ft/s
+(descriptors INSERTed in the OPSDATA overlay; keep such cards there, bank 1 put a program's @0 stack beside FCMBMT16 and crashed OPS 101;
+the lnk101 aux repair is still needed: A1GZHDIP, A1GYXADT, A1GGTTAE, A1GYAADT straddle a sector boundary without it).  b28/b31 nominal
+199.0 / 200.2 kt, 2.0 / 1.8 ft/s.  Missing program data found and carried: #PCGN13R abort areas and CGGV_MASS_HFE (#373), rendezvous /
+orbit-nav #DGL*/#DGW* (GLQREN sensor-bias INITs were 1 rad, #375), all G3 #DG csects incl. #DGYDNAV (its drag-coefficient constants were
+source placeholders, nav q-bar 3-4x high: the intermittent final-approach stall, #376).  31 size-differing G3 #DG csects are still not
+carried (need a by-name mapper).
+
+**STS-117 mission (b31, tools/run_sts117_mission.sh, ~/work/oi30/fin117).**  Ascent (ET sep 0.9 s from flown) + OMS-2 (103.3 ft/s, 84.2 x
+122.1 nmi); rendezvous from NCC-10 min on Space-Track's ISS elements (Ti, MC1-MC4, ARRIVAL, RBAR, RPM 360 deg in 8.8 min [flown 9m11s],
+TORVA, VBAR, HOLD); capture and HARD MATE (5.5 ft); undock + fly-around; 3-day coast to 2007-06-22 14:40; deorbit (361 ft/s); entry (peak
+alpha 15.1 deg).  The Edwards landing first came out hard (128.6 kt / 12.3 ft/s) because OUR sts117-rndz.json inherited STS-81's tacan
+key and fly_rndz134 loaded KSC's runways/MLS/TACAN/radar-altimeter ground for Edwards; with the site's own navaids-tacan file
+(edw-navaids-tacan.txt) it lands 199.1 kt / 1.9 ft/s, wheels stop (flown 204.8 / 3.5).  An entry-weight override (213,600 lb) made it worse
+(98 kt / 29.7 ft/s): refuted, not carried.  The ISS and Atlantis element data are in /mnt/STORAGE/forClaude/orbital-elements/.
+
+**Aborts: causes found, in the order they were found (all ours).**
+1. ECAL failure times: each site needs its own engine-out velocity window (Checklist 2E/O table: NKT 6.9-8.1, NTU 8.6-9.3, WAL 9.2-9.9,
+   FOK 10.5-12.3, FMH 10.7-13.4, PSM 11.5-13.2 kft/s; engine failures used: NKT 210/215 s, NTU 254/259, WAL 270/275, FOK 308/313,
+   FMH 325/330, PSM 330/335).
+2. No MLS at the ECAL sites: the early driver rule ALTM_NO_MLS 30.16 (HORIZ SIT ITEM 9) hid a real model error; see 8.
+3. TAL Zaragoza landed 17 kft off the runway and ECAL sites 1-3 kft off while gear speed and sink looked fine: the earlier "landed"
+   reports were not position-checked (KSC nominal/RTLS and Edwards were on the runway; STS-81's OI-34 landings all verified on the
+   runway by the same tool).
+4. **#377**: on OI-30 the SPEC 2 ITEM 17 CRT countdown-timer step before OPS 101 leaves OPS 1's prelaunch IMU alignment ~180 arcsec out
+   (PASS nav 5 kft / 23 ft/s off truth at insertion in every run restored from the COUNT capture; nominal continuous run +34 ft).  Skipped
+   on OI-30 builds (FLY_OI30_BUILD; FLY_CRT_TIMER=1 restores it); the MET adjust is inside it.  NOT OPS 101 timing (T-1144..T-1292 all bad
+   with the timer, T-1160/T-1292 clean without).  Mechanism inside PASS unidentified.  Commit 86a706dce (local; push denied).
+5. **#379**: CGNV_NUM_GPS_INSTALLED stayed 3 on every tape through b33 (see the GPS bullet above): PASS rejected TACAN AUTO and GPS never
+   reached navigation.  Fixed in oi30_iloads (b34).  Commit 935c2df3e (local).  Still open: the abort flow keys only ITEM 19; GPS TO NAV
+   (ITEM 44/42, fly_sts134.py:1466-1476) is only on the nominal-entry path.
+6. **#380**: the simulator's TACAN lookup took the first station whose channel word matched; HTO and EWN are both 83X (and ORF/CBA 116X),
+   so Gabreski got New Bern: PASS nav 29 kft off, touchdown 25.6 kft off.  Fix: nearest co-channel station (landaids.c tacan_measure);
+   Gabreski then 166 ft off, 196 kt / 4.2 ft/s.  On the local review branch claude/tacan-cochannel-nearest (c93a4e6ac), NOT peer-gated.
+7. **ECAL TACAN stations** (Flight Maps Rev G PCN 3, 02/16/07, the edition in effect for STS-117; the cover still says STS-114): primary/
+   secondary per site in tools/sites/ecal-tacan.json (tools/make_ecal_tacan.py, positions from the public OurAirports navaid list), appended
+   to sts134-abort-navaids-tacan.txt and carried into the tape table by oi30_iloads --sites ksc,edw,ecal-tacan.  Alone they changed
+   nothing (FOK 909 -> 955 ft, FMH 410 -> 358 ft) because TACAN was still inhibited (5).  DME-only stations (Pri-DME/Sec-DME in the book)
+   need a range-only flag in landaids.c (PASS accepts range-only: GNBTAC steps 6 and 23 are separate); the simulator gives every station
+   a bearing.  KSC: Ascent Flight Procedures 4.7.12 says the secondary is Ormond Beach OMN 73X (COF 97X only by uplink); Flight Maps PCN 3
+   and our files say COF 97X (unresolved).  Page 461 of Ascent Flight Procedures = abort crew incorporates TACAN after the MM 602
+   transition.
+8. **#378** (open, C): PASS uses the Fischer-1960 ellipsoid (CGNCOM.hal:109, a = 20925741.4698 ft); vehdyn.c and landaids.c used WGS-84's
+   20925646.3255 (95 ft).  With the radius fixed, a pressure/density/wind height on the MSL surface (PASS-frame height minus the runway
+   table's DELH, GNCBAR.hal:130; YAGPC_GEOID_DELH_FT) and the nominal setting 29.92 in place of the 30.16 fudge, PASS's vertical nav error at
+   wheels-stop is -8..+76 ft (was +253..+302): the barometer is implemented correctly.  The on-orbit drag, star tracker and gravity code stay
+   on WGS-84 on purpose.  The physical ground now follows the nearest runway's table height (agrees with the radar altimeter).  All in
+   scratch worktrees ~/work/oi30/wt-radius, wt-tacan, wt-ground; NOT committed (C, needs the Mac/Win11/WSL gate).
+9. Dumps: the OMS dump occurs in the simulation on an RTLS (interconnect opens t=1332.8, ~3,700 kg/side burned, 1,904 kg/side left; PASS
+   drives it); FRCS and MPS dumps are not modelled.  Landing mass 112,800 kg (248,700 lb) vs flown STS-117 199,305 lb: 49 klb heavy, not the
+   cause of the abort landing failures (override test).
+
+**Where the abort landings stand (b34, FLY_TACAN=1, ECAL failure times above, scored on position).**  With 4-6 on the best-supported
+simulator (nearest station only): Cherry Point on the runway 104 ft, 192 kt / 4.7 ft/s; Gabreski 166 ft, 196 / 4.2; Cape Cod 165 ft, 197 / 4.0;
+Pease 111 ft but 161 kt / 8.6 (hard); Oceana 345 ft, 155 kt / 10.0 (hard); TAL Zaragoza on the runway (4 ft) but 136 kt / 14.0 (hard);
+Wallops never lands.  With the full PASS-model set (8): positions within ~2.5 kft but EVERY touchdown slow and hard (95-184 kt, 5-38 ft/s;
+Zaragoza 95 kt / 38 ft/s) although PASS's height is right: the earlier soft landings had PASS 95-300 ft too high.  The Zaragoza flare log
+(vehdyn-flare) shows the vehicle arrested at ~200 ft above the ground (sink 37 -> 3.6 ft/s) and then dropping at 8-25 ft/s; KSC's flare is
+smooth (66 -> 1.6 ft/s by 20 ft).  PASS flares ~170 ft early during the final approach; why is open (a Zaragoza run with a PASS-state
+watchpoint, ~/work/oi30/rw1, was in flight when this was synced).  Wallops (#381): every engine-failure time 240-320 s fails; the vehicle
+runs out of range (falls abeam: course holds 43-45 deg for ~215 s after the second failure) and the alpha swings near the ground are what
+follows; area-9 tables and selection are correct (CGGS_TARGET_INDEX(9) = 0 like 7, 8, 15-17).  Candidates: failure time outside any
+window, no MEP / low-energy crew action (FLY_ECAL_MEP off by default), weaker contingency yaw steering than flown (unchecked).
+
+**Open, in order of consequence:** the hard/early flare with correct nav (above); Wallops; Gabreski lateral error (nav error dY grew
+with the radius change: -230 ft without, -2,078..-5,046 ft with); GPS TO NAV in the abort flow; the DME-only flag; the KSC secondary TACAN
+discrepancy; the 31 un-carried G3 #DG csects; the peer gate for the C changes; the push of the two local Python commits.
 
 ## Related
 
