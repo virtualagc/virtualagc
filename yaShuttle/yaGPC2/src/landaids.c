@@ -429,6 +429,8 @@ static uint16_t odd_parity(uint16_t v) {
 /* THE GROUND UNDER THE VEHICLE, ft above PASS's ellipsoid: the nearest runway's table height, the same figure the radar altimeter
  * reads against, so the physical ground (gear contact, vehdyn) and the altimeter cannot disagree.  `dflt` when no runway table is
  * loaded (no YAGPC_NAVAIDS file) or no vehicle state is running. */
+void landaids_init(void) { if (!loaded) load(); }
+
 double landaids_ground_ft(double dflt) {
     if (!loaded) load();
     if (nRw <= 0 || !vehdyn_enabled()) return dflt;

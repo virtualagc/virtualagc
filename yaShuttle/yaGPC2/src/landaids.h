@@ -23,5 +23,7 @@ void landaids_tacan_glitch(int unit, double deg, double until);
 
 /* the nearest runway table entry's height (ft above PASS's ellipsoid), or dflt without a table */
 double landaids_ground_ft(double dflt);
+/* Load the navaids file now (idempotent), so the runway-table ground is registered with the vehicle model before its first step. */
+void landaids_init(void);
 
 #endif

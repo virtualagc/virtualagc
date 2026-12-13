@@ -2325,6 +2325,7 @@ bool mdmdev_reply(int busID, uint32_t cmd, int n, uint16_t *out, double sharedUs
         return true;
     }
     if (vehdyn_enabled()) {
+        landaids_init();                               /* the runway-table ground is in place before the vehicle's first step */
         vehdyn_advance(sharedUs);                      /* time passes for the vehicle */
         truth_publish();
         targets_publish();
