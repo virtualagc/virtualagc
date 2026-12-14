@@ -78,9 +78,11 @@ def cmd_tiers(m, a):
 def seven_zip(archive, files, password):
     if os.path.exists(archive):
         os.unlink(archive)
-    r = subprocess.run(["7z", "a", "-mhe=on", "-p" + password, archive] + files, capture_output=True, text=True)
+    # the password goes to 7z's own prompt on stdin, never on a command line (ps would show it)
+    r = subprocess.run(["7z", "a", "-t7z", "-mhe=on", "-ms=off", "-p", archive] + files, input="%s\n%s\n" % (password, password),
+                       capture_output=True, text=True)
     if r.returncode:
-        sys.exit("package_mission: 7z failed for %s (%s)" % (archive, r.stdout[-300:].replace(password, "***")))
+        sys.exit("package_mission: 7z failed for %s (exit %d)" % (archive, r.returncode))
 
 
 def cmd_encrypt(m, a):
