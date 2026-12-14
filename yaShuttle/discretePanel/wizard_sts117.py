@@ -12,7 +12,7 @@ coast), OPS 3 (+ the landing), OPS 1 (everything: launch, RTLS, TAL and ECAL).  
 address translation the rendezvous drivers read (oi30_addr.py, FLY_OI30_ADDRMAP): no build tree is needed to fly.
 
 Scenarios: ipl, prelaunch, launch, rtls (KSC), tal (Zaragoza), ecal (Gabreski, Oceana, Pease, Otis, Cherry Point, Wallops), coast, rendezvous,
-undock, return, landing (Edwards 22).  The ECAL and TAL sites carry their own engine-failure times and sea-level offsets (tools/sites/sts117-*-sites.json).
+undock, landing (Edwards 22).  No return coast: the landing day's state is made by make_return_start.py (as the final mission did).  The ECAL and TAL sites carry their own engine-failure times and sea-level offsets (tools/sites/sts117-*-sites.json).
 """
 import json
 import os
@@ -69,7 +69,7 @@ COMBOS = [
         "snapshot_index": MANIFEST["snapshots"]["index"],
         "extras": {"oi30-addrmap.json": "FLY_OI30_ADDRMAP"},     # carried in each volume archive, unpacked beside the tape
         "settings_prefix": "sts117:", "run_prefix": "sts117-",
-        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "return", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,
         "scenarios": {
             "ipl": {"args": ["--flight", FLIGHT], "env": OI30_ENV, "need": "ipl",
@@ -103,8 +103,7 @@ COMBOS = [
             "undock": {"args": ["--mission", MISSION, "--from", "SEPCFG", "--targets", TARGETS_UNDOCK], "snap": "ST3-undock-S117/sts134r-start",
                        "capture": "sts134r-start", "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL"),
                        "title": "Undocking and fly-around, from the hatch closed to the separation burn SEP3"},
-            "return": {"args": ["--mission", MISSION, "--from", "COAST", "--targets", TARGETS_UNDOCK], "snap": "ST3-undock-S117/sts134r-sep3",
-                       "capture": "sts134r-sep3", "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL")},
+            "return": None,       # the days on orbit after the undocking are not flown: the landing day starts from make_return_start.py's state
             "landing": {"args": ["--mission", MISSION, "--from", "DEORBIT", "--targets", TARGETS_UNDOCK], "snap": LAND + "pre-ops301",
                         "capture": "sts134r-pre-ops301", "also": [(LAND + "orbit", "sts134r-orbit")], "opts": None,
                         "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL", RETURN_LAND_TIME="7200", FLY_LANDING_SITE="edw"),

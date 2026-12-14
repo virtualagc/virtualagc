@@ -133,6 +133,15 @@ SITES = {
     'ben': dict(name="Ben Guerir AB (TAL)", lat=32.12455, lon=-7.87795, alt_ft=1471.5,
                 ground_ft=1449.0, delh_ft=64.0, dem='world', ring_px=(2048, 8192, 4096, 4096),
                 runways=((32.1065, -7.8765, 32.1426, -7.8794, 45.0),)),
+    # STS-117's East Coast Abort Landing sites (the US: NAIP and 3DEP like KSC).  The centre is the midpoint of the runway's two thresholds in
+    # sts134-abort-navaids-tacan.txt (PASS's table), alt_ft their mean height above PASS's ellipsoid, delh_ft the field's sea level above it
+    # (tools/sites/sts117-ecal-sites.json: the barometer's geoid offset the simulation is run with).
+    'nkt': dict(name='Cherry Point, North Carolina (ECAL)', lat=34.90247, lon=-76.86383, alt_ft=-208.5, delh_ft=-226.0, naip=True),
+    'ntu': dict(name='NAS Oceana, Virginia (ECAL)', lat=36.82456, lon=-76.02102, alt_ft=-207.5, delh_ft=-228.0, naip=True),
+    'wal': dict(name='Wallops, Virginia (ECAL)', lat=37.93491, lon=-75.46496, alt_ft=-189.5, delh_ft=-223.0, naip=True),
+    'fok': dict(name='Francis S. Gabreski, Long Island (ECAL)', lat=40.84532, lon=-72.62800, alt_ft=-148.0, delh_ft=-206.0, naip=True),
+    'fmh': dict(name='Otis, Cape Cod (ECAL)', lat=41.65915, lon=-70.51296, alt_ft=-77.5, delh_ft=-196.0, naip=True),
+    'psm': dict(name='Pease, New Hampshire (ECAL)', lat=43.07700, lon=-70.82245, alt_ft=-99.5, delh_ft=-189.0, naip=True),
 }
 RINGS = ((4.0, 'naip'), (40.0, 's2'), (400.0, 's2'), (2000.0, 's2'))   # half-size, km
 RING_PX = 8192
@@ -1788,6 +1797,9 @@ def main():
                     help="the Blue Marble months to prepare (default all twelve)")
     ap.add_argument("--sites", default=",".join(SITES), metavar="LIST",
                     help="the landing sites to prepare imagery for (default %s)" % ",".join(SITES))
+    ap.add_argument("--sites-only", action="store_true",
+                    help="only prepare the --sites imagery and heights (not the star, Earth, model or vehicle assets: "
+                         "a maintainer adding landing sites to an installed cache)")
     ap.add_argument("--vehicles", metavar="LIST",
                     help="only prepare these vehicles (portview/vehicles/; 'all' for every one)")
     ap.add_argument("--rebuild", action="store_true",
@@ -1819,20 +1831,21 @@ def main():
     if any(m < 1 or m > 12 for m in months):
         sys.exit("fetch_assets: months are 1-12")
     os.makedirs(CACHE, exist_ok=True)
-    download(DE440S_URL, DE440S)
-    prepare_hipparcos(args.keep_downloads)
-    prepare_milkyway(args.keep_downloads)
-    prepare_nightlights(args.keep_downloads)
-    prepare_watermask(args.keep_downloads)
-    for m in months:
-        prepare_bluemarble(m, args.keep_downloads)
-    fix_watermask_shelf()
-    for key in MODELS:
-        prepare_model(key, args.keep_downloads)
-    prepare_iss_visitors(args.keep_downloads)
-    prepare_iss_cl_target()
-    prepare_iss_radiator_damage()
-    prepare_vehicles()
+    if not args.sites_only:
+        download(DE440S_URL, DE440S)
+        prepare_hipparcos(args.keep_downloads)
+        prepare_milkyway(args.keep_downloads)
+        prepare_nightlights(args.keep_downloads)
+        prepare_watermask(args.keep_downloads)
+        for m in months:
+            prepare_bluemarble(m, args.keep_downloads)
+        fix_watermask_shelf()
+        for key in MODELS:
+            prepare_model(key, args.keep_downloads)
+        prepare_iss_visitors(args.keep_downloads)
+        prepare_iss_cl_target()
+        prepare_iss_radiator_damage()
+        prepare_vehicles()
     for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
         if key not in SITES:
             sys.exit("fetch_assets: no site %r (sites: %s)" % (key, ", ".join(SITES)))
