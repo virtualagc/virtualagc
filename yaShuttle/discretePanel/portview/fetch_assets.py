@@ -1605,13 +1605,15 @@ def fetch_heights(bounds, n):
     w, h = im.size
     out = np.zeros((h + 512, w + 512), np.float32)
     for t in im.tile:
-        if t.codec_name != 'raw':
-            sys.exit("fetch_assets: 3DEP sent %s-compressed tiles" % t.codec_name)
-        x0, y0, x1, y1 = t.extents
+        # Pillow 10 hands back (codec, extents, offset, args) tuples, Pillow 11 a named tuple with codec_name / extents / offset
+        codec, extents, offset = (t.codec_name, t.extents, t.offset) if hasattr(t, "codec_name") else (t[0], t[1], t[2])
+        if codec != 'raw':
+            sys.exit("fetch_assets: 3DEP sent %s-compressed tiles" % codec)
+        x0, y0, x1, y1 = extents
         tw, th = x1 - x0, y1 - y0
-        if t.offset == 0:                       # a tile with no data at all: left out
+        if offset == 0:                         # a tile with no data at all: left out
             continue
-        out[y0:y0 + th, x0:x0 + tw] = np.frombuffer(data[t.offset:t.offset + tw * th * 4], order).reshape(th, tw)
+        out[y0:y0 + th, x0:x0 + tw] = np.frombuffer(data[offset:offset + tw * th * 4], order).reshape(th, tw)
     out = out[:h, :w]
     out[~np.isfinite(out) | (out < -100.0) | (out > 9000.0)] = 0.0     # its no-data, -9999
     return out
