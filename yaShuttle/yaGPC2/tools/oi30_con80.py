@@ -266,6 +266,13 @@ def main():
                 continue
             new = body
             for n in hit:
+                if "CRTFMTCU" in body:
+                    # A critical-format slot's POSITION is its identity
+                    # (the CFIT index the displays are compiled against):
+                    # keep the slot, as SPARE, so the formats after it do
+                    # not move up one (ledger #374).
+                    new = re.sub(r"#?[A-Z]?%s(?![A-Z0-9])" % re.escape(n), "SPARE", new)
+                    continue
                 new = re.sub(r",?#?[A-Z]?%s(?![A-Z0-9])" % re.escape(n), "", new)
             new = re.sub(r"\(,", "(", new)
             n_edit += 1
