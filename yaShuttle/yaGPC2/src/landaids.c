@@ -81,11 +81,13 @@ typedef struct {
 } Mls;
 
 /* A TACAN station, from the navaids file's "tacan" lines:
- *     tacan SLOT ID CHANNEL MODE LAT LON ALT_FT MAGVAR
+ *     tacan SLOT ID CHANNEL MODE LAT LON ALT_FT MAGVAR [DME]
+ * (a trailing DME marks a range-only station: Flight Maps Pri-DME / Sec-DME; PASS takes bearing and range separately,
+ * GNBTAC.hal steps 6 and 23, so it accepts the range alone)
  * (radians, feet; MODE X or Y; MAGVAR the table's east-positive magnetic
  * variation, radians).  TACAN_MAX is PASS's own table size, CGNS_TACAN_AREA_TABLE(90). */
 #define TACAN_MAX 90
-typedef struct { int slot, channel, y; double lat, lon, alt, magvar, ef[3], M[3][3]; char id[8]; } Tacan;
+typedef struct { int slot, channel, y, dme; double lat, lon, alt, magvar, ef[3], M[3][3]; char id[8]; } Tacan;     /* dme: range only, no bearing (a trailing DME on the line) */
 static Tacan tac[TACAN_MAX];
 static int nTac;
 
@@ -141,11 +143,17 @@ static void load(void) {
             int ch;
             char md[4];
             double q[4];
-            if (sscanf(line + 6, "%d %15s %d %3s %lf %lf %lf %lf", &slot, id, &ch, md, &q[0], &q[1], &q[2], &q[3]) == 8 &&
+            int used = 0;
+            if (sscanf(line + 6, "%d %15s %d %3s %lf %lf %lf %lf%n", &slot, id, &ch, md, &q[0], &q[1], &q[2], &q[3], &used) == 8 &&
                 slot >= 1 && slot <= TACAN_MAX) {
                 Tacan *t = &tac[slot - 1];
                 t->slot = slot; t->channel = ch; t->y = (md[0] == 'Y' || md[0] == 'y');
                 t->lat = q[0]; t->lon = q[1]; t->alt = q[2]; t->magvar = q[3];
+                {   /* the token after the eighth number only: a station whose ID is DME is not range-only */
+                    const char *rest = line + 6 + used;
+                    while (*rest == ' ' || *rest == '\t') rest++;
+                    t->dme = strncmp(rest, "DME", 3) == 0 && (rest[3] == '\0' || rest[3] == '\n' || rest[3] == '\r' || rest[3] == ' ' || rest[3] == '\t');
+                }
                 snprintf(t->id, sizeof t->id, "%.7s", id);
                 geodetic_to_ef(t->lat, t->lon, t->alt, t->ef);
                 /* GNG_EF_TO_TOPDET: rows north, east, down */
@@ -416,7 +424,7 @@ static int tacan_measure(int unit, const double r[3], const double v[3], const d
     *rng_nmi = nmi + gauss(&seed[unit]) * envd("YAGPC_TACAN_RNG_SIGMA_NMI", 0.03);
     if (*rng_nmi < 0.0) *rng_nmi = 0.0;
     *brg_deg = fmod(*brg_deg + 720.0, 360.0);
-    *brg_ok = elev <= 70.0;
+    *brg_ok = elev <= 70.0 && !st->dme;               /* a range-only (DME) station gives no bearing */
     return 1;
 }
 
