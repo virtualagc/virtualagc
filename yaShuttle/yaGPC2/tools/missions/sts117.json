@@ -1,0 +1,139 @@
+{
+ "comment": "THE MANIFEST of STS-117 (Atlantis, June 2007) on OI-30.17: everything tools/package_mission.py needs to package the mission for flightwizard.py. Data only; no flight software. Schema: tools/MISSION-PACKAGING.md.",
+ "id": "STS-117",
+ "short": "sts117",
+ "menu": "STS-117 (Atlantis, June 2007)",
+ "title": "STS-117 (Atlantis, June 2007) with OI-30: launch and aborts, the ISS rendezvous and docking, undocking, return and the landing at Edwards",
+ "month": 6,
+ "pass": {
+  "id": "OI301700",
+  "label": "OI-30 (OI301700)",
+  "short": "OI-30",
+  "intended": "OI301700",
+  "controls": "glass"
+ },
+ "build": {
+  "script": "tapebuild/build-oi30.sh",
+  "env": {
+   "OBJ_REUSE": "<a tree holding objects/ and SDFLIB/ of an earlier build, optional>"
+  },
+  "tape": "w/OI340700-v44boot.mmv",
+  "con80": "OI301700/CON80",
+  "addrmap_from": "w/c80"
+ },
+ "tiers": [
+  {
+   "name": "S117-whole",
+   "drop_mc": null,
+   "archive": "OI301700-OPS1.7z",
+   "password_env": "PASSWORD1",
+   "has": [
+    "launch",
+    "landing",
+    "orbit",
+    "prelaunch"
+   ],
+   "text": "the whole volume: launch and the aborts, landing, orbit"
+  },
+  {
+   "name": "S117-no16",
+   "drop_mc": "1",
+   "archive": "OI301700-OPS3.7z",
+   "password_env": "PASSWORD3",
+   "has": [
+    "landing",
+    "orbit",
+    "prelaunch"
+   ],
+   "text": "no OPS 1/6: landing and orbit, no launch or aborts"
+  },
+  {
+   "name": "S117-no136",
+   "drop_mc": "1,3",
+   "archive": "OI301700-OPS2.7z",
+   "password_env": "PASSWORD2",
+   "has": [
+    "orbit",
+    "prelaunch"
+   ],
+   "text": "no OPS 1/3/6: orbit, rendezvous and docking, undocking"
+  },
+  {
+   "name": "OPS0",
+   "drop_mc": "1,2,3,4,5,8",
+   "archive": "OI301700-OPS0.7z",
+   "password_env": "PASSWORD0",
+   "has": [
+    "prelaunch"
+   ],
+   "text": "the boot volume with OPS 9: the IPL and the pre-launch",
+   "ops0": true
+  }
+ ],
+ "snapshots": {
+  "archive": "STS117-OI30-snapshots.7z",
+  "index": "STS117-OI30-snapshot-index.json",
+  "manifest": "STS117-OI30-snapshot-bundle.json",
+  "folder": "STS117-OI30-snapshots",
+  "archive_tier": "S117-no136",
+  "password_env": "PASSWORD2",
+  "met_epoch_utc": "2007-06-08T23:38:04.012",
+  "rules": [
+   [
+    "ST6-prelaunch-*/*",
+    "S117-whole"
+   ],
+   [
+    "ST5-deorbit-prep-*/*",
+    "S117-no16"
+   ],
+   [
+    "IPL-*/*",
+    "OPS0"
+   ],
+   [
+    "*",
+    "S117-no136"
+   ]
+  ]
+ },
+ "files": {
+  "flight": "sts117-flight.json",
+  "rndz": "sts117-rndz.json",
+  "rndz_undockday": "sts117-undockday-rndz.json",
+  "targets": "sts117-targets.txt",
+  "targets_undock": "sts117-targets-undock.txt",
+  "dolilu": "sts117-dolilu.json"
+ },
+ "sites": {
+  "landing": {
+   "edw": {
+    "runway": 22,
+    "area": 45,
+    "slot": 89
+   }
+  },
+  "tal": [
+   "ZZA"
+  ],
+  "ecal": [
+   "FOK",
+   "NTU",
+   "PSM",
+   "FMH",
+   "NKT",
+   "WAL"
+  ],
+  "rtls": [
+   "KSC"
+  ]
+ },
+ "env": {
+  "FLY_TACAN": "1",
+  "YAGPC_ADTA_RELEASE": "oi30",
+  "FLY_LANDING_SITE": "edw"
+ },
+ "extra_in_volume_archive": [
+  "oi30-addrmap.json"
+ ]
+}

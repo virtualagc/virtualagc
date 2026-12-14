@@ -85,6 +85,7 @@ import crewscript    # noqa: E402
 import groundstation  # noqa: E402
 import pilotmode      # noqa: E402
 import abort_sites    # noqa: E402
+import oi30_addr      # noqa: E402
 
 EPOCH = "2011-05-16T11:30:00"
 
@@ -814,7 +815,7 @@ class Flight:
         # +5,394 ft / +23.5 ft/s; MET steps only skipped +4,903 / +20.7; timer skipped +20 ft / +0.22 ft/s, both at T-1292 and T-1160;
         # OPS 101 timing is NOT the cause).  The timer only drives CRT 1's header countdown, so OI-30 builds leave it out unless
         # FLY_CRT_TIMER=1 asks for it (to investigate); the MET adjust is inside it and goes with it.
-        if os.environ.get("FLY_OI30_BUILD") and not os.environ.get("FLY_CRT_TIMER"):
+        if oi30_addr.is_oi30() and not os.environ.get("FLY_CRT_TIMER"):
             os.environ["FLY_NO_CRT_TIMER"] = "1"
         if not os.environ.get("FLY_NO_CRT_TIMER"):
             # THE CRT COUNTDOWN TIMER, set up as the T-3:00 hold's "CRT Countdown Timer Setup" (KSC OMI S0007.200 16-168..170, S0017.200
@@ -2200,7 +2201,7 @@ def main():
         T0 = hms(f["t0"]) if "t0" in f else T0
         GMTLO = hms(f["gmtlo"]) if "gmtlo" in f else GMTLO
         OMS2_DTIG = f.get("oms2_dtig", OMS2_DTIG)
-    if os.environ.get("FLY_OI30_BUILD"):
+    if oi30_addr.is_oi30():
         # an OI-30 tape: the simulated air data must be encoded with OI-30.17's own ADTA tables (src/adtaair.c, ledger #386)
         os.environ.setdefault("YAGPC_ADTA_RELEASE", "oi30")
     Flight(a).run()

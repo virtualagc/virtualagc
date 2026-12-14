@@ -252,7 +252,7 @@ def scenario_table():
 
 # The scenario menu's short names; the running time (at rate 1) follows where the scenario has one.
 MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and ascent", "rtls": "Return to launch site abort (RTLS)",
-              "tal": "Transoceanic abort landing (TAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
+              "tal": "Transoceanic abort landing (TAL)", "ecal": "East Coast abort landing (ECAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
               "undock": "Undocking and fly-around", "return": "Return coast to the deorbit preparations",
               "landing": "Deorbit, entry and landing"}
 
@@ -508,8 +508,13 @@ class Volumes:
         with tempfile.TemporaryDirectory() as tmp:
             with py7zr.SevenZipFile(path, password=self.pw) as z:
                 z.extractall(tmp)
-            mm = [os.path.join(dp, f) for dp, _, fs in os.walk(tmp) for f in fs]
+            allf = [os.path.join(dp, f) for dp, _, fs in os.walk(tmp) for f in fs]
+            mm = [f for f in allf if f.lower().endswith(".mmv")] or allf
             data = open(mm[0], "rb").read() if len(mm) == 1 else b""
+            # what else the archive carries (an OI-30 mission's address table, COMBO["extras"]) goes beside the volume
+            for f in allf:
+                if f not in mm and os.path.basename(f) in COMBO.get("extras", {}):
+                    shutil.copyfile(f, os.path.join(LOCAL, "tapes", os.path.basename(f)))
         if hashlib.sha256(data).hexdigest() != tier["sha"]:
             print("(not saved: the archive did not give the expected volume)")
             return False
@@ -679,13 +684,28 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
     if "engine" in o:
         env["YAGPC_SSME_FAIL"] = "%d@%g" % (o["engine"], o["failat"])
     env.update(sc.get("env", {}))
-    if scn_id == "tal" and o.get("site"):
+    for fname, var in COMBO.get("extras", {}).items():                  # files the volume's archive carried (unpacked beside the tape)
+        if os.path.isfile(os.path.join(LOCAL, "tapes", fname)):
+            env[var] = os.path.join(LOCAL, "tapes", fname)
+    if sc.get("site_table"):
+        # an abort scenario whose sites each need their own setup (the engines' failure times, the sea-level offset of the field, the crew's
+        # downmode): one JSON of them under tools/sites (the ECAL sites); the user's site choice picks the entry
+        tbl = json.load(open(os.path.join(SITES, sc["site_table"])))["sites"]
+        code = (o.get("site") or sc.get("site_default") or next(iter(tbl))).upper()
+        ent = tbl.get(code) or sys.exit("flightwizard: no site %s in %s (it has %s)" % (code, sc["site_table"], ", ".join(tbl)))
+        argv[argv.index("--abort-site") + 1] = code
+        env["YAGPC_SSME_FAIL"] = ent["fail"]
+        env["YAGPC_GEOID_DELH_FT"] = "%g" % ent["delh_ft"]
+        if ent.get("straight_in"):
+            env["FLY_ECAL_STRAIGHTIN"] = "1"
+        env["YAGPC_NAVAIDS"] = os.path.join(SITES, ent.get("navaids") or sc["env_sites"])
+    elif scn_id == "tal" and o.get("site"):
         argv[argv.index("--abort-site") + 1] = o["site"].upper()        # the crew keys it (SPEC 50 ITEM 40, no tape change)
     if scn_id == "tal" and o.get("site") and o["site"].upper() != "ZZA" and not sc.get("navaids_fixed"):
         # another TAL site: the world needs that site's runway, so the file with every site in the tape's table stands in for the
         # Zaragoza-only one (a mission whose navaids file already holds its sites keeps it: navaids_fixed)
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, "sts134-abort-navaids.txt")
-    elif sc.get("env_sites"):
+    elif sc.get("env_sites") and not sc.get("site_table"):
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, sc["env_sites"])
     if sc["driver"] != "fly_sts134.py":
         env["FLY_DURATION"] = "60000"

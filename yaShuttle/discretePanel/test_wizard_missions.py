@@ -170,6 +170,44 @@ check(W.STARTS["landing"][0][2].startswith("ST5-deorbit-prep-S81/") and W.SCENAR
 W.use_combo(M134, M134["combos"][0])
 check("rtls" in W.SCENARIOS and W.SCENARIOS["landing"]["opts"].count("runway") == 1, "STS-134's table is back, its landing runway question intact")
 
+# ---- STS-117 with OI-30 (wizard_sts117.py)
+WM.MISSIONS[:] = SAVED
+S117 = WM.mission("sts117")
+check(len(S117["combos"]) == 1 and WM.passes(S117) == [("OI301700", "OI-30 (OI301700)")], "STS-117 has its OI-30 combination")
+check(WM.entries()[-1][2].startswith("STS-117") and "OI-30" not in WM.entries()[-1][2], "the menu names no software: OI-30 is what STS-117 flew")
+W.use_combo(S117, S117["combos"][0])
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "return", "landing"], "STS-117 scenarios")
+check([t["name"] for t in W.TIERS] == ["S117-whole", "S117-no16", "S117-no136", "OPS0"], "four tiers")
+check(any(t["name"].endswith("no136") for t in W.TIERS), "an OPS 2 tier named ...no136 (--scrub-check looks for it)")
+check(all(os.path.isfile(os.path.join(W.SITES, f)) for f in ("sts117-ecal-sites.json", "sts117-tal-sites.json")), "the site tables exist")
+for site, fail, delh, straight in (("FOK", "1@308,2@313", "-206", False), ("NKT", "1@215,2@220", "-226", False), ("WAL", "1@270,2@275", "-223", True)):
+    o = W.defaults_for(W.SCENARIOS["ecal"])
+    o.update(layout="", site=site)
+    argv, env = W.build("ecal", dict(W.SCENARIOS["ecal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+    check(argv[argv.index("--abort") + 1] == "ECAL" and argv[argv.index("--abort-site") + 1] == site and "--gps-to-nav-at-land" in argv,
+          "ECAL %s: the abort, the site, GPS to NAV" % site)
+    check(env["YAGPC_SSME_FAIL"] == fail and env["YAGPC_GEOID_DELH_FT"] == delh and (env.get("FLY_ECAL_STRAIGHTIN") == "1") == straight
+          and env["YAGPC_ADTA_RELEASE"] == "oi30" and env["FLY_TACAN"] == "1", "ECAL %s: failures, sea-level offset, straight-in only at Wallops" % site)
+o = W.defaults_for(W.SCENARIOS["tal"])
+o.update(layout="")
+argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check(argv[argv.index("--abort") + 1] == "TAL" and env["YAGPC_SSME_FAIL"] == "2@250" and env["YAGPC_GEOID_DELH_FT"] == "65", "TAL: Zaragoza from its table")
+o = W.defaults_for(W.SCENARIOS["rtls"])
+o.update(layout="")
+argv, env = W.build("rtls", dict(W.SCENARIOS["rtls"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check(env["YAGPC_NAVAIDS"].endswith("ksc-navaids-tacan.txt") and env["YAGPC_GEOID_DELH_FT"] == "0", "RTLS: KSC TACAN navaids")
+W.COMBO["extras"] = {"oi30-addrmap.json": "FLY_OI30_ADDRMAP"}
+os.makedirs(os.path.join(W.LOCAL, "tapes"), exist_ok=True)
+open(os.path.join(W.LOCAL, "tapes", "oi30-addrmap.json"), "w").write("{}")
+o = W.defaults_for(W.SCENARIOS["rendezvous"])
+o.update(layout="")
+argv, env = W.build("rendezvous", dict(W.SCENARIOS["rendezvous"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check(env.get("FLY_OI30_ADDRMAP", "").endswith("oi30-addrmap.json") and argv[argv.index("--mission") + 1] == "sts117-rndz.json",
+      "the unpacked address table reaches the rendezvous driver")
+check(W.SCENARIOS["landing"]["env"]["FLY_LANDING_SITE"] == "edw" and "runway" not in W.SCENARIOS["landing"]["opts"], "landing: Edwards, no KSC runway question")
+W.use_combo(M134, M134["combos"][0])
+check("ecal" not in W.SCENARIOS, "STS-134's table has no ECAL")
+
 WM.MISSIONS[:] = SAVED
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)

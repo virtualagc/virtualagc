@@ -56,6 +56,15 @@ MISSIONS = [
         "title": "STS-81 (Atlantis, January 1997): launch, the Mir rendezvous and docking, undocking, return and landing; the Transoceanic aborts",
         "combos": [],           # filled in as the STS-81 volumes and snapshot set are shipped (wizard_sts081.py)
     },
+    {
+        "id": "STS-117",
+        "menu": "STS-117 (Atlantis, June 2007)",
+        "month": 6,
+        "intended_pass": "OI301700",      # STS-117 flew OI-30.17: the menu says nothing of the software
+        "title": "STS-117 (Atlantis, June 2007): launch and the RTLS, Transoceanic and East Coast aborts, the ISS rendezvous and docking, undocking, "
+                 "return and the landing at Edwards",
+        "combos": [],           # filled in from wizard_sts117.py
+    },
 ]
 
 try:                            # the STS-81 combo is its own file, so shipping its volumes does not touch STS-134's
@@ -64,6 +73,14 @@ try:                            # the STS-81 combo is its own file, so shipping 
         if _m["id"] == "STS-81":
             _m["combos"] = list(wizard_sts081.COMBOS)
 except ImportError:
+    pass
+
+try:                            # STS-117 on OI-30.17, likewise its own file (the volumes' digests come from tools/missions/sts117-tiers.json)
+    import wizard_sts117
+    for _m in MISSIONS:
+        if _m["id"] == "STS-117":
+            _m["combos"] = list(wizard_sts117.COMBOS)
+except (ImportError, OSError):
     pass
 
 
