@@ -65,7 +65,7 @@ if want ret; then
   [ -e "$WORK/un/sts134r-sepx/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sepx/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4)")
   stage ret bash -c "cd '$F' && python3 -u make_return_start.py --sep3 '$WORK/un/sts134r-sepx' --out '$WORK/rt' --tape '$TIERS/S117-no136.mmv' \
       --targets '$F/sts117-targets-undock.txt' --utc 2007-06-22T14:40:00 --year 2007 --norad 25544 --mission sts117-rndz.json --sim-props --mass-kg $MASS3 \
-      --port-base $((PB+1000)) --rate 3 && FLY_DURATION=60000 RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
+      --port-base $((PB+1000)) --rate 3 && FLY_DURATION=60000 RETURN_LAND_TIME=7200 FLY_LANDING_SITE=edw RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
       --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/rt' --port-base $((PB+1200)) --rate 3 --crts 1 \
       --from ORBIT --to LAND"
 fi
