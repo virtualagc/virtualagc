@@ -57,8 +57,10 @@ STARTS = {
     ],
 }
 
-# Every OI-30 run: the ADTA release (the drivers set it too), TACAN, the Edwards landing site.
-OI30_ENV = {"FLY_TACAN": "1", "YAGPC_ADTA_RELEASE": "oi30"}
+# Every OI-30 run: the ADTA release (the drivers set it too).  The aborts add TACAN (the East Coast and Spanish fields have no MLS); the Edwards landing
+# must NOT: with FLY_TACAN=1 the return's autoland touched down at 208 kt and 66 ft/s, without it 192 kt and 1.7 ft/s (2026-12-14, same snapshot).
+OI30_ENV = {"YAGPC_ADTA_RELEASE": "oi30"}
+ABORT_ENV = dict(OI30_ENV, FLY_TACAN="1")
 ABORT_ARGS = ["--gps-to-nav-at-land", "--land-time", "2400"]
 
 COMBOS = [
@@ -80,15 +82,15 @@ COMBOS = [
                        "env": OI30_ENV, "title": "Launch and ascent, from OPS 101 (the countdown from T-19 minutes) to orbit"},
             "rtls": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "RTLS"] + ABORT_ARGS,
                      "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env_sites": "ksc-navaids-tacan.txt",
-                     "env": dict(OI30_ENV, YAGPC_GEOID_DELH_FT="0"),
+                     "env": dict(ABORT_ENV, YAGPC_GEOID_DELH_FT="0"),
                      "title": "Return to launch site: a main engine fails during ascent, the crew aborts, and lands at KSC"},
             "tal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "TAL", "--abort-site", "ZZA"] + ABORT_ARGS,
-                    "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": OI30_ENV, "site_table": "sts117-tal-sites.json",
+                    "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": ABORT_ENV, "site_table": "sts117-tal-sites.json",
                     "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "ZZA", "navaids_fixed": True,
                     "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],
                     "title": "Transoceanic abort landing at Zaragoza: a main engine fails, the crew aborts, and lands in Spain, with TACAN and GPS"},
             "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT"] + ABORT_ARGS,
-                     "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": OI30_ENV, "site_table": "sts117-ecal-sites.json",
+                     "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": ABORT_ENV, "site_table": "sts117-ecal-sites.json",
                      "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "NKT", "navaids_fixed": True,
                      "need": "launch", "driver": "fly_sts134.py", "flight_s": 3400, "stop": ("--to", ["LAND"], "LAND"), "logsfx": "",
                      "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],

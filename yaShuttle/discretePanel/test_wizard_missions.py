@@ -205,6 +205,7 @@ argv, env = W.build("rendezvous", dict(W.SCENARIOS["rendezvous"]), o, "/t/S.mmv"
 check(env.get("FLY_OI30_ADDRMAP", "").endswith("oi30-addrmap.json") and argv[argv.index("--mission") + 1] == "sts117-rndz.json",
       "the unpacked address table reaches the rendezvous driver")
 check(W.SCENARIOS["landing"]["env"]["FLY_LANDING_SITE"] == "edw" and "runway" not in W.SCENARIOS["landing"]["opts"], "landing: Edwards, no KSC runway question")
+check("FLY_TACAN" not in W.SCENARIOS["landing"]["env"] and "FLY_TACAN" not in W.SCENARIOS["rendezvous"]["env"], "no TACAN on the return and the rendezvous (it breaks the Edwards autoland)")
 W.use_combo(M134, M134["combos"][0])
 check("ecal" not in W.SCENARIOS, "STS-134's table has no ECAL")
 
