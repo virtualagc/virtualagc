@@ -1170,6 +1170,7 @@ which are reachable in about fifteen minutes with two computers
   - files `src/vehdyn.c` &middot; symptom `landing mass 49 klb heavy`
 - **#388** *(emulator)* One NOSE gear lift-off ~0.9 s after nose touchdown, re-touching 0.3 s later at ~-0.1 ft/s, in every KSC15 landing on master and the branch (derotation nose skip in vehdyn); Pi saw one at Ben Guerir on master (143 kt) and none on the branch.
   - evidence: 2026-12-13 WSL-integration: branch t 8467.77->8468.07, master 8469.98->8470.32, e50ab 8469.31->8469.66; pre-existing, not caused by the Earth-model/ground change. Cosmetic.
+2026-12-13 attempted reproduction: KSC RTLS on b35 with the review simulator (run rt1): nose touched at 105.5 kt (sink 0.3 ft/s) and stayed down, brakes on 0.4 s later, chute jettisoned 8.6 s after -- NO nose lift-off; Edwards 22 (STS-117 return) and the Zaragoza TALs likewise had none. The skip is intermittent (WSL/Mac KSC15 landings on master: nose down ~143 kt then up 0.9 s later at -0.1 ft/s; Win11 Zaragoza nose skip; Pi right-main skip), tied to how hard the derotation pitch-down is flown, cosmetic (wheels stop on the runway every time). No reproducer on this machine, so no fix: a penalty-model contact (src/vehdyn.c gear loop, fn = k*pen - c*vn clipped at 0) re-touching 0.3 s later is expected behaviour when the pitch rate overshoots. Left open, low priority; to fix, capture one landing with YAGPC_GROUND_TRACE=1 (0.25 s ground lines) around the skip.
   - files `src/vehdyn.c` &middot; symptom `nose gear lift-off after nose touchdown`
 
 ## Confirmed
