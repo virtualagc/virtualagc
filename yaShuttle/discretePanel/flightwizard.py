@@ -166,13 +166,18 @@ def site_choices(sc):
 
 
 def site_question(sc):
+    """The setting's line, short like the others: the codes only; the names are listed apart, by site_list()."""
     ch = site_choices(sc)
     if not ch:
         return OPTIONS["site"][0]
-    what = "East Coast landing field" if sc.get("abort") == "ECAL" or "ecal" in sc.get("site_table", "") else "landing site"
-    if "tal" in sc.get("site_table", ""):
-        what = "TAL landing site"
-    return "%s: %s" % (what, "; ".join("%s %s" % (c, n) for c, n in ch))
+    what = "TAL landing site" if "tal" in sc.get("site_table", "") else "East Coast landing field"
+    return "%s (%s)" % (what, " ".join(c for c, _ in ch))
+
+
+def site_list(sc):
+    """The multiple-choice list that goes with site_question, one choice a line; [] where there is none."""
+    ch = site_choices(sc)
+    return [] if not ch else ["  %-5s %s" % (c, n) for c, n in ch]
 
 
 def pilot_question(sc):
@@ -1289,6 +1294,9 @@ def interview_and_run(a, asker, settings):
             elif k == "site":
                 q = site_question(sc)
             print("  %-10s %-14s %s" % (k, "" if v is None else v, q))
+        if "site" in visible(sc, mine) and site_list(sc):
+            print("The choices for site:")
+            print("\n".join(site_list(sc)))
         choice = asker.ask("Keep these, change some, or reset to the distribution defaults? (k/c/r)", "k", str, ("k", "c", "r"))
         changed = choice != "k"
         if choice == "r":
