@@ -153,6 +153,28 @@ PILOT_DRIVER_MODE = {"pass": "auto", "wizard": "app", "pilot": "manual"}
 PILOT_OLD_NAMES = {v: k for k, v in PILOT_DRIVER_MODE.items()}
 
 
+def site_choices(sc):
+    """[(code, name)] the scenario's own site table offers, or None where the user names any site in the tape's runway table (TAL on
+    STS-134 and STS-81).  A bare code means nothing to a person who has not memorised them: the question names every choice."""
+    if not sc.get("site_table"):
+        return None
+    try:
+        tbl = json.load(open(os.path.join(SITES, sc["site_table"])))["sites"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return [(code, ent.get("name", "")) for code, ent in tbl.items()]
+
+
+def site_question(sc):
+    ch = site_choices(sc)
+    if not ch:
+        return OPTIONS["site"][0]
+    what = "East Coast landing field" if sc.get("abort") == "ECAL" or "ecal" in sc.get("site_table", "") else "landing site"
+    if "tal" in sc.get("site_table", ""):
+        what = "TAL landing site"
+    return "%s: %s" % (what, "; ".join("%s %s" % (c, n) for c, n in ch))
+
+
 def pilot_question(sc):
     """'who flies it: pass, wizard, or pilot', or 'who flies it: wizard or pilot': the choices this scenario offers."""
     m = list(sc.get("modes", ("pass",)))
@@ -1264,6 +1286,8 @@ def interview_and_run(a, asker, settings):
                 q += " (%s)" % ", ".join(sc["stop"][1])
             elif k == "pilot":
                 q = pilot_question(sc)
+            elif k == "site":
+                q = site_question(sc)
             print("  %-10s %-14s %s" % (k, "" if v is None else v, q))
         choice = asker.ask("Keep these, change some, or reset to the distribution defaults? (k/c/r)", "k", str, ("k", "c", "r"))
         changed = choice != "k"
@@ -1281,6 +1305,9 @@ def interview_and_run(a, asker, settings):
                     mine[k] = asker.ask(q, mine.get(k) or "", str)
                 elif k == "pilot":
                     mine[k] = asker.ask(pilot_question(sc), mine[k], str, sc["modes"])
+                elif k == "site" and site_choices(sc):
+                    codes = [c for c, _ in site_choices(sc)]
+                    mine[k] = asker.ask(site_question(sc), mine[k], lambda t: t.strip().upper(), codes)
                 else:
                     mine[k] = asker.ask(q, mine[k], kind, clearable=k in CLEARABLE)
             if "stop" in visible(sc, mine):

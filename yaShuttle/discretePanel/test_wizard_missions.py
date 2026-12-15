@@ -195,6 +195,10 @@ for site, fail, delh, straight in (("FOK", "1@308,2@313", "-206", False), ("NKT"
     check(env["YAGPC_SSME_FAIL"] == fail and env["YAGPC_GEOID_DELH_FT"] == delh and (env.get("FLY_ECAL_STRAIGHTIN") == "1") == straight
           and env["YAGPC_ADTA_RELEASE"] == "oi30" and env["FLY_TACAN"] == "1", "ECAL %s: failures, sea-level offset, straight-in at Oceana" % site)
 check("WAL" not in json.load(open(os.path.join(W.SITES, "sts117-ecal-sites.json")))["sites"], "no Wallops in the STS-117 ECAL sites (out of glide range as flown, ledger #392)")
+q = W.site_question(W.SCENARIOS["ecal"])
+check(all(x in q for x in ("FOK", "Gabreski", "NTU", "Oceana", "PSM", "Pease", "FMH", "Otis", "NKT", "Cherry Point")) and "Wallops" not in q,
+      "the ECAL site question names every field the scenario offers: %s" % q)
+check("ZZA" in W.site_question(W.SCENARIOS["tal"]) and "Zaragoza" in W.site_question(W.SCENARIOS["tal"]), "the TAL site question names Zaragoza")
 for site, mode in (("PSM", "1"), ("NKT", None), ("NTU", None), ("FOK", "1"), ("FMH", "1")):
     o = W.defaults_for(W.SCENARIOS["ecal"])
     o.update(layout="", site=site)
