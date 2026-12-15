@@ -160,7 +160,18 @@ def main():
     ap.add_argument("--out", default=FLIGHTS)
     ap.add_argument("--vdmag", type=float, default=MECO_VDMAG, help="DOLILU message 96's VDMAG, ft/s (default the flown MECO VI)")
     ap.add_argument("--node-lead", type=float, default=None, help="deg; default the J2 integration over the flown orbits")
+    ap.add_argument("--liftoff-shift", type=float, default=0.0,
+                    help="s; move SRB ignition (and the clock with it) later by this much.  369 puts the pad IN the target plane at liftoff "
+                         "(STS-117 flew ~6 min before in-plane: ledger #392); writes sts117-<--tag>-flight/-dolilu.json instead of sts117-*.json")
+    ap.add_argument("--tag", default="", help="a name for a variant's output files (sts117-<tag>-flight.json); required with --liftoff-shift")
     a = ap.parse_args()
+    global SRB_IGN, CLOCK_START
+    if a.liftoff_shift:
+        if not a.tag:
+            sys.exit("make_sts117_flight: --liftoff-shift needs --tag (it must not overwrite the as-flown files)")
+        SRB_IGN = SRB_IGN + datetime.timedelta(seconds=a.liftoff_shift)
+        CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99)
+    pre = "sts117-" + a.tag + "-" if a.tag else "sts117-"
     inc, node, t_in, setep, off, iss_set = iss_plane(a.iss_tle)
     lead = a.node_lead if a.node_lead is not None else node_lead(iss_set)
     node += lead
@@ -217,9 +228,10 @@ def main():
     for i, m in enumerate(d["messages"]):
         if m["op"] in (13, 14):
             d["messages"][i] = copy.deepcopy(next(x for x in d134["messages"] if x["op"] == m["op"]))
-    json.dump(d, open(os.path.join(a.out, "sts117-dolilu.json"), "w"), indent=1)
-    flight = {"name": "sts117", "dolilu": "sts117-dolilu.json", "rnp": [2007, 159],
-              "epoch": CLOCK_START.strftime("%Y-%m-%dT%H:%M:%S"), "t0": [159, 23, 38, 4.012], "gmtlo": [159, 23, 38, 1.0],
+    json.dump(d, open(os.path.join(a.out, pre + "dolilu.json"), "w"), indent=1)
+    flight = {"name": "sts117", "dolilu": pre + "dolilu.json", "rnp": [2007, 159],
+              "epoch": CLOCK_START.strftime("%Y-%m-%dT%H:%M:%S"), "t0": [159, SRB_IGN.hour, SRB_IGN.minute, round(SRB_IGN.second + SRB_IGN.microsecond / 1e6, 3)],
+              "gmtlo": [159, SRB_IGN.hour, SRB_IGN.minute, round(SRB_IGN.second + SRB_IGN.microsecond / 1e6 - 3.012, 3)],
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": round(hp, 1), "oms2_ha": round(ha, 1), "apsis_eq": True, "oms2_ahead": 174.3,
               "orbiter_kg": round(ORBITER_LB * 0.45359237),
               "reuplink_ops": "11,13,14,15,25,37,39,96",
@@ -229,8 +241,8 @@ def main():
                         "The ISS's plane from Space-Track's NORAD 25544 history; Atlantis' post-OMS-2 orbit from NORAD 31600 (%.1f x %.1f nmi)." % (hp, ha),
                         "oms2_ahead 174.3: STS-81's, an assumption (OMS-2 near apogee).",
                         "OV-104 on OI-30: single-string GPS and the abort-area I-loads come from oi30_iloads (name-carried); there is no reconfig overlay (its cells are OI-34 addresses).",
-                        "Made by tools/make_sts117_flight.py; do not edit by hand."]}
-    json.dump(flight, open(os.path.join(a.out, "sts117-flight.json"), "w"), indent=1)
+                        "Made by tools/make_sts117_flight.py%s; do not edit by hand." % ((" --liftoff-shift %g --tag %s: SRB ignition moved later so that the pad is in the target plane at liftoff (what-if; ledger #392)" % (a.liftoff_shift, a.tag)) if a.liftoff_shift else "")]}
+    json.dump(flight, open(os.path.join(a.out, pre + "flight.json"), "w"), indent=1)
     print("ISS plane: inc %.4f node(EF) %.4f (lead %+.3f)  element epoch %s  pad off-plane at SRB ign %.3f deg  in-plane %s (%+.0f s)" %
           (inc, node, lead, setep.strftime("%d %H:%M:%S"), off, t_in.strftime("%H:%M:%S"), (t_in - SRB_IGN).total_seconds()))
     print("IYD", pl, " T_GMTLO_REF", round(in_plane), " clock start", CLOCK_START.isoformat())

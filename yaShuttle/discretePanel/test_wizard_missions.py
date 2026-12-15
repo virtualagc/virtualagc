@@ -4,6 +4,7 @@
     python3 test_wizard_missions.py
 """
 import copy
+import json
 import os
 import sys
 import types
@@ -188,14 +189,7 @@ for site, fail, delh, straight in (("FOK", "1@308,2@313", "-206", False), ("NKT"
           "ECAL %s: the abort, the site, GPS to NAV" % site)
     check(env["YAGPC_SSME_FAIL"] == fail and env["YAGPC_GEOID_DELH_FT"] == delh and (env.get("FLY_ECAL_STRAIGHTIN") == "1") == straight
           and env["YAGPC_ADTA_RELEASE"] == "oi30" and env["FLY_TACAN"] == "1", "ECAL %s: failures, sea-level offset, straight-in at Oceana" % site)
-o = W.defaults_for(W.SCENARIOS["ecal"])
-o.update(layout="", site="WAL")
-try:
-    W.build("ecal", dict(W.SCENARIOS["ecal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})
-    refused = False
-except SystemExit as e:
-    refused = "not offered" in str(e) and "sites that are" in str(e)
-check(refused, "ECAL Wallops is refused with its reason (ledger #392)")
+check("WAL" not in json.load(open(os.path.join(W.SITES, "sts117-ecal-sites.json")))["sites"], "no Wallops in the STS-117 ECAL sites (out of glide range as flown, ledger #392)")
 o = W.defaults_for(W.SCENARIOS["tal"])
 o.update(layout="")
 argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]

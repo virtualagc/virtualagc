@@ -1,5 +1,5 @@
 {
- "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (ledger #381).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  WAL carries 'unavailable': the scenario refuses it with that reason (ledger #392).",
+ "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (Oceana).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  Wallops is NOT here: STS-117 lifted off ~6 min before in-plane and its ground track is too far offshore for Wallops (ledger #392).",
  "sites": {
   "FOK": {
    "name": "Francis S. Gabreski, Long Island",
@@ -31,14 +31,6 @@
    "fail": "1@215,2@220",
    "delh_ft": -226,
    "navaids": "sts134-abort-navaids-tacan.txt"
-  },
-  "WAL": {
-   "name": "Wallops, Virginia",
-   "fail": "1@270,2@275",
-   "delh_ft": -223,
-   "straight_in": true,
-   "navaids": "sts134-abort-navaids-tacan.txt",
-   "unavailable": "Wallops is outside STS-117's reach as flown: STS-117 lifted off 23:38:04, about 4 min before the pad crossed the ISS plane (23:42:09) and about 6 min before it crossed the target plane (0.5 deg east of the ISS's, as Atlantis' real TLE shows), so the vehicle flies a ground track further offshore; the vehicle arrives >= 52.6 nmi from the field at 70 kft, beyond what it can glide. With the liftoff moved to the target-plane crossing (+369 s) Wallops lands at every failure time tried (262-276 s: 186-195 kt, 1.6-1.7 ft/s). Ledger #392; the STS-117 Ascent Checklist's ECAL table is built for launches within IP+-2:30 and lists Wallops only as a probable bailout region at IP-2:30."
   }
  }
 }

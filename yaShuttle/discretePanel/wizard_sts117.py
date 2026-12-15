@@ -11,7 +11,7 @@ The tiers, as STS-134's and STS-81's: OPS 0 (the boot volume with OPS 9: IPL and
 coast), OPS 3 (+ the landing), OPS 1 (everything: launch, RTLS, TAL and ECAL).  The volume's archive also carries oi30-addrmap.json, the OI-34 -> OI-30
 address translation the rendezvous drivers read (oi30_addr.py, FLY_OI30_ADDRMAP): no build tree is needed to fly.
 
-Scenarios: ipl, prelaunch, launch, rtls (KSC), tal (Zaragoza), ecal (Gabreski, Oceana, Pease, Otis, Cherry Point, Wallops), coast, rendezvous,
+Scenarios: ipl, prelaunch, launch, rtls (KSC), tal (Zaragoza), ecal (Gabreski, Oceana, Pease, Otis, Cherry Point), coast, rendezvous,
 undock, landing (Edwards 22).  No return coast: the landing day's state is made by make_return_start.py (as the final mission did).  The ECAL and TAL sites carry their own engine-failure times and sea-level offsets (tools/sites/sts117-*-sites.json).
 """
 import json
@@ -96,9 +96,9 @@ COMBOS = [
                      "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],
                      "modes": ("pass", "wizard", "pilot"),
                      "title": "East Coast abort landing: two main engines fail, the crew aborts to a field on the US East Coast and lands there "
-                              "(Gabreski FOK, Oceana NTU, Pease PSM, Otis FMH, Cherry Point NKT; not Wallops: see the note)",
+                              "(Gabreski FOK, Oceana NTU, Pease PSM, Otis FMH, Cherry Point NKT)",
                      "note": "Fly the whole abort, from the count to the wheels stopped.  The failure times are those that reach each field; the crew "
-                             "navigates with TACAN and GPS (SPEC 50 ITEM 44 then 42) and, at Oceana, flies the straight-in downmode (ITEM 6).  Wallops is not offered: STS-117 lifted off about 6 minutes before in-plane and Wallops is beyond the glide from that ground track (ledger #392)."},
+                             "navigates with TACAN and GPS (SPEC 50 ITEM 44 then 42) and, at Oceana, flies the straight-in downmode (ITEM 6)."},
             "rendezvous": {"args": ["--mission", MISSION, "--from", "RNDZNAV", "--targets", TARGETS_RNDZ], "snap": SNAP + "uplink",
                            "capture": "sts134r-uplink", "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL"),
                            "title": "Rendezvous with the ISS (STS-117, flight day 3) and docking, from the ground uplink to the hard mate"},

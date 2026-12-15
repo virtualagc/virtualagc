@@ -693,8 +693,6 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         tbl = json.load(open(os.path.join(SITES, sc["site_table"])))["sites"]
         code = (o.get("site") or sc.get("site_default") or next(iter(tbl))).upper()
         ent = tbl.get(code) or sys.exit("flightwizard: no site %s in %s (it has %s)" % (code, sc["site_table"], ", ".join(tbl)))
-        if ent.get("unavailable"):
-            sys.exit("flightwizard: %s is not offered for this mission: %s\n  sites that are: %s" % (code, ent["unavailable"], ", ".join(k for k, v in tbl.items() if not v.get("unavailable"))))
         argv[argv.index("--abort-site") + 1] = code
         env["YAGPC_SSME_FAIL"] = ent["fail"]
         env["YAGPC_GEOID_DELH_FT"] = "%g" % ent["delh_ft"]
