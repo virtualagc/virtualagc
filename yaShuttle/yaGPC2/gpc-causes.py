@@ -9,6 +9,7 @@ Contact:    The Virtual AGC Project (www.ibiblio.org/apollo).
 Usage:      gpc-causes.py addr HEX               <-- FIRST, for an address
             gpc-causes.py search TEXT            <-- FIRST, for anything else
             gpc-causes.py list [--status=S] [--area=A]
+            gpc-causes.py checklist --tag=build:OI-30[,mission:STS-117]   <-- AFTER integrating a mission/build: what was fixed, to re-verify
             gpc-causes.py show ID [ID ...]
             gpc-causes.py fields                 what is searchable
             gpc-causes.py add --claim="..." [--FIELD=... ...]
@@ -79,6 +80,9 @@ FIELDS = [
     ("tsec",     "when in the run, e.g. 391-398"),
     ("doc",      "the document that settled it, e.g. BCE PoO sec 2.2"),
     ("run",      "run id(s), e.g. v66a"),
+    ("tags",     "what a fix applies to, space-separated key:value, e.g. mission:STS-117 build:OI-30 phase:abort-landing site:WAL; "
+                 "`checklist --tag build:OI-30` lists the fixed ones to RE-VERIFY after integrating a mission or build"),
+    ("verify",   "how to check, in one run or one read, that the fix is still in force (a command, a value in memory, a flag in a driver)"),
 ]
 COLNAMES = [f[0] for f in FIELDS]
 COLS = "id," + ",".join(COLNAMES) + ",added"
@@ -185,6 +189,8 @@ def cmd_list(c, opts):
     for k in ("status", "area", "config", "tape"):
         if opts.get(k):
             where.append("%s=?" % k); args.append(opts[k])
+    if opts.get("tag"):
+        where.append("(' ' || tags || ' ') LIKE ?"); args.append("% " + opts["tag"] + " %")
     w = ("WHERE " + " AND ".join(where)) if where else ""
     rows = _rows(c, w, tuple(args))
     for r in rows:
@@ -192,6 +198,25 @@ def cmd_list(c, opts):
         print("#%-3d %-9s %-10s %s" % (d["id"], d["area"][:9], d["status"],
                                        d["claim"][:52]))
     print("\n%d entr%s" % (len(rows), "y" if len(rows) == 1 else "ies"))
+    return 0
+
+
+def cmd_checklist(c, opts):
+    """The fixed (and confirmed) causes tagged with ALL the --tag values (comma-separated), as a checklist: run it after a mission or a software
+    build is integrated into flightwizard.py (or any new tape), and verify each line BEFORE debugging a failure from scratch."""
+    tags = [t for t in (opts.get("tag") or "").split(",") if t]
+    if not tags:
+        print("checklist needs --tag=build:OI-30[,mission:STS-117,...]"); return 1
+    where = ["status IN ('fixed','confirmed')"]
+    args = []
+    for t in tags:
+        where.append("(' ' || tags || ' ') LIKE ?"); args.append("% " + t + " %")
+    rows = _rows(c, "WHERE " + " AND ".join(where), tuple(args))
+    for r in rows:
+        d = _d(r)
+        print("[ ] #%d %s (%s)\n      symptom if lost: %s\n      verify: %s" % (
+            d["id"], d["claim"][:90].replace("\n", " "), d["status"], (d["symptom"] or "-")[:110], d["verify"] or "(no verify text yet: add one)"))
+    print("\n%d fix%s to re-verify for %s" % (len(rows), "" if len(rows) == 1 else "es", " + ".join(tags)))
     return 0
 
 
@@ -336,6 +361,7 @@ def main(argv):
     if cmd == "search": return cmd_search(c, rest)
     if cmd == "list":   return cmd_list(c, opts)
     if cmd == "show":   return cmd_show(c, rest)
+    if cmd == "checklist": return cmd_checklist(c, opts)
     if cmd == "fields": return cmd_fields(c)
     if cmd == "add":    return cmd_add(c, opts, rest)
     if cmd == "set":    return cmd_set(c, rest[0], opts) if rest else 1

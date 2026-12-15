@@ -6,6 +6,8 @@
                                                                   7z (header-encrypted) each tier volume into the wizard's archive names, the
                                                                   password read from the manifest's password_env (never printed)
     package_mission.py MANIFEST snapshot-tiers --out DIR          write the tiers JSON snapshot_bundle.py release takes
+    package_mission.py MANIFEST regress                           the fixes already made for this build and mission (gpc-causes.py checklist, by the manifest's
+                                                                  tags): VERIFY EACH, one by one, before debugging any failure after integration from scratch
     package_mission.py MANIFEST check                              the gate: manifest is whole, every file it names is tracked in git, no
                                                                   script carries a machine-specific path, the wizard data matches the shas
 
@@ -149,6 +151,16 @@ def cmd_check(m, a):
     return 1 if bad else 0
 
 
+def cmd_regress(m, a):
+    """Print the ledger's fixed causes tagged for this mission and build.  Run after every integration; a failure found afterwards is first matched against these."""
+    tags = ",".join(m.get("tags", []))
+    if not tags:
+        sys.exit("package_mission: the manifest has no tags")
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "gpc-causes.py"), "checklist", "--tag=" + tags], capture_output=True, text=True)
+    sys.stdout.write(r.stdout + r.stderr)
+    return r.returncode
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("manifest")
@@ -157,9 +169,10 @@ def main():
     p = sub.add_parser("encrypt"); p.add_argument("--out", required=True); p.add_argument("--dest"); p.add_argument("--extra", nargs="*")
     p = sub.add_parser("snapshot-tiers"); p.add_argument("--out", required=True)
     sub.add_parser("check")
+    sub.add_parser("regress")
     a = ap.parse_args()
     m = load(a.manifest)
-    rc = {"tiers": cmd_tiers, "encrypt": cmd_encrypt, "snapshot-tiers": cmd_snapshot_tiers, "check": cmd_check}[a.cmd](m, a)
+    rc = {"tiers": cmd_tiers, "encrypt": cmd_encrypt, "snapshot-tiers": cmd_snapshot_tiers, "check": cmd_check, "regress": cmd_regress}[a.cmd](m, a)
     sys.exit(rc or 0)
 
 
