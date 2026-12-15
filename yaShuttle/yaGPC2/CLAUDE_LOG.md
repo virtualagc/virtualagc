@@ -17,3 +17,11 @@ Staging area for documentation updates.  Append timestamped entries as
 
 ### [2026-12-15] Target: MISSION-PACKAGING.md
 - New step 0 for every mission: run `package_mission.py <manifest> docs` and read the mission's own Ascent Checklist (ECAL/TAL site tables, velocity windows, TACANs, ECAL LANDING speedbrake table) and Flight Maps PCN (site charts) from the local ibiblio mirror BEFORE any abort/site work; list them under `documents` in the manifest (`check` fails without them). Scanned pages (PCN page 3) are images: render with pdftoppm, do not trust pdftotext. Ledger #393.
+
+### [2026-12-15] Target: discretePanel/textures/LICENSE.md
+- sites/edw/ring0.jpg: Sentinel-2 (NAIP and the Flight Simulator add-on are not available for Edwards: NAIP is blank over the base, the KEDW add-on has no CGL imagery layer) with the two concrete runways painted in from the thresholds in the X-Plane Scenery Gateway KEDW pack (apt.dat, GPL v2, uploaded by atag5; only the runway coordinates and widths are used); `fetch_assets.py --repaint --sites edw`.
+
+### [2026-12-15] Target: MISSION-PACKAGING.md
+- Landing at a non-KSC site: portview loads only the sites it is told (default ksc); a driver that flies a landing elsewhere must pass --portview-site (fly_rndz134.py now does, from FLY_LANDING_SITE). Check with the owner's first run that the site's runway shows.
+- Windows must not be re-laid out mid-run: nothing in a scenario may restart the simulation (fly_return's TIG capture now patches live); windowLayout.restore_layout skips windows already in place.
+- `portview.py --setup --status` reports each 500 m month; the wizard says up front when the flight month's terrain is not fully converted.

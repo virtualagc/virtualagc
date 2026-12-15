@@ -112,7 +112,12 @@ SITES = {
                 patches={'lc39a': (28.60839, -80.60433, 1.2), 'lc39b': (28.62722, -80.62083, 1.2)}),
     # No navaids file yet: the airfield reference points and elevations
     # (approximate; to be taken from tools/sites/*.json when yaGPC2 has them).
-    'edw': dict(name="Edwards AFB", lat=34.9056, lon=-117.8836, alt_ft=2302.0, naip=True),
+    # The runways painted into ring 0 (the 10 m Sentinel-2 image shows a strip four pixels wide) are the two concrete ones, the thresholds
+    # from the X-Plane Scenery Gateway's KEDW pack (apt.dat, GPL v2; atag5): 05R/23L 45.5 m (PASS's EDW04/22 lie 998 / 1,765 ft inside its
+    # ends, displaced thresholds) and 05L/23R 44.2 m (PASS's EDT04L/22R, within 8 ft of its ends); the lake-bed runways are not painted.
+    'edw': dict(name="Edwards AFB", lat=34.9056, lon=-117.8836, alt_ft=2302.0, naip=True,
+                runways=((34.894553, -117.905007, 34.918856, -117.857388, 45.5),
+                         (34.902743, -117.904810, 34.920102, -117.870787, 44.2))),
     'nor': dict(name="White Sands Space Harbor (Northrup Strip)", lat=32.9433, lon=-106.4194,
                 alt_ft=3880.0, naip=True),
     # STS-134's Transoceanic Abort Landing sites.  No NAIP, 1 m or 3DEP outside
@@ -509,6 +514,27 @@ def paint_runways(img, bounds, runways):
             sgn = 1.0 if end == 0.0 else -1.0
             for t in np.linspace(-hw + 3.0, hw - 3.0, 8):
                 d.line([pt(end + sgn * 6.0, t), pt(end + sgn * 36.0, t)], fill=(230, 230, 225), width=1)
+
+
+def repaint_site(key):
+    """Paint the site's runways into its prepared ring 0 (the first file, from the unpainted original kept as ring0.pre-paint.jpg)."""
+    import json, shutil
+    Image = _image()
+    d = os.path.join(CACHE, "sites", key)
+    meta = json.load(open(os.path.join(d, "ring.json")))
+    site = SITES[key]
+    if not site.get('runways'):
+        print("fetch_assets: %s has no runways to paint" % key)
+        return
+    keep = os.path.join(os.path.dirname(HERE), "local", "site-originals", key)   # outside portview/cache: pack_archives ships everything under it
+    os.makedirs(keep, exist_ok=True)
+    orig = os.path.join(keep, "ring0.pre-paint.jpg")
+    if not os.path.exists(orig):
+        shutil.copy2(os.path.join(d, "ring0.jpg"), orig)
+    img = Image.open(orig).convert("RGB")
+    paint_runways(img, meta['rings'][0]['bounds'], site['runways'])
+    img.save(os.path.join(d, "ring0.jpg"), quality=95)
+    print("fetch_assets: %s: %d runway(s) painted into ring0.jpg" % (key, len(site['runways'])))
 
 
 def prepare_site(key):
@@ -1811,6 +1837,9 @@ def main():
     ap.add_argument("--fix-watermask", action="store_true",
                     help="only repair the prepared water mask's shallow shelves (no downloads): they came out as land, so "
                          "the Sun's glint stopped off every coast")
+    ap.add_argument("--repaint", action="store_true",
+                    help="only paint the --sites' runways (SITES[...]['runways']) into their prepared ring 0 again (no downloads); the ring "
+                         "as it was is kept beside it as ring0.pre-paint.jpg")
     ap.add_argument("--rematch", action="store_true",
                     help="only match the prepared sites' ring colours again (no downloads)")
     args = ap.parse_args()
@@ -1824,6 +1853,10 @@ def main():
     if args.flatten_runways:
         for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
             flatten_runway_heights(key)
+        return
+    if args.repaint:
+        for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
+            repaint_site(key)
         return
     if args.rematch:
         for key in [k.strip() for k in args.sites.split(",") if k.strip()]:
