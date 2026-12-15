@@ -96,9 +96,9 @@ COMBOS = [
                      "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],
                      "modes": ("pass", "wizard", "pilot"),
                      "title": "East Coast abort landing: two main engines fail, the crew aborts to a field on the US East Coast and lands there "
-                              "(Gabreski FOK, Oceana NTU, Pease PSM, Otis FMH, Cherry Point NKT, Wallops WAL)",
+                              "(Gabreski FOK, Oceana NTU, Pease PSM, Otis FMH, Cherry Point NKT; not Wallops: see the note)",
                      "note": "Fly the whole abort, from the count to the wheels stopped.  The failure times are those that reach each field; the crew "
-                             "navigates with TACAN and GPS (SPEC 50 ITEM 44 then 42) and, at Wallops, flies the straight-in downmode (ITEM 6)."},
+                             "navigates with TACAN and GPS (SPEC 50 ITEM 44 then 42) and, at Oceana, flies the straight-in downmode (ITEM 6).  Wallops is not offered: STS-117 lifted off about 6 minutes before in-plane and Wallops is beyond the glide from that ground track (ledger #392)."},
             "rendezvous": {"args": ["--mission", MISSION, "--from", "RNDZNAV", "--targets", TARGETS_RNDZ], "snap": SNAP + "uplink",
                            "capture": "sts134r-uplink", "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL"),
                            "title": "Rendezvous with the ISS (STS-117, flight day 3) and docking, from the ground uplink to the hard mate"},

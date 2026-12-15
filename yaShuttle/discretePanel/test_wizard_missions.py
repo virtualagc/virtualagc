@@ -180,14 +180,22 @@ check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", 
 check([t["name"] for t in W.TIERS] == ["S117-whole", "S117-no16", "S117-no136", "OPS0"], "four tiers")
 check(any(t["name"].endswith("no136") for t in W.TIERS), "an OPS 2 tier named ...no136 (--scrub-check looks for it)")
 check(all(os.path.isfile(os.path.join(W.SITES, f)) for f in ("sts117-ecal-sites.json", "sts117-tal-sites.json")), "the site tables exist")
-for site, fail, delh, straight in (("FOK", "1@308,2@313", "-206", False), ("NKT", "1@215,2@220", "-226", False), ("WAL", "1@270,2@275", "-223", True)):
+for site, fail, delh, straight in (("FOK", "1@308,2@313", "-206", False), ("NKT", "1@215,2@220", "-226", False), ("NTU", "1@254,2@259", "-228", True)):
     o = W.defaults_for(W.SCENARIOS["ecal"])
     o.update(layout="", site=site)
     argv, env = W.build("ecal", dict(W.SCENARIOS["ecal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
     check(argv[argv.index("--abort") + 1] == "ECAL" and argv[argv.index("--abort-site") + 1] == site and "--gps-to-nav-at-land" in argv,
           "ECAL %s: the abort, the site, GPS to NAV" % site)
     check(env["YAGPC_SSME_FAIL"] == fail and env["YAGPC_GEOID_DELH_FT"] == delh and (env.get("FLY_ECAL_STRAIGHTIN") == "1") == straight
-          and env["YAGPC_ADTA_RELEASE"] == "oi30" and env["FLY_TACAN"] == "1", "ECAL %s: failures, sea-level offset, straight-in only at Wallops" % site)
+          and env["YAGPC_ADTA_RELEASE"] == "oi30" and env["FLY_TACAN"] == "1", "ECAL %s: failures, sea-level offset, straight-in at Oceana" % site)
+o = W.defaults_for(W.SCENARIOS["ecal"])
+o.update(layout="", site="WAL")
+try:
+    W.build("ecal", dict(W.SCENARIOS["ecal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})
+    refused = False
+except SystemExit as e:
+    refused = "not offered" in str(e) and "sites that are" in str(e)
+check(refused, "ECAL Wallops is refused with its reason (ledger #392)")
 o = W.defaults_for(W.SCENARIOS["tal"])
 o.update(layout="")
 argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
