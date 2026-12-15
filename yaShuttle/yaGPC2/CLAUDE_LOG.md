@@ -14,3 +14,6 @@ Staging area for documentation updates.  Append timestamped entries as
 - Add a step 11 "After integration, REGRESS BEFORE DEBUGGING": `tools/package_mission.py MANIFEST regress` (= `gpc-causes.py checklist --tag=build:..,mission:..`) lists every fixed cause tagged for the mission/build, each with a `verify` line; verify them one by one (owner 2026-12-14: do not debug the same problems from scratch after a mission is integrated). Every cause fixed from now on is tagged (`--tags="build:OI-30 mission:STS-117 phase:abort-landing site:XXX"`) and given a `--verify` text when it is closed.
 ### [2026-12-14] Target: gpc-causes.py usage / CAUSES.md
 - New ledger fields `tags` and `verify`; new command `checklist --tag=a,b`; `list --tag=a`.
+
+### [2026-12-15] Target: MISSION-PACKAGING.md
+- New step 0 for every mission: run `package_mission.py <manifest> docs` and read the mission's own Ascent Checklist (ECAL/TAL site tables, velocity windows, TACANs, ECAL LANDING speedbrake table) and Flight Maps PCN (site charts) from the local ibiblio mirror BEFORE any abort/site work; list them under `documents` in the manifest (`check` fails without them). Scanned pages (PCN page 3) are images: render with pdftoppm, do not trust pdftotext. Ledger #393.

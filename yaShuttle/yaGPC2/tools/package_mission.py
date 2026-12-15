@@ -144,11 +144,28 @@ def cmd_check(m, a):
             bad.append("script %s missing" % f)
         elif BAD_PATH.search(open(p, errors="replace").read()):
             bad.append("script %s carries a machine-specific path" % f)
+    if not m.get("documents"):
+        bad.append("the manifest names no reference documents (STS-N Ascent Checklist, Flight Maps PCN): add them under 'documents' (MISSION-PACKAGING step 0)")
     for line in bad:
         print("CHECK FAILED:", line)
     if not bad:
         print("package_mission check: %s is whole" % m["id"])
     return 1 if bad else 0
+
+
+MIRROR = os.path.expanduser("~/Desktop/sandroid.org/public_html/apollo")
+
+
+def cmd_docs(m, a):
+    """The mission's reference documents (Ascent Checklist, Flight Maps PCN) and whether the local ibiblio mirror has them.  Read these BEFORE debugging an abort or landing site."""
+    print(m.get("documents_note", ""))
+    rc = 0
+    for d in m.get("documents", []):
+        p = os.path.join(MIRROR, d["path"])
+        ok = os.path.exists(p)
+        rc |= 0 if ok else 1
+        print("%s  %s\n      %s" % ("have   " if ok else "MISSING", p, d["role"]))
+    return rc
 
 
 def cmd_regress(m, a):
@@ -170,9 +187,10 @@ def main():
     p = sub.add_parser("snapshot-tiers"); p.add_argument("--out", required=True)
     sub.add_parser("check")
     sub.add_parser("regress")
+    sub.add_parser("docs")
     a = ap.parse_args()
     m = load(a.manifest)
-    rc = {"tiers": cmd_tiers, "encrypt": cmd_encrypt, "snapshot-tiers": cmd_snapshot_tiers, "check": cmd_check, "regress": cmd_regress}[a.cmd](m, a)
+    rc = {"tiers": cmd_tiers, "encrypt": cmd_encrypt, "snapshot-tiers": cmd_snapshot_tiers, "check": cmd_check, "regress": cmd_regress, "docs": cmd_docs}[a.cmd](m, a)
     sys.exit(rc or 0)
 
 

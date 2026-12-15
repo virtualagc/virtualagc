@@ -23,7 +23,7 @@
 # STS-134 set scrubbed an ascent capture re-taped to the OPS 2 tier; this mission has none).  tools/package_mission.py's gate checks it all the same.
 # Then: tools/package_mission.py ... snapshot-tiers; tools/snapshot_bundle.py release (it stamps each set with its tier and runs the same gate).
 #
-# Environment: DISPLAY (an Xvfb), PORT_BASE (default 41000; each stage uses its own 200), NSTS_NO_AUDIO=1 is set here.
+# Environment: DISPLAY (an Xvfb), each stage claims its own base from tools/portbase.py (a registry of eligible bases), NSTS_NO_AUDIO=1 is set here.
 set -u
 TIERS=${1:?tier directory}; WORK=${2:?work directory}; shift 2
 STAGES=${*:-ipl pre rz base un ret}
@@ -37,27 +37,31 @@ cd "$P"
 stage() {  # stage NAME COMMAND...   (skips a finished stage; the log is WORK/NAME.out)
   local n=$1; shift
   [ -e "$WORK/$n.DONE" ] && { echo "== $n: done already"; return 0; }
-  echo "== $n: $*"; rm -rf "$WORK/$n"; mkdir -p "$WORK/$n"
-  if "$@" > "$WORK/$n.out" 2>&1; then touch "$WORK/$n.DONE"; echo "== $n: ok"; else echo "== $n: FAILED (see $WORK/$n.out)"; exit 1; fi
+  local PBASE; PBASE=$(python3 "$T/portbase.py" claim "sts117-$n") || exit 1
+  local args=(); local a; for a in "$@"; do args+=("${a//\{PB\}/$PBASE}"); done
+  echo "== $n (port base $PBASE): ${args[*]}"; rm -rf "$WORK/$n"; mkdir -p "$WORK/$n"
+  "${args[@]}" > "$WORK/$n.out" 2>&1 & local pid=$!; python3 "$T/portbase.py" attach "$PBASE" "$pid"
+  if wait "$pid"; then python3 "$T/portbase.py" release "$PBASE"; touch "$WORK/$n.DONE"; echo "== $n: ok"
+  else python3 "$T/portbase.py" release "$PBASE"; echo "== $n: FAILED (see $WORK/$n.out)"; exit 1; fi
 }
 want() { case " $STAGES " in *" $1 "*) return 0;; esac; return 1; }
 FLY="python3 -u examples/flights"
 
 want ipl && stage ipl $FLY/fly_sts134.py --flight examples/flights/sts117-flight.json --logs "$WORK/ipl" --tape "$TIERS/OPS0.mmv" \
-    --to IPL --port-base $PB --rate 3 --input virtual --crts 1 --size 384
+    --to IPL --port-base {PB} --rate 3 --input virtual --crts 1 --size 384
 want pre && stage pre $FLY/fly_sts134.py --flight examples/flights/sts117-flight.json --logs "$WORK/pre" --tape "$TIERS/S117-whole.mmv" \
-    --to COUNT --port-base $((PB+200)) --rate 3 --input virtual --crts 1 --size 384
+    --to COUNT --port-base {PB} --rate 3 --input virtual --crts 1 --size 384
 if want rz; then
   stage rz bash -c "$FLY/fly_rndz134.py --mission examples/flights/sts117-rndz.json --logs '$WORK/rz' --tape '$TIERS/S117-no136.mmv' --to HOLD \
-      --port-base $((PB+400)) --rate 3 --input virtual --crts 1 && $FLY/dock_autopilot.py --mission examples/flights/sts117-rndz.json \
-      --logs '$WORK/rz' --tape '$TIERS/S117-no136.mmv' --from DOCK30 --to DOCK --port-base $((PB+400)) --rate 3 --input virtual --crts 1"
+      --port-base {PB} --rate 3 --input virtual --crts 1 && $FLY/dock_autopilot.py --mission examples/flights/sts117-rndz.json \
+      --logs '$WORK/rz' --tape '$TIERS/S117-no136.mmv' --from DOCK30 --to DOCK --port-base {PB} --rate 3 --input virtual --crts 1"
 fi
 want base && stage base $FLY/fly_rndz134.py --mission examples/flights/sts117-undockday-rndz.json --logs "$WORK/base" --tape "$TIERS/S117-no136.mmv" \
-    --to UPLINK --port-base $((PB+600)) --rate 3 --input virtual --crts 1
+    --to UPLINK --port-base {PB} --rate 3 --input virtual --crts 1
 if want un; then
   stage un bash -c "mkdir -p '$WORK/un' && python3 '$T/undock_start.py' '$WORK/rz/sts134r-dock' '$WORK/un/sts134r-start' --base '$WORK/base/sts134r-uplink' \
       --gmt 2007-06-19T14:05:00 --targets '$F/sts117-targets-undock.txt' --keep-props --dry-kg 88750 && cd '$F' && python3 -u fly_undock.py \
-      --mission sts117-rndz.json --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/un' --port-base $((PB+800)) \
+      --mission sts117-rndz.json --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/un' --port-base {PB} \
       --rate 3 --from SEPCFG --to SEPX"
 fi
 if want ret; then
@@ -65,8 +69,8 @@ if want ret; then
   [ -e "$WORK/un/sts134r-sepx/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sepx/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4)")
   stage ret bash -c "cd '$F' && python3 -u make_return_start.py --sep3 '$WORK/un/sts134r-sepx' --out '$WORK/rt' --tape '$TIERS/S117-no136.mmv' \
       --targets '$F/sts117-targets-undock.txt' --utc 2007-06-22T14:40:00 --year 2007 --norad 25544 --mission sts117-rndz.json --sim-props --mass-kg $MASS3 \
-      --port-base $((PB+1000)) --rate 3 && FLY_DURATION=60000 RETURN_LAND_TIME=7200 FLY_LANDING_SITE=edw RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
-      --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/rt' --port-base $((PB+1200)) --rate 3 --crts 1 \
+      --port-base {PB} --rate 3 && FLY_DURATION=60000 RETURN_LAND_TIME=7200 FLY_LANDING_SITE=edw RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
+      --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/rt' --port-base {PB} --rate 3 --crts 1 \
       --from ORBIT --to LAND"
 fi
 echo "stages finished: $STAGES"

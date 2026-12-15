@@ -1920,6 +1920,14 @@ class Flight:
             self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 6 EXEC\n+8     keys RESUME\n", "straight-in-hac")
             self.script_done("straight-in-hac", 60)
             self.say("crew: ALTERNATE HAC (SPEC 50 ITEM 6) -- straight-in (FLY_ECAL_STRAIGHTIN)")
+        sb_presses = int(os.environ.get("FLY_SPDBK_MODE", "0") or 0)
+        if sb_presses > 0 and getattr(self.a, "abort", None) in ("ECAL", "TAL", "RTLS"):
+            # SPEC 50 ITEM 39 SPDBK per the Ascent Checklist's ECAL LANDING table (runway length + overrun: >= 11,000 ft NOM, 8,500-11,000 ft SHORT,
+            # < 8,500 ft ELS; Flight Maps Rev G: Wallops rwy 28 is 7,505 ft): each EXEC steps NOM -> SHORT -> ELS -> NOM (GKFHOR.hal case 13, ITEM 39)
+            keys = "+8     keys ITEM 3 9 EXEC\n" + "+4     keys ITEM 3 9 EXEC\n" * (sb_presses - 1)
+            self.play("+1     keys SPEC 5 0 PRO\n" + keys + "+8     keys RESUME\n", "spdbk-mode")
+            self.script_done("spdbk-mode", 60)
+            self.say("crew: SPEC 50 ITEM 39 SPDBK x%d (%s) per the ECAL LANDING table" % (sb_presses, ("SHORT", "ELS")[min(sb_presses, 2) - 1]))
         if getattr(self.a, "gps_to_nav_at_land", False):
             # FORCE (ITEM 44) first, AUTO (ITEM 42) once the ratio is below 1: the order the comment above gives (JSC-11542 Rev E)
             self.play(GPS_INCORPORATE, "gps-incorporate-nav")
