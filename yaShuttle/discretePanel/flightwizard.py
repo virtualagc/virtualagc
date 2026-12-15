@@ -698,6 +698,8 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
         env["YAGPC_GEOID_DELH_FT"] = "%g" % ent["delh_ft"]
         if ent.get("straight_in"):
             env["FLY_ECAL_STRAIGHTIN"] = "1"
+        if ent.get("spdbk"):
+            env["FLY_SPDBK_MODE"] = str(ent["spdbk"])                  # the checklist's ECAL LANDING table: speedbrake mode by runway length
         env["YAGPC_NAVAIDS"] = os.path.join(SITES, ent.get("navaids") or sc["env_sites"])
     elif scn_id == "tal" and o.get("site"):
         argv[argv.index("--abort-site") + 1] = o["site"].upper()        # the crew keys it (SPEC 50 ITEM 40, no tape change)
@@ -998,6 +1000,16 @@ def imagery_month(month, asker, env):
         return None
     have = bm500.months_available()
     if month in have:
+        raw, conv = bm500.month_state(month)
+        if conv < 32:
+            # the pictures are here but not all converted: portview converts the ones it needs in the background, nearest first, and draws the
+            # ordinary coarser map where a quarter does not exist yet -- say so BEFORE the run, so nobody expects good terrain and gets crummy terrain
+            print("The 500 m imagery for this flight's month, %s: pictures %d/8, converted quarters %d/32.\n"
+                  "Where a quarter is not converted the views show the ordinary, coarser map until it is (portview converts them in the\n"
+                  "background from the start of the run, nearest first)." % (MONTH_NAMES[month - 1], raw, conv))
+            if asker.ask("Convert the whole month now, before the run, so the terrain is complete from the first second (a few minutes per tile)?", False, bool):
+                subprocess.call([sys.executable, os.path.join(HERE, "portview", "convert_bm500.py"), "--month", str(month)])
+            print()
         return None
     wanted = "portview-bm500-%02d.7z" % month
     print("The 500 m imagery of the Earth for this flight's month, %s, is not installed (%s from\n"

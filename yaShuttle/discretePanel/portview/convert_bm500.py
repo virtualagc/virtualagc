@@ -53,6 +53,13 @@ def months_available():
     return [m for m in range(1, 13) if all(os.path.exists(source_path(m, t)) or tile_converted(m, t) for t in TILES)]
 
 
+def month_state(month):
+    """(source pictures present of 8, converted quarters present of 32) for a month: what a status report and the wizard's pre-flight say."""
+    raw = sum(1 for t in TILES if os.path.exists(source_path(month, t)))
+    conv = sum(1 for t in TILES for q in range(4) if os.path.exists(quarter_path(month, t, q)))
+    return raw, conv
+
+
 def closest_month(month, among):
     """The month in `among` fewest months from `month` round the year (the earlier of two equally near), or None."""
     return min(among, key=lambda m: (min((m - month) % 12, (month - m) % 12), (m - month) % 12 <= 6)) if among else None

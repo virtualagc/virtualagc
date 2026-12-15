@@ -1,36 +1,46 @@
 {
- "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (Oceana).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  Wallops is NOT here: STS-117 lifted off ~6 min before in-plane and its ground track is too far offshore for Wallops (ledger #392).",
+ "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (Oceana).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  Wallops is NOT here: STS-117 lifted off ~6 min before in-plane and its ground track is too far offshore for Wallops (ledger #392).  'spdbk' is the crew's SPEC 50 ITEM 39 speedbrake mode from the checklist's ECAL LANDING table (1 SHORT, 2 ELS); it made Pease land 3 of 3 at real time (it crashed 5 of 8 without), ledger #395.",
  "sites": {
   "FOK": {
    "name": "Francis S. Gabreski, Long Island",
    "fail": "1@308,2@313",
    "delh_ft": -206,
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "navaids": "sts134-abort-navaids-tacan.txt",
+   "spdbk": 1,
+   "spdbk_note": "SPEC 50 ITEM 39 x1 (SHORT) per the Ascent Checklist's ECAL LANDING table, runway 06 8,500 ft"
   },
   "NTU": {
    "name": "NAS Oceana, Virginia",
    "fail": "1@254,2@259",
    "delh_ft": -228,
    "navaids": "sts134-abort-navaids-tacan.txt",
-   "straight_in": true
+   "straight_in": true,
+   "spdbk": 2,
+   "spdbk_note": "SPEC 50 ITEM 39 x2 (ELS) per the Ascent Checklist's ECAL LANDING table, runway 32R 7,500 ft"
   },
   "PSM": {
    "name": "Pease, New Hampshire",
-   "fail": "1@330,2@335",
+   "fail": "1@340,2@345",
    "delh_ft": -189,
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "navaids": "sts134-abort-navaids-tacan.txt",
+   "spdbk": 1,
+   "spdbk_note": "SPEC 50 ITEM 39 x1 (SHORT) per the Ascent Checklist's ECAL LANDING table, runway 34 10,015 ft"
   },
   "FMH": {
    "name": "Otis, Cape Cod",
    "fail": "1@325,2@330",
    "delh_ft": -196,
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "navaids": "sts134-abort-navaids-tacan.txt",
+   "spdbk": 1,
+   "spdbk_note": "SPEC 50 ITEM 39 x1 (SHORT) per the Ascent Checklist's ECAL LANDING table, runway 32 9,000 ft"
   },
   "NKT": {
    "name": "Cherry Point, North Carolina",
    "fail": "1@215,2@220",
    "delh_ft": -226,
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "navaids": "sts134-abort-navaids-tacan.txt",
+   "spdbk": 2,
+   "spdbk_note": "SPEC 50 ITEM 39 x2 (ELS) per the Ascent Checklist's ECAL LANDING table, runway 32L 7,107 ft"
   }
  }
 }

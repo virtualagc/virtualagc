@@ -130,6 +130,31 @@ def month_installed(here, month):
     return os.path.isdir(raw) and any(f.startswith("world.2004%02d." % month) for f in os.listdir(raw))
 
 
+MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+
+def status_report(here):
+    """What portview has of the 500 m Blue Marble, month by month, so nobody finds out in the middle of a run: a month with all 32 quarters
+    converted is complete; fewer and the rest are converted in the background, nearest first, while the ordinary map is drawn there."""
+    sys.path.insert(0, os.path.join(here, "portview"))
+    import convert_bm500 as bm
+    print("500 m Blue Marble (portview/cache/bm500):")
+    for m in range(1, 13):
+        raw, conv = bm.month_state(m)
+        if raw == 0 and conv == 0:
+            state = "not installed (portview-bm500-%02d.7z)" % m
+        elif conv == 32:
+            state = "complete"
+        elif raw == 8 or conv:
+            state = "pictures %d/8, converted quarters %d/32: %s" % (raw, conv, "the rest are converted as needed; until a quarter exists the ordinary map shows there"
+                                                                   if raw == 8 else "INCOMPLETE")
+        else:
+            state = "pictures %d/8 only: INCOMPLETE" % raw
+        print("  %2d %-9s %s" % (m, MONTH_NAMES[m - 1], state))
+    print("  to convert a whole month before a run:  python3 portview.py --setup --months N   (converts only the months named)")
+    return 0
+
+
 def say(text):
     print("portview --setup: " + text, flush=True)
 
@@ -260,7 +285,11 @@ def main(argv, here, hooks):
                     help="install the 500 m months without asking the graphics card whether it can show them")
     ap.add_argument("--keep", action="store_true", help="keep archives fetched from a web address (in portview-downloads/)")
     ap.add_argument("--yes", action="store_true", help="ask nothing")
+    ap.add_argument("--status", action="store_true",
+                    help="report, per month, the 500 m pictures and converted quarters here, and do nothing else")
     a = ap.parse_args(argv)
+    if a.status:
+        return status_report(here)
     months_wanted = parse_months(a.months)
     sources = [normalise_source(s) for s in a.source] or default_sources(here)
     cat = catalogue(sources)
@@ -348,7 +377,8 @@ def main(argv, here, hooks):
 
     status = 0
     converter = os.path.join(here, "portview", "convert_bm500.py")
-    todo = [m for m in range(1, 13) if month_installed(here, m)]          # a month already converted is a quick no-op
+    named = months_wanted if (a.months is not None or months_wanted) else []
+    todo = [m for m in sorted(set(named)) if month_installed(here, m)]    # only the months named or just unpacked (a converted one is a quick no-op)
     if todo and bm500_ok and not a.no_convert and os.path.exists(converter):
         for m in todo:
             say("converting month %d for the graphics card (a few minutes)" % m)
