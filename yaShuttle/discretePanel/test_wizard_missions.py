@@ -9,8 +9,13 @@ import os
 import sys
 import types
 
+import tempfile
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# THE TEST'S OWN LOCAL AREA, always: it writes a dummy address table into LOCAL/tapes, and in a shell where FLIGHTWIZARD_LOCAL named a real
+# area it overwrote the real table with {} (2026-12-15: a landing then died with KeyError 'G2')
+os.environ["FLIGHTWIZARD_LOCAL"] = tempfile.mkdtemp(prefix="flightwizard-test-")
 import wizard_missions as WM  # noqa: E402
 import flightwizard as W  # noqa: E402
 
