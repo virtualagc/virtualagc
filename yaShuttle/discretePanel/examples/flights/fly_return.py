@@ -356,9 +356,15 @@ class Return(U.Undock):
             # OPS 3 came from the volume's generic G3 during this phase; the flown entry I-loads go into the capture and the
             # run continues from it, as --from EXEC would (ledger #306)
             if entry_iloads.apply(os.path.join(self.a.logs, "sts134r-tig1"), self.say)[0]:
-                self.restart_from("tig1")       # only when post-ops301's did not happen (a run that began after it)
-                self.pfd_up = False
-                self.pfd_on_crt2()
+                # THE CAPTURE IS RIGHT NOW (a later --from EXEC resumes from it), BUT THE RUNNING COMPUTERS MAY HOLD A FEW OF THE GENERIC
+                # VALUES AGAIN (OPS 3's own loads at the burn put two back: "2 written" here after post-ops301 had written 7), and the old
+                # remedy, a restart from the capture, closed and re-placed every window in the middle of a run -- a recording ruined, the
+                # windows straddling two monitors moved to wrong places (owner, 2026-12-15).  Write them live, as post-ops301 did;
+                # restart only for an emulator that cannot (patch_memory -> None).
+                if self.patch_memory(entry_iloads.request_text(), "entry I-loads at TIG-%.0f s" % lead) is None:
+                    self.restart_from("tig1")       # an emulator without the live patch, or a run that began after post-ops301's
+                    self.pfd_up = False
+                    self.pfd_on_crt2()
 
     def __init__(self, a):
         # the arguments fly_sts134's own parser gives its phases and fly_rndz134's does not

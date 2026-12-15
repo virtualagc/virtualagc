@@ -1532,6 +1532,11 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
             cmd += ["--no-portview"]
         elif self.a.views:
             cmd += ["--portview-views", self.a.views]
+        # THE LANDING SITE'S CLOSE-UP IMAGERY: portview loads only the site it is told (default ksc), so a landing elsewhere (STS-117's Edwards,
+        # FLY_LANDING_SITE=edw) showed nothing but the Blue Marble -- no runway, no recognizable ground (owner, 2026-12-15)
+        site = os.environ.get("FLY_LANDING_SITE", "").strip().lower()
+        if self.a.portview and site and site != "ksc":
+            cmd += ["--portview-site", "%s,ksc" % site]
         # THE HOLD IS FOR THE FIRST START ONLY: the driver restarts the whole
         # simulation from its own captures (restart_from), and holding at each
         # of those waited for an Enter nobody was there to give -- the

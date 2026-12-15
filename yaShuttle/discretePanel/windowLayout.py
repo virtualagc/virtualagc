@@ -1403,6 +1403,41 @@ def look_in(path, role="subtitles"):
     return []
 
 
+_SETTLED = {}      # window id -> (the ask, where the window manager left the window after it): see _already_there
+
+
+def _ask_of(want, size):
+    return (want.get("x"), want.get("y"), size[0], size[1])
+
+
+def _close(a, b, tol):
+    return a is not None and b is not None and all(x is None or y is None or abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def _remember_settled(wid, want, size):
+    try:
+        _SETTLED[wid] = (_ask_of(want, size), geometry(wid))
+    except Exception:                            # noqa: a window that cannot be measured is simply placed again next time
+        _SETTLED.pop(wid, None)
+
+
+def _already_there(wid, want, size):
+    """True if the window is at the layout's place (and size, when sizes are restored), or exactly where the window manager left it
+    the last time THIS ask was made for it (a window across two monitors, which no ask can put right)."""
+    try:
+        now = geometry(wid)
+        if now is None:
+            return False
+        tol = max(2, _xscale() if not (MAC or WIN) else 2)
+        ask = _ask_of(want, size)
+        if _close(now, ask, tol):
+            return True
+        old = _SETTLED.get(wid)
+        return bool(old and old[0] == ask and _close(now, old[1], tol))
+    except Exception:                            # noqa: not knowing means place it
+        return False
+
+
 def restore_layout(path, with_sizes=True, verbose=False, log=print, only_ids=None,
                    only_pids=None, only_roles=None):
     """Put the windows where the file says.  only_ids, if given, is the set of
@@ -1452,10 +1487,21 @@ def restore_layout(path, with_sizes=True, verbose=False, log=print, only_ids=Non
         # resizable by hand, and a layout restored after a stray drag has to
         # undo the size along with the position or it has not undone anything.
         size = ((want.get("w"), want.get("h")) if with_sizes else (None, None))
+        if not legacy and _already_there(w["id"], want, size):
+            # NOTHING TO DO: the window is where the layout says (or where the window manager last left it for this very ask, as a window
+            # straddling two monitors is -- it can never be put exactly there, and every try moves it to somewhere else).  Not touched,
+            # not minimised, not raised: a layout re-applied in the middle of a recording must not move a window that is already right
+            # (owner, 2026-12-15).
+            log("   %-12s already at %d,%d" % (want["role"], want["x"], want["y"]))
+            if want.get("min") and not is_minimized(w["id"]):
+                to_minimize.append(w["id"])
+            done += 1
+            continue
         if legacy:
             ok = _mac_place_frame(w["id"], want["x"], want["y"], size[0], size[1], verbose)
         else:
             ok = place(w["id"], want["x"], want["y"], size[0], size[1], verbose)
+            _remember_settled(w["id"], want, size)
         if ok is True:
             note = ""
         elif ok is None:
@@ -1468,7 +1514,7 @@ def restore_layout(path, with_sizes=True, verbose=False, log=print, only_ids=Non
             # (WSL-integration, 2026-10-01).
             note = ("  (ended %+d,%+d from there -- the window manager moved it: "
                     "off its work area, or across two monitors?)" % (-ok[0], -ok[1]))
-        if want.get("min"):
+        if want.get("min") and not is_minimized(w["id"]):
             to_minimize.append(w["id"])
             note += "  (minimised)"
         log("   %-12s -> %d,%d%s%s" % (role, want["x"], want["y"],
