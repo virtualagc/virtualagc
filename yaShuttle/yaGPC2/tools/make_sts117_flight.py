@@ -180,7 +180,8 @@ def main():
         "MASSES: orbiter %.0f lb, ET %.0f lb, SRB %.0f lb at SRB ignition (Missions Summary A-8, medium confidence in the column assignment)." % (ORBITER_LB, ET_LB, SRB_LB),
         "NO WIND TABLE: the 2007 Cape sounding was not fetched; the wind table is STS-135's.",
         "OMS 2: TIG = ET separation + %.1f s (ET sep 23:46:50.147, OMS-2 160/00:16:34.2); the ground designs the targets after MECO." % (OMS2_TIG - ET_SEP).total_seconds(),
-        "THROTTLE, PITCH (THET) and QPOLY tables: STS-135's, not retuned for STS-117.",
+        "PITCH (THET, message 13) and THROTTLE VELOCITIES (QPOLY/TREF, message 14): STS-134's, the 2026-12-07 re-shaped High-Q first stage (ledger #370), NOT STS-135's old lofted "
+        "table (which lofts the ascent ~27 kft at MET 261 s and costs the ECAL pre-bank toward the site, ledger #390).  QPOLY/TREF are STS-134's, not re-read at STS-117's flown throttle times.",
     ]
     slug = ORBITER_LB / FT_LB_G
     dm = slug - 6315.438         # the tape's MASS_ORBITER_LIFTOFF
@@ -210,6 +211,12 @@ def main():
                 elif n == "ASSIST_OMS_DT":
                     f["E"] = OMS_ASSIST_S
                     f["note"] = "STS-117's OMS assist, 170.4 s (Mission Report)"
+    # THE #370 PITCH-TABLE FIX (ledger #390): STS-117's builder copied STS-135's old table; messages 13 (THET) and 14 (QPOLY/TREF) come from the
+    # re-shaped STS-134 file, as make_sts081_flight.py does for STS-81 with thet_reshaped()
+    d134 = json.load(open(os.path.join(a.out, "sts134-dolilu.json")))
+    for i, m in enumerate(d["messages"]):
+        if m["op"] in (13, 14):
+            d["messages"][i] = copy.deepcopy(next(x for x in d134["messages"] if x["op"] == m["op"]))
     json.dump(d, open(os.path.join(a.out, "sts117-dolilu.json"), "w"), indent=1)
     flight = {"name": "sts117", "dolilu": "sts117-dolilu.json", "rnp": [2007, 159],
               "epoch": CLOCK_START.strftime("%Y-%m-%dT%H:%M:%S"), "t0": [159, 23, 38, 4.012], "gmtlo": [159, 23, 38, 1.0],

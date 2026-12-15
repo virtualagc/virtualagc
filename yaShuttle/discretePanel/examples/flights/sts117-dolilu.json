@@ -11,7 +11,7 @@
   "MASSES: orbiter 270517 lb, ET 1657157 lb, SRB 1298138 lb at SRB ignition (Missions Summary A-8, medium confidence in the column assignment).",
   "NO WIND TABLE: the 2007 Cape sounding was not fetched; the wind table is STS-135's.",
   "OMS 2: TIG = ET separation + 1784.1 s (ET sep 23:46:50.147, OMS-2 160/00:16:34.2); the ground designs the targets after MECO.",
-  "THROTTLE, PITCH (THET) and QPOLY tables: STS-135's, not retuned for STS-117."
+  "PITCH (THET, message 13) and THROTTLE VELOCITIES (QPOLY/TREF, message 14): STS-134's, the 2026-12-07 re-shaped High-Q first stage (ledger #370), NOT STS-135's old lofted table (which lofts the ascent ~27 kft at MET 261 s and costs the ECAL pre-bank toward the site, ledger #390).  QPOLY/TREF are STS-134's, not re-read at STS-117's flown throttle times."
  ],
  "messages": [
   {
@@ -108,37 +108,37 @@
     {
      "E": [
       0.414214,
-      0.335347,
-      0.335323,
-      0.331565,
-      0.33112,
-      0.331106,
-      0.333144,
-      0.335975,
-      0.326932,
-      0.323898,
-      0.329008,
-      0.331025,
-      0.335741,
-      0.340114,
-      0.347622,
-      0.355571,
-      0.357985,
-      0.354503,
-      0.34699,
-      0.342163,
-      0.319592,
-      0.265453,
-      0.180801,
-      0.160645,
-      0.165622,
-      0.158447,
-      0.153187,
-      0.145742,
-      0.141286,
-      0.117247
+      0.338036,
+      0.338956,
+      0.321671,
+      0.321464,
+      0.32145,
+      0.323476,
+      0.326291,
+      0.317299,
+      0.314283,
+      0.319364,
+      0.316563,
+      0.321238,
+      0.325573,
+      0.318536,
+      0.319012,
+      0.315133,
+      0.307135,
+      0.296111,
+      0.291196,
+      0.268814,
+      0.233811,
+      0.175746,
+      0.157982,
+      0.167567,
+      0.161094,
+      0.147526,
+      0.140547,
+      0.134616,
+      0.110617
      ],
-     "name": "THET(1,1-30), tan(theta/4): shaped by flight to STS-134's ASCENT ADI - NOMINAL cue card (Ascent Checklist CC 10-11, ASC-14a/134; the same on every OI-34 flight's card): pitch 69/62/52/39/30 deg, H 10/27/51/85/126 kft, Hdot 670/1007/1441/1902/2200 ft/s at T+30/50/70/90/110. Flight p10: 70.1/63.3/56.1/38.9/29.3 deg, 8.9/25.8/49.9/84.3/126.4 kft, 646/1001/1460/1928/2226 ft/s; max-q 716 psf (STS-134: 733.1 at T+60); second stage within ~5 kft of the card from Vi 10,000 on. THET is applied before the yaw turn and load relief takes several degrees at max-q, so it runs well above the flown pitch (to 78.8 deg near Vrel 1,280). Was the tape's table with the pitch-over scaled 0.88 (max-q ~950 psf)."
+     "name": "THET(1,1-30), tan(theta/4).  RE-SHAPED 2026-12-07 (ledger #370) to STS-134's FLOWN first stage, which the FRR flight design calls 'DOLILU II / High Q' (MOD FRR FDD, Mar 2011): the previous table (shaped 2026-10-05 to the card's altitudes) rose again to 76-78 deg at Vrel 1,436-1,696 ft/s, so the stack flew 8.5 deg above the card's pitch at T+70, lofted and slow -- max-q 675 psf at T+56 against the flown 733.1 at T+60 (JSC 37461 App. A; Missions Summary 733.5 P / 733.1 A), alpha +8-12 deg at T+76-91, second stage 25 kft above the card at Vi 6,000, MECO 3.0 s late.  Changes from that table: -3 deg at Vrel 330-1,138, -4 at 1,259-1,436, -7 at 1,524-2,128 (the hump removed), -3 at 2,300, +2.5 at 2,530-3,450, +0.5 at 4,025-4,370.  Flight fin134 (restored from the fresh-IPL COUNT capture, DOLILU re-uplinked, T1, rate 3): pitch 69.7/62.1/54.4/37.7/31.2 deg against the card's 69/62/52/39/30, H 9.5/26.3/50.2/83.5/123.9 kft against 10/27/51/85/126, Hdot 649/993/1452/1848/2161 against 670/1007/1441/1903/2200 at T+30-110; second stage 226/312/355/345/340 kft at Vi 6/8/12/18/24K (card 220/311/357/344/337); max-q 716 psf at T+55; MECO 502.64 (flown 501.1; was 504.08).  THET is applied before the yaw turn and load relief, so it runs above the flown pitch."
     }
    ]
   },
@@ -175,15 +175,15 @@
     {
      "E": [
       55.0,
-      965.0,
-      1355.0,
+      1000.0,
+      1255.0,
       10000.0
      ],
-     "name": "QPOLY(1-4): Vrel at STS-135's throttle times T+3.8, 38.7, 56.8 s on the simulated vehicle (flight sts135a: 975 reached at T+39.1, 1380 at T+58.6 with a 68% bucket)"
+     "name": "QPOLY(1-4): Vrel ft/s where THROT(J) applies -- the simulated vehicle's Vrel at STS-134's throttle times T+4.1, 39.5, 51.3 s (JSC 37461 App. A), re-read 2026-12-07 on the re-shaped pitch table and the flight base axial force (vehdyn, CP-2283 fig. 6): flight fb3 104.5% at T+3.96, 72% at T+39.48, 104.5% at T+51.48 (flown 4.14 / 39.50 / 51.34), max-q 735 psf (flown 733.1), MECO 501.52 (flown 8:21.5, Missions Summary).  Was 955/1187."
     },
     {
-     "E": 20.75,
-     "name": "TREF_ADJUST: guidance saw 488 ft/s at T+20.73 in flight sts135a (TREF 21.0 gave TDEL -0.27 s and a 68% bucket: 72 + 6000 x -0.27 / 405)"
+     "E": 21.2,
+     "name": "TREF_ADJUST: so that guidance sees TDEL = -0.12 s, STS-134's flown value (Missions Summary sheet: TDEL 0.000 P / 0.122 A, printed with the opposite sign to PASS's CGGV_TDEL_ADJUST, as STS-81's buckets show) -- inside CGGS_TDEL_ADJUST_DEADBAND 0.21 s, so adaptive throttling stays off, as flown.  On the 2026-12-07 pitch table guidance reaches VREF_ADJUST 488 ft/s at T+21.08; flight fin134 read TDEL -0.118.  Was 21.4 on the previous table (TDEL -0.16)."
     }
    ]
   },

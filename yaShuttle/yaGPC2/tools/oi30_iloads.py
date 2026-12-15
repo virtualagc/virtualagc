@@ -118,6 +118,25 @@ def main():
             # csects carry flown cells.  The size and same-default guards below still apply; the G16 ascent keeps its allowlist (#DGSRRSL etc.
             # hold launch-day values and stopped the engines starting).
             all_dg = cfg == "G3" and cname.startswith("#DG")
+            # OPS 6 (G16, where the ECAL and RTLS entries fly) runs the SAME entry software as OPS 3 (GYDNAV, air data, the aerojet DAP ...) from its own
+            # copy of these csects, which ledger #376's fix (G3 only) left at the source placeholders: PASS's nav q-bar read ~2x truth, three ECALs
+            # departed and the others peaked at 21-39 deg alpha (ledger #391).  Carry a G16 #DG csect (its OWN flown G16 cells) when the csect is in
+            # G3 too and the flown dump changes it in both.
+            if cfg == "G16" and cname.startswith("#DG") and cname not in DG_ABORT:
+                if "G3" not in dumps34:
+                    dumps34["G3"] = FI.dumps("G3")
+                a3, b3, cs3 = dumps34["G3"]
+                r3 = cs3.get(cname)
+                if r3 is not None and (r3["end"] - r3["start"]) == (r["end"] - r["start"]):
+                    g16a, g16b = a34[r["start"]:r["end"] + 1], b34[r["start"]:r["end"] + 1]
+                    g3a, g3b = a3[r3["start"]:r3["end"] + 1], b3[r3["start"]:r3["end"] + 1]
+                    if (g16a != g16b).any() and (g3a != g3b).any():
+                        all_dg = True
+                        why.setdefault("_g16_shared_with_g3", set()).add(cname)
+            # and the GRTLS (OPS 6) flight control and air data program data, G16-only csects (#DGFKGRT and #DGFNGRT are refused for size)
+            if cfg == "G16" and cname in ("#DGCHGRT", "#DGCIGRT", "#DGFHGRT", "#DGFIGRT", "#DGFJGRT", "#DGFKGRT", "#DGFNGRT", "#DGYXADT"):
+                all_dg = True
+                why.setdefault("_g16_grtls", set()).add(cname)
             if (cname in DG_ABORT or all_dg) and cname in cs30 and cname not in resident:
                 # a program's own data csect (no compool, so no variable names): the flown cells move by offset, only
                 # where the csect has the same size in both releases and the generic cell agrees
