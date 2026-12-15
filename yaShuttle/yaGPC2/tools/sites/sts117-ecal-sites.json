@@ -1,5 +1,5 @@
 {
- "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (Oceana).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  Wallops is NOT here: STS-117 lifted off ~6 min before in-plane and its ground track is too far offshore for Wallops (ledger #392).  'spdbk' is the crew's SPEC 50 ITEM 39 speedbrake mode from the checklist's ECAL LANDING table (1 SHORT, 2 ELS); it made Pease land 3 of 3 at real time (it crashed 5 of 8 without), ledger #395.",
+ "comment": "STS-117's ECAL (East Coast Abort Landing) sites on OI-30.17, as flown on tape b35/b37: the two main-engine failure times (YAGPC_SSME_FAIL), the field's height above the ellipsoid (YAGPC_GEOID_DELH_FT, the barometer's geoid offset), and the crew's straight-in downmode (SPEC 50 ITEM 6) where the overhead HAC cannot be flown (Oceana).  Failure times inside each site's window land on the runway (ledger, HANDOFF-MIR-STS81.md 'Phase 2 completion'); outside it the abort is a capability limit, not a defect.  Data, not flight software.  NTU needs the straight-in downmode too on the STS-117 ascent (Fable 2026-12-14; ledger #390/#391: lands 3 of 3 with both fixes and ITEM 6, fails without it).  Wallops is NOT here: STS-117 lifted off ~6 min before in-plane and its ground track is too far offshore for Wallops (ledger #392).  'spdbk' (Gabreski, Otis, Pease only) is the crew's SPEC 50 ITEM 39 speedbrake mode from the checklist's ECAL LANDING table (1 SHORT, 2 ELS); it made Pease land 3 of 3 at real time (it crashed 5 of 8 without), ledger #395.",
  "sites": {
   "FOK": {
    "name": "Francis S. Gabreski, Long Island",
@@ -15,8 +15,7 @@
    "delh_ft": -228,
    "navaids": "sts134-abort-navaids-tacan.txt",
    "straight_in": true,
-   "spdbk": 2,
-   "spdbk_note": "SPEC 50 ITEM 39 x2 (ELS) per the Ascent Checklist's ECAL LANDING table, runway 32R 7,500 ft"
+   "spdbk_note": "NOT keyed: the checklist's ECAL LANDING table gives ELS for this runway (<8,500 ft), but in the simulation ELS crashed Oceana in 2 of 3 real-time runs (ledger #395) while nominal landed every run; Cherry Point lands without it (ELS: 1 landing at 2.6 ft/s) -- kept nominal until the ELS aim-point behaviour is understood"
   },
   "PSM": {
    "name": "Pease, New Hampshire",
@@ -39,8 +38,7 @@
    "fail": "1@215,2@220",
    "delh_ft": -226,
    "navaids": "sts134-abort-navaids-tacan.txt",
-   "spdbk": 2,
-   "spdbk_note": "SPEC 50 ITEM 39 x2 (ELS) per the Ascent Checklist's ECAL LANDING table, runway 32L 7,107 ft"
+   "spdbk_note": "NOT keyed: the checklist's ECAL LANDING table gives ELS for this runway (<8,500 ft), but in the simulation ELS crashed Oceana in 2 of 3 real-time runs (ledger #395) while nominal landed every run; Cherry Point lands without it (ELS: 1 landing at 2.6 ft/s) -- kept nominal until the ELS aim-point behaviour is understood"
   }
  }
 }
