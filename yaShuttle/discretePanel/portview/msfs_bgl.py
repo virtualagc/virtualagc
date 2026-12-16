@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SITES = os.path.join(HERE, "cache", "sites")
 LEVEL = 17
 RING0_PX, FINE_HALF_KM, FINE_PX = 8192, 1.5, 4096
+NODATA_PX = 400                # an all-black block of at least this many pixels is a hole in the imagery, not shadow
 
 
 def log(*a):
@@ -77,6 +78,14 @@ def mosaic(ix, level, bounds):
             y, x = (v - v0) * 256, (u - u0) * 256
             M[y:y + 256, x:x + 256] = a
             K[y:y + 256, x:x + 256] = 255
+    # Holes: the resampled imagery has no-data areas (where two photo flights meet or a flight ends) stored as pure black, which the
+    # decoder cannot tell from data.  Real pixels are never exactly (0,0,0) in a block this large (NODATA_PX), so such blocks are
+    # taken out of the coverage and the lower-resolution base shows through, feathered, in build_ring().
+    z = (M.max(2) == 0).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(z)
+    big = np.isin(lab, [i for i in range(1, n) if st[i, 4] >= NODATA_PX]).astype(np.uint8)
+    big = cv2.dilate(big, np.ones((3, 3), np.uint8), iterations=3)
+    K[big > 0] = 0
     return M, K, u0, v0, W, H
 
 
@@ -107,6 +116,11 @@ def build_ring(ix, bounds, N, base_path, base_bounds, out_path, keep, strip=512)
         cm = cv2.resize(inside.astype(np.uint8), (N // 8, N // 8), interpolation=cv2.INTER_NEAREST) > 0
         if cm.any():
             off = np.array([keep * float(sm[..., c][cm].mean() - am[..., c][cm].mean()) for c in range(3)], np.float32)
+    # the base fills the holes: bring its brightness to the photo's (Edwards' Sentinel-2 ring 0 is over-exposed), per channel
+    if inside.any():
+        g = np.array([float(rgb[..., c][inside].mean()) / max(1.0, float(base[..., c][inside].mean())) for c in range(3)], np.float32)
+        base = np.clip(base.astype(np.float32) * g, 0, 255).astype(np.uint8)
+        log("%s: base brightness gain %s" % (os.path.basename(out_path), np.round(g, 2)))
     log("%s: tiles cover %.1f%% of the ring; colour shift %s" % (os.path.basename(out_path), 100 * inside.mean(), np.round(off, 1)))
     k = cv2.erode(inside.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=max(2, N // 1024))
     al = cv2.GaussianBlur(k.astype(np.float32), (0, 0), max(3, N / 340.0))[..., None]
