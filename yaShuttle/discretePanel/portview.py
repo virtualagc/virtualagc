@@ -3904,6 +3904,41 @@ FLOOD_GAIN = float(os.environ.get("NSTS_FLOOD_GAIN", "0.003"))       # display p
 LUX_MAG0 = 2.54e-6
 
 
+POSE_LOG_S = float(os.environ.get("PORTVIEW_POSE_EVERY", "10"))    # vehicle seconds between pose lines in the log; 0 = none
+
+
+def pose_line(fs):
+    """One log line of the Orbiter's truth: GMT, geodetic position (PASS's ellipsoid), Earth-relative speed, and the attitude of
+    the body axes in the local north-east-down frame (heading of the nose, pitch up, roll right-wing-down), so that a picture
+    can be checked afterwards against the sky (which star, where the horizon should have been).  Body axes: Xo nose, Yo right
+    wing, Zo down."""
+    m = fs.m50_to_ef
+    r = m @ fs.r
+    lon = math.atan2(r[1], r[0])
+    p = math.hypot(r[0], r[1])
+    e2 = 1.0 - (EARTH_B / EARTH_A) ** 2
+    lat = math.atan2(r[2], p * (1.0 - e2))
+    for _ in range(5):
+        n = EARTH_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
+        h = p / math.cos(lat) - n
+        lat = math.atan2(r[2], p * (1.0 - e2 * n / (n + h)))
+    n = EARTH_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
+    h = p / math.cos(lat) - n
+    east = np.array([-math.sin(lon), math.cos(lon), 0.0])
+    north = np.array([-math.sin(lat) * math.cos(lon), -math.sin(lat) * math.sin(lon), math.cos(lat)])
+    up = np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)])
+    B = m @ fs.C                                                  # body -> Earth-fixed
+    nose, right, down = B[:, 0], B[:, 1], B[:, 2]
+    hdg = math.degrees(math.atan2(float(nose @ east), float(nose @ north))) % 360.0
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(nose @ up)))))
+    roll = math.degrees(math.atan2(float(right @ -up), float(down @ -up)))
+    vef = m @ fs.v - np.cross([0.0, 0.0, OMEGA_EARTH], r)
+    g = fs.gmt
+    return ("portview pose: GMT %03d/%02d:%02d:%06.3f lat %.5f lon %.5f alt %.1f ft  speed %.1f ft/s  nose hdg %.2f pitch %.2f roll %.2f"
+            % (int(g // 86400) % 1000, int(g // 3600) % 24, int(g // 60) % 60, g % 60, math.degrees(lat), math.degrees(lon),
+               h / 0.3048, float(np.linalg.norm(vef)) / 0.3048, hdg, pitch, roll))
+
+
 def geodetic_ef(lat, lon, h):
     e2 = 1.0 - (EARTH_B / EARTH_A) ** 2
     n = EARTH_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
@@ -5677,6 +5712,10 @@ class Portview(object):
             for g in self.ground:
                 fs.targets[g.key] = g.state(fs)
         self.frame = fs
+        if POSE_LOG_S > 0 and fs.ok and fs.gmt is not None and fs.m50_to_ef is not None \
+                and abs(fs.gmt - getattr(self, "_poseAt", -1e9)) >= POSE_LOG_S:
+            self._poseAt = fs.gmt
+            print(pose_line(fs), file=sys.stderr, flush=True)
         if LIGHTING['runway_reduced'] and not LIGHTING['descended'] and fs.ok and getattr(fs, 'r', None) is not None:
             rn = float(np.linalg.norm(fs.r))
             if rn > 0.0 and float(np.dot(fs.v, fs.r)) / rn < -10.0:      # sinking faster than 10 m/s: a landing to come
