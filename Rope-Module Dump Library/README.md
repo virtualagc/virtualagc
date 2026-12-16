@@ -591,7 +591,7 @@ Flaws:  None known.
 
 Source:  MIT Museum
 
-Software:  Sundial B, D, E
+Software:  Sundial B, C, D, E
 
 Flaws:  None known.
 
@@ -607,7 +607,7 @@ Flaws:  None known.
 
 Source:  MIT Museum
 
-Software:  Sundial E
+Software:  Sundial C, D, E
 
 Flaws:  None known.
 

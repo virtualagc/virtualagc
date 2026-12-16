@@ -13,6 +13,8 @@
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
 ##              2023-07-03 MAS  Added note for patches introduced in Sundial D.
+##              2026-12-15 MAS  Corrected comment on patches to indicate they
+##                              were introduced in Sundial C rather than D.
 
 
                 BANK    10
@@ -1220,7 +1222,7 @@ DV5--           EXTEND
                 TC      SELFCHK         # START SELF-CHECK AGAIN
 
 ## MAS 2023: The following two chunks of code were added as patches
-## in Sundial D. They were placed here at the end of the bank so
+## in Sundial C. They were placed here at the end of the bank so
 ## as to not change addresses of existing symbols.
 
 ERASLP1         EXTEND

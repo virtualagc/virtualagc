@@ -13,6 +13,10 @@
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
 ##              2023-07-03 MAS  Moved in patches from FRESH START AND RESTART.
+##              2026-12-25 MAS  Renamed IMUMON2 to IMUMON1 and IMUMON1 to
+##                              NOATTOFF, following the Sunburst pattern.
+##              2026-12-15 MAS  Also corrected a comment on a patches to indicate
+##                              they were introduced in Sundial C rather than D.
 
 
                 SETLOC  ENDPHMNF
@@ -144,27 +148,27 @@ IMUMON          CAF     BIT4            # SEE IF IN COARSE ALIGN.
                 EXTEND
                 RAND    12
                 EXTEND
-                BZF     IMUMON1         # NO.
+                BZF     NOATTOFF        # NO.
 
                 CS      DSPTAB +11D     # YES. IS NO ATT LAMP ON
                 MASK    BIT4
                 EXTEND
-                BZF     IMUMON2         # YES.
+                BZF     IMUMON1         # YES.
 
                 CAF     OCT40010        # NO. TURN ON NO ATT LAMP.
                 ADS     DSPTAB +11D
-                TCF     IMUMON2
+                TCF     IMUMON1
 
-IMUMON1         CS      DSPTAB +11D     # IS NO ATT LAMP ON
+NOATTOFF        CS      DSPTAB +11D     # IS NO ATT LAMP ON
                 MASK    BIT4
                 CCS     A
-                TC      IMUMON2         # NO.
+                TC      IMUMON1         # NO.
                 CA      DSPTAB +11D     # YES. TURN OFF NO ATT LAMP.
                 MASK    OCT37767
                 AD      BIT15
                 TS      DSPTAB +11D
 
-IMUMON2         CA      IMODES30        # SEE IF THERE HAS BEEN A CHANGE IN THE
+IMUMON1         CA      IMODES30        # SEE IF THERE HAS BEEN A CHANGE IN THE
                 EXTEND                  # RELEVENT BITS OF CHAN 30.
                 RXOR    30
                 MASK    30RDMSK
@@ -942,7 +946,7 @@ MAXPLS1         DEC     -79
 11,12           EQUALS  PRIO6
 
 ## MAS 2023: The following chunks of code were added as patches
-## in Sundial D. They were placed here at the end of the bank
+## in Sundial C. They were placed here at the end of the bank
 ## so as to not change addresses of existing symbols.
 
 GLOCKCK1        AD      -15DEGS         # SEE IF ABS(MGA) GREATER THAN 85 DEGREES.
