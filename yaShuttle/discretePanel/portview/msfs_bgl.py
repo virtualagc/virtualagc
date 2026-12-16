@@ -121,16 +121,47 @@ def build_ring(ix, bounds, N, base_path, base_bounds, out_path, keep, strip=512)
         g = np.array([float(rgb[..., c][inside].mean()) / max(1.0, float(base[..., c][inside].mean())) for c in range(3)], np.float32)
         base = np.clip(base.astype(np.float32) * g, 0, 255).astype(np.uint8)
         log("%s: base brightness gain %s" % (os.path.basename(out_path), np.round(g, 2)))
+    else:
+        g = None
     log("%s: tiles cover %.1f%% of the ring; colour shift %s" % (os.path.basename(out_path), 100 * inside.mean(), np.round(off, 1)))
     k = cv2.erode(inside.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=max(2, N // 1024))
     al = cv2.GaussianBlur(k.astype(np.float32), (0, 0), max(3, N / 340.0))[..., None]
     res = np.clip(rgb.astype(np.float32) * al + base.astype(np.float32) * (1 - al) + off * al, 0, 255)
     Image.fromarray(res.astype(np.uint8)).save(out_path, quality=93, subsampling=0)
+    return g
+
+
+def tone_rings(d, rj, g, full_km=60.0, fade_km=500.0):
+    """Bring the Sentinel-2 rings 1-3 (kept as ringN_s2.jpg) to the photograph's brightness near the site and let the gain fade to 1
+    with distance: g (per channel) out to full_km from the site, then a smoothstep to 1 at fade_km.  The same function of the
+    distance on every ring, so the rings agree where they meet.  (Edwards' Sentinel-2 is far too bright over the desert and dry
+    lake: gain about 0.65.)"""
+    lat0, lon0 = rj["lat"], rj["lon"]
+    g = np.full(3, float(np.mean(g)), np.float32)          # one gain for all three channels: per-channel ones tinted the clipped lake bed
+    for k in (1, 2, 3):
+        src = os.path.join(d, "ring%d_s2.jpg" % k)
+        cur = os.path.join(d, "ring%d.jpg" % k)
+        if not os.path.exists(src):
+            shutil.copyfile(cur, src)
+        a = np.array(Image.open(src).convert("RGB")).astype(np.float32)
+        h, w = a.shape[:2]
+        b = rj["rings"][k]["bounds"]
+        lon = b[0] + (np.arange(w) + 0.5) / w * (b[2] - b[0])
+        lat = b[3] - (np.arange(h) + 0.5) / h * (b[3] - b[1])
+        dx = (lon - lon0) * 111.320 * math.cos(math.radians(lat0))
+        dy = (lat - lat0) * 110.574
+        r = np.hypot(dx[None, :], dy[:, None])
+        t = np.clip((r - full_km) / (fade_km - full_km), 0.0, 1.0)
+        f = 1.0 - t * t * (3.0 - 2.0 * t)
+        for c in range(3):
+            a[..., c] *= 1.0 + (g[c] - 1.0) * f
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(cur, quality=93, subsampling=0)
+        log("ring%d.jpg toned (gain %s at the site, 1.0 beyond %g km)" % (k, np.round(g, 2), fade_km))
 
 
 def restore(d):
     done = False
-    for name in ("ring0",):
+    for name in ("ring0", "ring1", "ring2", "ring3"):
         s2 = os.path.join(d, name + "_s2.jpg")
         if os.path.exists(s2):
             shutil.copyfile(s2, os.path.join(d, name + ".jpg")); done = True
@@ -146,6 +177,7 @@ def main():
     ap.add_argument("--site", required=True)
     ap.add_argument("--tiles", help="the folder holding bgldec's output (searched recursively)")
     ap.add_argument("--keep", type=float, default=1.0, help="fraction of the mean colour difference to remove (default 1.0)")
+    ap.add_argument("--tone", type=int, default=1, help="1 (default): bring rings 1-3 to the photograph's brightness near the site, fading with distance; 0: leave them")
     ap.add_argument("--restore", action="store_true")
     args = ap.parse_args()
     d = os.path.join(SITES, args.site)
@@ -162,6 +194,10 @@ def main():
     if not os.path.exists(os.path.join(d, "ring.json.s2")):
         shutil.copyfile(os.path.join(d, "ring.json"), os.path.join(d, "ring.json.s2"))
     rj = json.load(open(os.path.join(d, "ring.json.s2")))
+    cur = json.load(open(os.path.join(d, "ring.json")))
+    for key in ("heights", "patches"):                      # what was added to the site after the Sentinel-2 set (terrain heights)
+        if key in cur and key not in rj:
+            rj[key] = cur[key]
     ix = tile_index(args.tiles, LEVEL)
     log("%d tiles at level %d" % (len(ix), LEVEL))
     b0 = rj["rings"][0]["bounds"]
@@ -171,7 +207,9 @@ def main():
     bf = [lon - dn, lat - dl, lon + dn, lat + dl]
     base0 = os.path.join(d, "ring0_s2.jpg")
     build_ring(ix, bf, FINE_PX, base0, b0, os.path.join(d, "ringF.jpg"), args.keep)
-    build_ring(ix, b0, RING0_PX, base0, b0, os.path.join(d, "ring0.jpg"), args.keep)
+    g = build_ring(ix, b0, RING0_PX, base0, b0, os.path.join(d, "ring0.jpg"), args.keep)
+    if args.tone and g is not None:
+        tone_rings(d, rj, g)
     rj["rings"][0]["source"] = "fsx-bgl+s2"
     rj["fine"] = {"file": "ringF.jpg", "bounds": bf, "half_km": FINE_HALF_KM, "source": "fsx-bgl"}
     json.dump(rj, open(os.path.join(d, "ring.json"), "w"), indent=1)

@@ -116,6 +116,9 @@ SITES = {
     # from the X-Plane Scenery Gateway's KEDW pack (apt.dat, GPL v2; atag5): 05R/23L 45.5 m (PASS's EDW04/22 lie 998 / 1,765 ft inside its
     # ends, displaced thresholds) and 05L/23R 44.2 m (PASS's EDT04L/22R, within 8 ft of its ends); the lake-bed runways are not painted.
     'edw': dict(name="Edwards AFB", lat=34.9056, lon=-117.8836, alt_ft=2302.0, naip=True,
+                # 3DEP's bare earth stands 7.5 ft below the surveyed runway ends (FAA 2302.8 / 2281.9 ft; the DEM 2294.8 / 2274.9: the same
+                # slope, a constant offset), and the truth's runway table is the surveyed one, so the DEM is raised by it
+                dem_offset_ft=7.5,
                 runways=((34.894553, -117.905007, 34.918856, -117.857388, 45.5),
                          (34.902743, -117.904810, 34.920102, -117.870787, 44.2))),
     'nor': dict(name="White Sands Space Harbor (Northrup Strip)", lat=32.9433, lon=-106.4194,
@@ -1717,6 +1720,7 @@ def prepare_site_heights(key):
                 h = fetch_heights_world(b, DEM_PX, SITES[key].get('delh_ft', 0.0) * 0.3048)
             else:
                 h = fetch_heights(b, DEM_PX)
+            h = h + np.float32(SITES[key].get('dem_offset_ft', 0.0) * 0.3048)
             np.save(os.path.join(d, f), h)
             files.append(f)
         meta['heights'] = files

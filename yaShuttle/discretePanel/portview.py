@@ -4992,13 +4992,16 @@ def view_eye(view, fs):
 
 
 def behind_earth(eye, r):
-    """Whether the Earth (PASS's ellipsoid) is between eye and r (M50; the
-    flattening ignored here, a few km at most)."""
-    d = r - eye
+    """Whether the Earth (PASS's ellipsoid) is between eye and r (M50, its polar axis on z).  The ellipsoid itself: scaled by a/b in z it is
+    a sphere of radius a.  (It was a sphere of the POLAR radius, 14 km smaller than the Earth's at Edwards' latitude: from 16 km up the
+    horizon it found stood 1.5 degrees below the true one, and a distant vehicle -- the ISS -- showed through the ground that far down.)"""
+    k = EARTH_A / EARTH_B
+    e = np.array([eye[0], eye[1], eye[2] * k])
+    d = np.array([r[0] - eye[0], r[1] - eye[1], (r[2] - eye[2]) * k])
     L = float(np.linalg.norm(d))
     u = d / L
-    b = float(np.dot(eye, u))
-    c = float(np.dot(eye, eye)) - EARTH_B ** 2
+    b = float(np.dot(e, u))
+    c = float(np.dot(e, e)) - EARTH_A ** 2
     disc = b * b - c
     if disc < 0:
         return False
