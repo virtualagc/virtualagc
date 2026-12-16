@@ -13,6 +13,7 @@
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
 ##              2023-07-03 MAS  Corrected a corrupted comment and some whitespace.
+##              2026-12-15 MAS  Fixed a couple more corrupted comments.
 
 
 
@@ -2968,9 +2969,9 @@ SETNADD         CA      NOUNCADR
 # SETEBANK      E CADR ARRIVES IN A. EBANK BITS ARE SET. E ADRES IS
 #               DERIVED AND LEFT IN A.
 
-SETEBANK        TS      EBANK           ANK BITS
+SETEBANK        TS      EBANK           # SET EBANK BITS
                 MASK    LOW8
-                AD      OCT1400         S LEFT IN A
+                AD      OCT1400         # E ADRES LEFT IN A
                 TC      Q
 
 

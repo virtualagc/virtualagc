@@ -12,6 +12,8 @@
 ## Website:     www.ibiblio.org/apollo/index.html
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
+##              2026-12-15 MAS  Replaced PIPAN and PIPAE with INTVEC +2 and
+##                              INTVEC.
 
                 SETLOC  ENDPINS2
                 EBANK=  DNTMBUFF
@@ -177,8 +179,8 @@ FIXLSTCL        OCT     33
                 OCT     12
 #       NOMINAL SUNDIAL DOWNLIST.
 NOMDNLST        ECADR   UPLOCK
-                ECADR   PIPAE
-                ECADR   PIPAN
+                ECADR   INTVEC +2
+                ECADR   INTVEC
                 ECADR   WPLATT
                 ECADR   WPLATI
                 ECADR   WPLATO
