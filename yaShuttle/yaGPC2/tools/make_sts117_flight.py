@@ -235,13 +235,7 @@ def main():
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": round(hp, 1), "oms2_ha": round(ha, 1), "apsis_eq": True, "oms2_ahead": 174.3,
               "orbiter_kg": round(ORBITER_LB * 0.45359237),
               "reuplink_ops": "11,13,14,15,25,37,39,96",
-              "env": {"YAGPC_VEHDYN_ET_LB": "%.0f" % ET_LB, "YAGPC_VEHDYN_SRB_LB": "%.0f" % SRB_LB,
-                      # THE STACK'S HEIGHT ON THE PAD, SAID OUTRIGHT: left to the binary's own default the pad capture stood 95 ft higher
-                      # (179.3 ft above PASS's ellipsoid) than the STS-134 and STS-81 snapshots (84.2, 91.3), the portview eye level with the
-                      # top of the fixed service structure where a real CDR window is ~90 ft below it (owner, 2026-12-15).  Measured with the
-                      # chain's yaGPC2: 33 m -> -10.9 ft, 47.5 m -> 36.7 ft (3.28 ft per m), so 62.0 m given explicitly -> 84.2 ft, the
-                      # STS-134 figure; the unset default gives 179.3 (ledger #396).
-                      "YAGPC_VEHDYN_PAD_ALT": "62.0"},
+              "env": {"YAGPC_VEHDYN_ET_LB": "%.0f" % ET_LB, "YAGPC_VEHDYN_SRB_LB": "%.0f" % SRB_LB},
               "notes": ["STS-117 (Mission Report JSC-63978): SRB ignition 159/23:38:04.012; GMTLO 23:38:01.0 gives T-0 at :03.8 (PASS's 2.8 s, see fly_sts134.py).",
                         "Weights: orbiter %.0f lb, ET %.0f, SRB %.0f at SRB ignition (Missions Summary A-8)." % (ORBITER_LB, ET_LB, SRB_LB),
                         "The ISS's plane from Space-Track's NORAD 25544 history; Atlantis' post-OMS-2 orbit from NORAD 31600 (%.1f x %.1f nmi)." % (hp, ha),

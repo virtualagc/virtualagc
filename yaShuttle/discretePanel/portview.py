@@ -49,8 +49,8 @@ Moon's parallax from LEO is up to a degree), at their true angular sizes:
     a pixel), by their magnitudes, in Ron's colours.
 The Moon passes in front of the Sun; the Earth in front of all.
 
-THE EARTH.  Ray-cast per pixel against PASS's ellipsoid (a = 6378137 m,
-f = 1/298.3) in PASS's Earth-fixed frame, from TRU1 [18-26] (or, lacking it,
+THE EARTH.  Ray-cast per pixel against PASS's ellipsoid (the Fischer 1960 one,
+a = 6378166 m, f = 1/298.3) in PASS's Earth-fixed frame, from TRU1 [18-26] (or, lacking it,
 sidereal time from [17], ~0.7 deg off; lacking both, a plain dark Earth):
   - by day, NASA Blue Marble NG for the flight's month (cloud-free), lit by
     the Sun through the atmosphere, with sun glint on water (GEBCO's
@@ -2800,7 +2800,7 @@ class PlanetLayer(PointLayer):
 
 # --------------------------------------------------------------------------
 # The Earth and its atmosphere.  One full-screen pass per view: each pixel's
-# ray is intersected with PASS's ellipsoid (a = 6378137 m, f = 1/298.3) in
+# ray is intersected with PASS's ellipsoid (Fischer 1960: a = 6378166 m, f = 1/298.3) in
 # PASS's Earth-fixed frame (TRU1's M50 -> Earth-fixed matrix), and the
 # atmosphere along it is integrated: Rayleigh, Mie and ozone, single
 # scattering, the Sun's light reaching each point through a precomputed
@@ -2812,7 +2812,9 @@ class PlanetLayer(PointLayer):
 # Metal falls back to software for it.)
 # The same code serves later for views from inside the atmosphere.
 
-EARTH_A = 6378137.0                   # PASS's ellipsoid (vehdyn.c; GNKGEO)
+# PASS's ellipsoid, CGNCOM.hal:109 (a 20,925,741.4698 ft, f 1/298.3), the SAME figure vehdyn.c uses for every position, height and ground
+# (since a092abf09: it had used WGS-84's 6378137 m, 95 ft smaller, and this file the same).  test_earth_constants.py fails if they differ.
+EARTH_A = 20925741.4698 * 0.3048
 EARTH_F = 1.0 / 298.3
 EARTH_B = EARTH_A * (1.0 - EARTH_F)
 ATMOS_TOP = 100e3                     # m above the ellipsoid
