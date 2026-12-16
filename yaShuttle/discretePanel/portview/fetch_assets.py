@@ -559,8 +559,10 @@ def prepare_site(key):
         img = fetch_mosaic(source, b, 3 if source == 'naip' else (1 if px <= 4096 else 2),
                            site.get('naip_year'), px)
         if source == 'naip' and blank(img):
-            # NAIP has no imagery over some military installations (Edwards,
-            # White Sands): Sentinel-2's 10 m instead.
+            # The current NAIP service has no imagery over some military
+            # installations (Edwards, White Sands): Sentinel-2's 10 m instead.
+            # (Edwards' 2005-06-05 survey is in the archive, though: download
+            # it from EarthExplorer and build the rings with naip_edw.py.)
             print("  NAIP is blank here; Sentinel-2 instead")
             source = 's2'
             img = fetch_mosaic(source, b, 2, None, px)
