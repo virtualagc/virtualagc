@@ -749,6 +749,10 @@ flow, C changes un-gated).  Tape b35 (~/work/oi30/b35: R_GO_RAMP fix #386, ecal-
 * **#397 (open, low priority):** a point of light (Venus/Jupiter?) 0.8-1.0 degrees inside textured ground near the horizon, visible for a while, winks out at GMT 173/21:13:47 (MET 013/21:35:42)
   during the STS-117 Edwards approach; not the Earth shape.  `PORTVIEW_PROBE=1` (b475d2b99) logs the brightest point, Earth-pass transmittance and ground-row distance once a second; a first
   run did not reproduce it (forward view looked at sky).  Next: a shader test harness, or replay with the owner's attitude.
+* **#400 (fixed 2026-12-16, commit 8fe2fdaf8): Edwards 22 approach 1,300 ft right of centreline, -20 deg bank at 90 ft.**  mdmdev `landaids_mls` takes the MLS station of smallest |azimuth| among ALL stations in the
+  world navaids file, not the selected runway's; the EDT 22R/04L stations (not usable with 04/22) pulled PASS ~950-1,300 ft left at first MLS processing (range residual -10,337 ft).  Fixed in data: `edw.json` `"world": false`
+  on MLS slots 5 and 6, `landing_sites.py navaids()` skips them.  The C-level fix (selected runway only) is not made; it needs the Mac/Win11/WSL gate.  Not yet re-flown end to end from the repo's files.
+  Edwards imagery is now the NAIP survey of 2005-06-05 (see MISSION-PACKAGING.md), which predates the 23L/23R renumbering and runway 23R; portview paints its own runway markings (04L/22L era designators).
 * **Abort-site/landing-site notes:** a driver landing away from KSC must pass `--portview-site`; windows must not be re-laid out mid-run; `portview.py --setup --status` reports month terrain.
 
 ## Related
