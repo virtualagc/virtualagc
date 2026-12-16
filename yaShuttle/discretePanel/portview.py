@@ -3180,7 +3180,9 @@ bool terrainHit(vec3 dE, float tFar, out float tHit, out vec2 slope) {
     float lift = max(0.0, terrain(p) - rayHeight(p) + 2.0);
     if (lift > 40.0) return false;
     bool hit = false;
-    for (int i = 0; i < 200; i++) {
+    // 480 steps: a ray skimming flat ground only grows its step by 2% (about 25 m at the 50th step), so 200 steps gave up near 500 m and the
+    // far terrain was drawn as sea level in haze: from a rollout's eye height, slivers of sky between the lakebed and floating hills (owner, 2026-12-16).
+    for (int i = 0; i < 480; i++) {
         p = uCamEnu + t * dE;
         float hr = rayHeight(p), gap = hr - (terrain(p) - lift);
         if (gap < 0.0) { hit = true; break; }
