@@ -218,6 +218,7 @@ if __name__ == "__main__":
         print("portview: not started -- " + _why)
         sys.exit(1)
 
+PROBE_STARS = bool(os.environ.get('PORTVIEW_PROBE'))     # log what the Earth pass puts in front of the brightest point of light (see _probe_stars)
 import numpy as np                     # noqa: E402 (after the cheap check above)
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -5207,6 +5208,38 @@ class ViewWidget(QOpenGLWidget):
         """The viewing area, logical px: the window less its frame."""
         return (max(1, self.width() - 2 * FRAME_PX), max(1, self.height() - 2 * FRAME_PX))
 
+    def _probe_stars(self, res, w, h):
+        """PORTVIEW_PROBE=1: once a second, the brightest point of light in this view (a star, planet, ...) and what the Earth pass says is
+        in front of it: the transmittance there (0 = ground), the Earth's own light, and how far, in rows, the column's first ground
+        pixel is above (+) or below (-) the point.  A point with a transmittance of 0 cannot show; one inside the ground with a
+        non-zero one is the defect.  The site and its height are the ground sphere's."""
+        now = time.time()
+        if now - getattr(self, "_probeAt", 0.0) < 1.0:
+            return
+        self._probeAt = now
+        def grab(tex):
+            GL.glBindTexture(GL.GL_TEXTURE_2D, tex)
+            a = GL.glGetTexImage(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, GL.GL_FLOAT)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
+            return np.asarray(a, dtype=np.float32).reshape(h, w, 4)
+        hdr, earth, trans = grab(self.hdrTex), grab(self.earthTex), grab(self.earthTransTex)
+        lum = hdr[:, :, :3].sum(axis=2)
+        # a point of light: bright and far brighter than its neighbours' mean
+        k = np.ones(5, np.float32) / 5.0
+        ring = np.apply_along_axis(lambda c: np.convolve(c, k, 'same'), 0, lum)
+        ring = np.apply_along_axis(lambda c: np.convolve(c, k, 'same'), 1, ring)
+        score = lum - ring
+        y, x = np.unravel_index(int(np.argmax(score)), score.shape)    # GL rows count up from the bottom
+        col = trans[:, x, 0]
+        ground = np.where(col <= 1e-6)[0]
+        top = int(ground.max()) if len(ground) else -1                 # the topmost ground row of this column
+        site = res.site
+        print("portview probe %s: point at x=%d y=%d (rows up from the bottom of %dx%d): hdr %.3g, trans %.4f %.4f %.4f, earth light %.3g; "
+              "this column's topmost ground row %d (point is %+d rows %s it); site %s height %.0f m" % (
+                  self.spec.get("name", "view"), x, y, w, h, lum[y, x], trans[y, x, 0], trans[y, x, 1], trans[y, x, 2], earth[y, x, :3].sum(), top,
+                  abs(y - top), "ABOVE" if y > top else "BELOW (inside the ground)", getattr(site, "name", getattr(site, "key", None)) if site else None,
+                  site.height if site else 0.0), flush=True)
+
     def _fov(self):
         w, h = self.view_size()
         if self.crop:
@@ -5345,6 +5378,8 @@ class ViewWidget(QOpenGLWidget):
             GL.glDrawBuffers(2, [GL.GL_COLOR_ATTACHMENT0, GL.GL_COLOR_ATTACHMENT1])
         if self.spec.get('cctv'):
             self._cctv_alc(w, h)
+        if PROBE_STARS:
+            self._probe_stars(res, w, h)
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.defaultFramebufferObject())
         GL.glViewport(0, 0, round(self.width() * dpr), round(self.height() * dpr))
         GL.glClearColor(*FRAME_SRGB, 1.0)
