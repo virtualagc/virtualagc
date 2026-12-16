@@ -38,7 +38,7 @@ nobody should have to depend on them.  `portview.py` looks in `textures/` first 
 | `milkyway_8k.npy` | NASA Scientific Visualization Studio 4851, *Deep Star Maps 2020* (`milkyway_2020_8k.exr`); float16 RGB, J2000. |
 | `sites/ksc/` (essential archive) | `ringF.jpg`, `ring0.jpg` and the pad patches `patch_lc39a.jpg`, `patch_lc39b.jpg`: USDA NAIP, KSC's from the flight of 2010-05-02 (**the STS-134 snapshot**: the site and the pads as they were then).  `ring1.jpg` to `ring3.jpg`: Sentinel-2 cloudless (below). |
 | `sites/nor/` | `ringF.jpg`, `ring0.jpg`: USDA NAIP through the USGS National Map.  `ring1.jpg` to `ring3.jpg`: Sentinel-2 cloudless. |
-| `sites/edw/` | `ring0.jpg` to `ring3.jpg`: Sentinel-2 cloudless (Edwards has no NAIP). |
+| `sites/edw/` | `ring0.jpg` to `ring3.jpg`: Sentinel-2 cloudless (neither NAIP nor the Flight Simulator add-on covers Edwards usefully), with the two concrete runways painted in from the thresholds and widths in the X-Plane Scenery Gateway KEDW pack (`apt.dat`, GPL v2, uploaded by atag5; only the runway coordinates and widths are used): `fetch_assets.py --repaint --sites edw`. |
 | `sites/*/ring.json` | The rings' bounds, and each site's centre and height (from the airfield reference points and yaGPC2's navaids). |
 
 ## Licence categories

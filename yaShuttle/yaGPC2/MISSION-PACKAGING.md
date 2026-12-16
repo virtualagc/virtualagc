@@ -22,6 +22,9 @@ from the environment (`PASSWORD0`..`PASSWORD3`: the OPS 0..3 volume archives, `P
 
 ## The steps, in order
 
+0. **Read the mission's own documents first.**  `package_mission.py MANIFEST docs`; read the Ascent Checklist (ECAL/TAL site tables, velocity windows, TACANs, ECAL
+   LANDING speedbrake table) and the Flight Maps PCN (site charts) from the local ibiblio mirror BEFORE any abort or site work, and list them under `documents` in the
+   manifest (`check` fails without them).  Scanned pages (PCN page 3) are images: render with pdftoppm, do not trust pdftotext.  Ledger #393.
 1. **Unified tape.**  One bootable volume holds every OPS (`tapebuild/build-oi30.sh WORK`, `OBJ_REUSE=<tree with objects/ and SDFLIB/>` skips the 40-minute compile).  The file is
    `WORK/w/OI340700-v44boot.mmv` (the `-v44` one lacks the DEU critical formats).  Regression-fly it (an RTLS, an ECAL, a TAL) before it becomes the release tape.
    Anything in `~/workspace/PFS` is another repository's: change it only through a tool here (e.g. `build-oi30.sh` replaces PFS's CFSYSIN with the tool's).
@@ -44,7 +47,10 @@ from the environment (`PASSWORD0`..`PASSWORD3`: the OPS 0..3 volume archives, `P
    (files from the volume archive -> env variable), `starts`.
 10. **Gate.**  `package_mission.py MANIFEST check` (files tracked, digests present, no machine paths in the runner scripts), then a clean-clone run: a scratch
     `git worktree`, an empty `FLIGHTWIZARD_LOCAL`, the archives and textures only, one scenario of each kind headless on Linux; then one scenario on each peer machine.
-11. **Hand-off.**  List the finished encrypted files and the commands the owner runs; the mission is complete only after he has run some of it.
+11. **After integration, REGRESS BEFORE DEBUGGING.**  `package_mission.py MANIFEST regress` (= `gpc-causes.py checklist --tag=build:..,mission:..`) lists every fixed
+    cause tagged for the mission/build, each with a `verify` line; verify them one by one rather than debugging the same problems from scratch.  Tag every cause fixed
+    (`--tags="build:OI-30 mission:STS-117 phase:abort-landing site:XXX"`) and give it a `--verify` text when it is closed.
+12. **Hand-off.**  List the finished encrypted files and the commands the owner runs; the mission is complete only after he has run some of it.
 
 ## Constraints learned (so they are not found again)
 
@@ -53,3 +59,7 @@ from the environment (`PASSWORD0`..`PASSWORD3`: the OPS 0..3 volume archives, `P
 * The drivers must not need the build tree: on OI-30 `oi30_addr.is_oi30()` is true with `FLY_OI30_ADDRMAP` alone.
 * `fetch_assets.py` needs Pillow's tile tuples handled both ways (10 and 11); `--sites-only` skips the star, Earth, model and vehicle assets.
 * A restore of a capture on a different tape is refused with both digests in `simulatePASS.out`.
+* Landing at a non-KSC site: portview loads only the sites it is told (default ksc); a driver that flies a landing elsewhere must pass `--portview-site` (`fly_rndz134.py` does, from `FLY_LANDING_SITE`).  Check with the owner's first run that the site's runway shows.
+* Windows must not be re-laid out mid-run: nothing in a scenario may restart the simulation (`fly_return`'s TIG capture patches live); `windowLayout.restore_layout` skips windows already in place.
+* `portview.py --setup --status` reports each 500 m month; the wizard says up front when the flight month's terrain is not fully converted.
+* **One Earth for truth and picture.**  PASS's ellipsoid is Fischer 1960 (a = 20,925,741.4698 ft), not WGS-84 (95 ft smaller): `vehdyn.c`, `landaids.c` and `portview.py` EARTH_A must agree (`discretePanel/test_earth_constants.py`).  A pad capture's nav base stands 62.00 m above Fischer (STS-81: 64.10 m), eye about 145.8 ft above the pad surface; rebuild a pad capture whenever the datum changes.  Ledger #396.

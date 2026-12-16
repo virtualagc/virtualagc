@@ -727,6 +727,30 @@ flow, C changes un-gated).  Tape b35 (~/work/oi30/b35: R_GO_RAMP fix #386, ecal-
    landing mass (112,800 kg vs flown 199,305 lb); the 31 un-carried G3 #DG csects; Gabreski repeat count.  Phase 3 (STS-103, STS-1) must not
    start without the owner's confirmation.
 
+## Sync 2026-12-16: phase-2 and pad/Earth notes (from CLAUDE_LOG)
+
+* **Open-issue pass 2026-12-13.**  31 G3 #DG csects measured (ledger): only 9 hold flown cells (177), mostly E/W-display constants (#DGZNENT 81, #DGZVVER 60), #DGPBGPS 13,
+  #DGRRRCS 12; no symptom traces to them; a declaration-order mapper is the real fix.  DME-only TACAN flag (#384) is on branch claude/tacan-dme-only (470838310;
+  landaids.c trailing DME token, ecal-tacan.json marks EWN and GON; a later PCN also marks BOS and ACK): Cherry Point with EWN range-only still lands NKT32 Y+7 ft,
+  192.4 kt / 1.6 ft/s; Mac/Win11/WSL `make test` clean, flights pending, Pi pending.  Gabreski repeats (GPS to NAV, GON range-only): FOK24 X+6062 Y+1 192.6 kt / 1.0 ft/s
+  and X+6115 Y+1 192.8 / 1.0; three samples, all on the runway.
+* **Phase 2 is NOT complete until STS-117 on OI-30 is a wizard mission AND the owner has run it** (owner 2026-12-14).  Built (8356e2c6b / b7a96af07): `tools/missions/sts117.json`,
+  `tools/package_mission.py` (tiers/encrypt/snapshot-tiers/check), `discretePanel/wizard_sts117.py` + MISSIONS entry (ipl, prelaunch, launch, rtls KSC, tal ZZA, ecal
+  FOK/NTU/PSM/FMH/NKT/WAL from `tools/sites/sts117-*-sites.json`, coast, rendezvous, undock, landing EDW22; no return coast), flightwizard site_table scenarios and per-archive extras
+  (`oi30-addrmap.json` -> `FLY_OI30_ADDRMAP`), `oi30_addr.py` reading the shipped table (equal to the build-derived translation on all 37 addresses), `sts117_snapshots.sh`.
+  Tiers abridge cleanly on the OI-30 tape (same MC mapping).  #374 fixed (CRT format slots kept as SPARE).  The procedure is in MISSION-PACKAGING.md.
+* **b37 regression 2026-12-14** (b35 + CRT slots kept SPARE; fresh v37 captures, rate 3): RTLS KSC 194 kt/2.1 ft/s OK; ECAL FOK 190/1.1, NTU 190/1.4, PSM 190/1.4 OK; TAL ZZA 188/2.7 OK
+  (r37g; r37c, run in parallel with a texture download and stale ports, landed gearless); ECAL NKT failed twice on b37 (gearless, energy low from early TAEM) while b35 with a fresh capture
+  landed NKT 189/1.6; more NKT samples were running.  Orphaned MEDS2/groundstation processes of my own sweeps held ports 47000/49600 and broke a control run: kill orphans before runs.
+* **Pad height and Earth (2026-12-15/16; ledger #396).**  PASS's ellipsoid is Fischer 1960 (CGNCOM.hal:109), 95.1 ft larger than WGS-84; vehdyn/landaids moved to it in a092abf09,
+  portview now too (e61e473d5, `test_earth_constants.py`).  STS-117's ST6 snapshot is the 62.00 m capture (no PAD_ALT override); STS-134 and STS-81 pad sets were rebuilt on the post-12-12 binary
+  (19122c119: 62.00 m / 64.10 m above Fischer).  Eye 145.8 ft above the pad surface; the Orbiter Access Arm (147 ft above the pad, LC-39 sheet) and hatch scaled from HAER drawing sheet 6
+  suggest 150-153 ft, left unadjusted (arm levelness is an assumption, "nominally horizontal").  Not yet seen on screen; STS-81 launch from its new snapshot not yet flown.
+* **#397 (open, low priority):** a point of light (Venus/Jupiter?) 0.8-1.0 degrees inside textured ground near the horizon, visible for a while, winks out at GMT 173/21:13:47 (MET 013/21:35:42)
+  during the STS-117 Edwards approach; not the Earth shape.  `PORTVIEW_PROBE=1` (b475d2b99) logs the brightest point, Earth-pass transmittance and ground-row distance once a second; a first
+  run did not reproduce it (forward view looked at sky).  Next: a shader test harness, or replay with the owner's attitude.
+* **Abort-site/landing-site notes:** a driver landing away from KSC must pass `--portview-site`; windows must not be re-laid out mid-run; `portview.py --setup --status` reports month terrain.
+
 ## Related
 
 Ledger: no Mir entries yet.  Memory: [[reference-gps-to-nav-flown-procedures]] (the orbit-ops GPS procedures, relevant because 1997 had no GPS
