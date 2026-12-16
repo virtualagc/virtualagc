@@ -2335,7 +2335,7 @@ class Resources(object):
                                "uMoonEF", "uCTop", "uCGround", "uSiteOn", "uCamEnu", "uEfToEnu",
                                "uRingNear", "uRingFar", "uRing0", "uRing1", "uRing2", "uRing3",
                                "uPatchCount", "uPatch", "uPatch0", "uPatch1", "uPatch2",
-                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uRwyA", "uRwyB",
+                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
                                "uBm", "uBmAny", "uBmLayer")
@@ -2925,6 +2925,8 @@ uniform float uHgtMax;          // the highest ground, m from the site's height
 // The runway's pavement where the site has no aerial photograph (a TAL site on Sentinel-2's 10 m pixels): drawn from PASS's own thresholds.
 uniform vec4 uRwyA;             // centre east, north (m from the site); the unit vector along the runway, east, north
 uniform vec4 uRwyB;             // half length of the pavement incl. overruns, half width, shoulder width, half the threshold-to-threshold length (0: none)
+uniform vec4 uRwyC;             // 1 = concrete (the photograph's pavement is kept, only the paint is drawn); the designator at the -along end: digit, digit, letter (0 none, 1 L, 2 R, 3 C)
+uniform vec4 uRwyD;             // the designator at the +along end: digit, digit, letter, (unused)
 const float PI = 3.14159265358979;
 const float R_SUN = 6.957e8, R_MOON = 1.7374e6, AU = 1.495978707e11;
 // The fraction of a disk of angular radius a uncovered by a disk of radius b,
@@ -3018,6 +3020,34 @@ float stripe(float x, float c, float w, float pix) {
     return smoothstep(0.5 * w + pix, 0.5 * w - pix, abs(x - c));
 }
 
+
+// A 5x7 dot-matrix font for the runway designators: digits 0-9, then 10 = L, 11 = R, 12 = C.  Row 0 is the top; bit 4 the left column.
+const int FONT[91] = int[91](
+    14,17,19,21,25,17,14,   4,12,4,4,4,4,14,   14,17,1,2,4,8,31,   30,1,1,14,1,1,30,   2,6,10,18,31,2,2,
+    31,16,30,1,1,17,14,   6,8,16,30,17,17,14,   31,1,2,4,8,8,8,   14,17,17,14,17,17,14,   14,17,17,15,1,2,12,
+    16,16,16,16,16,16,31,   30,17,17,30,20,18,17,   15,16,16,16,16,16,15);
+float glyphAt(int g, vec2 cell) {                  // cell: x 0..5 to the right, y 0..7 down; 1 where the glyph is painted
+    if (cell.x < 0.0 || cell.x >= 5.0 || cell.y < 0.0 || cell.y >= 7.0) return 0.0;
+    int bits = FONT[g * 7 + int(cell.y)];
+    return float((bits >> (4 - int(cell.x))) & 1);
+}
+// The runway designator as a pilot landing there reads it: f metres in from the threshold, q to the pilot's right.  Numerals 18 m tall
+// (60 ft) 8.5 m wide, the letter below them (nearer the pilot).
+float designator(float f, float q, vec3 dg) {
+    const float cw = 1.7, ch = 2.6;                  // cell width, height (m)
+    float m = 0.0;
+    float fn = 69.0, fl = 45.0;                      // the nearer edge of the numerals, of the letter
+    // numerals: two glyphs side by side, centred
+    for (int k = 0; k < 2; k++) {
+        float q0 = (k == 0 ? -10.25 : 1.75);
+        int g = int(k == 0 ? dg.x : dg.y);
+        m = max(m, glyphAt(g, vec2((q - q0) / cw, (fn + 7.0 * ch - f) / ch)));
+    }
+    int lt = int(dg.z);
+    if (lt > 0) m = max(m, glyphAt(9 + lt, vec2((q + 4.25) / cw, (fl + 7.0 * ch - f) / ch)));
+    return m;
+}
+
 // THE RUNWAY, crisp.  The satellite's pixels are 10 m; at a rollout's eye height they are blurry blotches that do not even join up (owner,
 // 2026-12-02).  Asphalt and shoulders, the white edge lines and centreline, and the threshold bars, over whatever the imagery shows.
 vec3 runwaySurface(vec3 albedo, vec3 enu) {
@@ -3034,8 +3064,9 @@ vec3 runwaySurface(vec3 albedo, vec3 enu) {
     float fade = 1.0 - smoothstep(30.0, 150.0, pix);               // from high up the imagery is truer than a stripe 0.5 m wide
     vec3 asphalt = vec3(0.060, 0.060, 0.064);
     vec3 shoulder = vec3(0.150, 0.140, 0.120);
-    vec3 c = mix(albedo, shoulder, shld * 0.8);
-    c = mix(c, asphalt, pave * mix(0.55, 1.0, fade));
+    float cf = uRwyC.x;                                              // a concrete runway keeps the photograph's pavement
+    vec3 c = mix(albedo, shoulder, shld * 0.8 * (1.0 - cf));
+    c = mix(c, asphalt, pave * mix(0.55, 1.0, fade) * (1.0 - cf));
     // markings only between the thresholds (the overruns carry none)
     float between = smoothstep(th + pix, th - pix, abs(al));
     float ac = abs(cr), mark = 0.0;
@@ -3047,8 +3078,33 @@ vec3 runwaySurface(vec3 albedo, vec3 enu) {
     float bars = smoothstep(6.0 - pix, 6.0 + pix, fromThr) * smoothstep(36.0 + pix, 36.0 - pix, fromThr)
                * step(ac, hw - 3.0) * smoothstep(0.5 + pix / 3.6, 0.5 - pix / 3.6, fract(ac / 3.6));      // 1.8 m bars, 1.8 m gaps
     mark = max(mark, bars);
+    if (cf > 0.5) {
+        // aiming-point bars (305-351 m in, 9 m wide, 11 m off the centreline) and touchdown-zone pairs (152, 457, 610, 762 m)
+        float ac2 = ac;
+        float aim = smoothstep(305.0 - pix, 305.0 + pix, fromThr) * smoothstep(351.0 + pix, 351.0 - pix, fromThr)
+                  * smoothstep(11.0 - pix, 11.0 + pix, ac2) * smoothstep(20.0 + pix, 20.0 - pix, ac2);
+        mark = max(mark, aim);
+        for (int i = 0; i < 4; i++) {
+            float z0 = (i == 0 ? 152.0 : i == 1 ? 457.0 : i == 2 ? 610.0 : 762.0);
+            float tz = smoothstep(z0 - pix, z0 + pix, fromThr) * smoothstep(z0 + 22.0 + pix, z0 + 22.0 - pix, fromThr)
+                     * smoothstep(9.0 - pix, 9.0 + pix, ac2) * smoothstep(10.8 + pix, 10.8 - pix, ac2);
+            tz = max(tz, smoothstep(z0 - pix, z0 + pix, fromThr) * smoothstep(z0 + 22.0 + pix, z0 + 22.0 - pix, fromThr)
+                     * smoothstep(12.3 - pix, 12.3 + pix, ac2) * smoothstep(14.1 + pix, 14.1 - pix, ac2));
+            mark = max(mark, tz);
+        }
+        // the designators: pilot's frame (f in from the threshold, q to the right) at each end
+        float rt = (al < 0.0) ? -cr : cr;                           // right of a pilot landing on the nearer threshold
+        float f = th - abs(al);
+        vec3 dg = (al < 0.0) ? uRwyC.yzw : uRwyD.xyz;
+        float dm = 0.0;
+        for (int s = 0; s < 5; s++) {                                // five taps over the pixel's footprint
+            vec2 o = (s == 0 ? vec2(0.0) : s == 1 ? vec2(1.0, 1.0) : s == 2 ? vec2(-1.0, 1.0) : s == 3 ? vec2(1.0, -1.0) : vec2(-1.0, -1.0)) * 0.4 * pix;
+            dm += designator(f + o.x, rt + o.y, dg);
+        }
+        mark = max(mark, 0.2 * dm);
+    }
     mark *= pave * between * fade;
-    return mix(c, vec3(0.62, 0.62, 0.60), mark);
+    return mix(c, cf > 0.5 ? vec3(0.88, 0.88, 0.86) : vec3(0.62, 0.62, 0.60), mark);
 }
 
 vec3 siteImagery(vec3 albedo, float lon, float lat, vec3 enu, float water) {
@@ -3349,6 +3405,11 @@ PAVEMENT = {
     'ben': (0.56036454439163208, -0.13747072219848633, 0.56099367141723633, -0.13752233982086182, 30.48, 7.62, 304.8),
     'mrn': (0.6490897536277771, -0.09789806604385376, 0.64855778217315674, -0.098137855529785156, 22.86, 0.0, 0.0),
     'zza': (0.72716414928436279, -0.018216226249933243, 0.72745633125305176, -0.018890902400016785, 22.86, 0.0, 0.0),
+    # Edwards, the main runway 04/22 (today's 05R/23L), 300 ft wide, concrete: only its paint is drawn, over the photograph (the
+    # photograph's 1.3-m pixels blur the bars and numerals once the eye is low).  The thresholds are tools/sites/edw.json's (EDW 04 first),
+    # the designators as the 2007 imagery reads them: 04L and 22L.  The last three: concrete, designator at the first end, at the second.
+    'edw': (math.radians(34.896006), math.radians(-117.902177), math.radians(34.916291), math.radians(-117.862419), 45.72, 0.0, 0.0,
+            1.0, (0, 4, 1), (2, 2, 1)),
 }
 
 
@@ -3375,7 +3436,13 @@ def pavement_enu(pv, ef0, ef_to_enu, h):
     L = float(np.hypot(*d))
     u = d / L
     c = 0.5 * (a + b)
-    return np.array([[c[0], c[1], u[0], u[1]], [0.5 * L + pv[6], pv[4], pv[5], 0.5 * L]])
+    out = np.zeros((4, 4))
+    out[0] = [c[0], c[1], u[0], u[1]]
+    out[1] = [0.5 * L + pv[6], pv[4], pv[5], 0.5 * L]
+    if len(pv) > 7:
+        out[2] = [pv[7], *pv[8]]
+        out[3] = [*pv[9], 0.0]
+    return out
 
 
 # The TAL sites as BareSite draws them when their imagery is not installed (portview-optional.7z has it): name, the centre and
@@ -3453,7 +3520,7 @@ class Site(object):
         self.inv_r = (0.5 / (Nr + h), 0.5 / (Mr + h))
         # the pavement, if this site has no photograph of its own: ENU of PASS's thresholds
         pv = PAVEMENT.get(meta.get('site'))
-        self.rwy = pavement_enu(pv, self.ef, self.ef_to_enu, h) if pv is not None and not meta.get('fine') else np.zeros((2, 4))
+        self.rwy = pavement_enu(pv, self.ef, self.ef_to_enu, h) if pv is not None and (not meta.get('fine') or len(pv) > 7) else np.zeros((4, 4))
         # How far from the site its imagery matters: the outer ring's half extent on the ground, and a margin.
         # Beyond it the ground is Blue Marble anyway, so another site's imagery may take the GPU's memory.
         lon0, lat0, lon1, lat1 = meta['rings'][3]['bounds']
@@ -3780,6 +3847,8 @@ class EarthLayer(object):
             GL.glUniform1f(U["uSiteH"], site.height)
             GL.glUniform4f(U["uRwyA"], *[float(v) for v in site.rwy[0]])
             GL.glUniform4f(U["uRwyB"], *[float(v) for v in site.rwy[1]])
+            GL.glUniform4f(U["uRwyC"], *[float(v) for v in site.rwy[2]])
+            GL.glUniform4f(U["uRwyD"], *[float(v) for v in site.rwy[3]])
             GL.glUniform2f(U["uInvR"], *site.inv_r)
             GL.glUniform1f(U["uHgtMax"], res.hgtMax)
             GL.glUniform1iv(U["uPatchHgt"], 3, np.array(res.patchHgtLayer, np.int32))
