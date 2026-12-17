@@ -4,6 +4,7 @@
 # Filename:     buildLibraryPageShuttle.py
 # Purpose:	    Module for buildLibraryPage.py that's specific to the Shuttle.
 # Mod history:  2026-01-28 RSB  Split off from old buildLibraryPage.py.
+#               2026-12-15 RSB  Replaced potential "STS--" with "STS-".
 #
 from buildLibraryPageCommon import *
 
@@ -360,5 +361,5 @@ for entry in tableOfContentsSpec:
             entry["title"] = "STS-%d" % n
     if entry["anchor"].startswith("STS"):
         if "targets" not in entry:
-            entry["targets"] = [entry["anchor"].replace("STS", "STS-")]
+            entry["targets"] = [entry["anchor"].replace("STS", "STS-").replace("--","-")]
         entry["title"] = "Flight " + entry["title"]
