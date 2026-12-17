@@ -39,9 +39,9 @@ SRB_IGN = datetime.datetime(2007, 6, 8, 23, 38, 4, 12000, tzinfo=UTC)
 ET_SEP = datetime.datetime(2007, 6, 8, 23, 46, 50, 147000, tzinfo=UTC)
 OMS2_TIG = datetime.datetime(2007, 6, 9, 0, 16, 34, 200000, tzinfo=UTC)
 # The vehicle clock's start on STS-134/135 was T-5187.99 s, which puts the end of the IMU phase (and so the COUNT capture) at T-1177 s on STS-117.
-# OPS 101 PRO must be keyed before about T-1161.4 s on this tape (ledger #377: 0.02 deg PASS attitude error at SRB sep before, 0.06 deg -- ~200 arcsec
-# of platform misalignment -- after, a step at that time), and the COUNT phase spends 16 s on the day-of-launch uplink and ~35 s on the CRT timer
-# and MET adjust first.  The flight's own OPS 101 call was at T-20:00 (T-1200 s).  So the clock starts 130 s earlier: the capture is at T-1307 s.
+# The count then spends 16 s on the day-of-launch uplink and ~35 s on the CRT timer and MET adjust before OPS 101 PRO, so it came at about T-1130 s;
+# the flight's own call was at T-20:00 (T-1200 s).  Starting the clock 130 s earlier puts the capture at T-1307 s and OPS 101 at about T-1250 s.
+# (Ledger #377 first blamed the timer for a platform misalignment; it is a run-to-run variable, #403, whatever the count's timing.)
 COUNT_LEAD_S = 130.0
 CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99 + COUNT_LEAD_S)
 ORBITER_LB, ET_LB, SRB_LB = 270517.0, 1657157.0, 1298138.0
