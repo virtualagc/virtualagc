@@ -83,7 +83,8 @@ def check(missions, folders, plain, ask, volume_folders=()):
             name = c["snapshot_archive"]
             archive = next((os.path.join(f, name) for f in folders if os.path.isfile(os.path.join(f, name))), None)
             if archive is None:
-                print("%s: %s is not in %s: NOT CHECKED" % (m["id"], name, " or ".join(folders)))
+                print("%s: skipped -- no %s in %s (nothing was given to check for this mission; this says nothing about whether it changed)"
+                      % (m["id"], name, " or ".join(folders)))
                 continue
             print("%s: %s" % (m["id"], archive))
             with tempfile.TemporaryDirectory() as tmp:
