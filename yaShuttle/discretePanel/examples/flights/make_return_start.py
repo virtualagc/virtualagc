@@ -48,10 +48,12 @@ def main():
     ap.add_argument("--year", type=int, default=2011, help="the year of the flight (the vehicle's GMT counts days of it)")
     ap.add_argument("--norad", type=int, default=25544, help="the target's catalogue number (the boot's dummy START_REL)")
     ap.add_argument("--mission", help="a mission file for the fresh PASS's boot (fly_rndz134.py --mission): RNP, target, MET zero")
-    ap.add_argument("--burn", action="append", default=[], metavar="GMT,DV_FPS,PROP_LB",
+    ap.add_argument("--burn", action="append", default=[], metavar="GMT,DV_FPS,OMS_LB[,RCS_LB]",
                     help="an impulsive burn the coast carries over: GMT (seconds of the year), delta-V along the "
                          "velocity (ft/s, negative = retrograde), OMS propellant used (lb, half from each tank); "
-                         "STS-81's OMS-8 (020:13:53:53.2, 42.7 ft/s) is one")
+                         "STS-81's OMS-8 (020:13:53:53.2, 42.7 ft/s) is one.  An optional fourth field is the aft RCS "
+                         "propellant used (lb, half from each pod's tank), for an RCS burn such as STS-117's orbit "
+                         "adjust (172/20:46:05, 54.3 s +X, 14.8 ft/s)")
     ap.add_argument("--base-phase", default="uplink", help="the fresh boot's capture the physics is put on (sts134r-<phase>): "
                     "uplink for the return (fly_return --from ORBIT), ipl for a rendezvous start (fly_rndz134 --from UPLINK)")
     ap.add_argument("--out-name", default="sts134r-ready", help="the capture written (sts134r-ipl for a rendezvous start)")
@@ -82,7 +84,9 @@ def main():
     d = None
     src, here = a.sep3, src_unix
     for k, b in enumerate(sorted(a.burn, key=lambda x: float(x.split(",")[0]))):
-        gmt_b, dv_fps, prop_lb = (float(x) for x in b.split(","))
+        f = [float(x) for x in b.split(",")]
+        gmt_b, dv_fps, prop_lb = f[:3]
+        rcs_lb = f[3] if len(f) > 3 else 0.0
         t_b = calendar.timegm((a.year, 1, 1, 0, 0, 0)) + gmt_b - 86400.0
         part = os.path.join(a.out, "coasted-burn%d" % k)
         if os.path.exists(part):
@@ -96,8 +100,10 @@ def main():
         kg = prop_lb * LB_KG / 2.0
         v[19] -= kg
         v[20] -= kg
+        v[17] -= rcs_lb * LB_KG / 2.0          # the aft RCS tanks (left, right) for an RCS burn
+        v[18] -= rcs_lb * LB_KG / 2.0
         json.dump(d, open(os.path.join(part, "vehdyn.json"), "w"), indent=2)
-        print("burn at GMT %.1f: %.1f ft/s along the velocity, %.0f lb of OMS propellant" % (gmt_b, dv_fps, prop_lb), flush=True)
+        print("burn at GMT %.1f: %.1f ft/s along the velocity, %.0f lb of OMS propellant%s" % (gmt_b, dv_fps, prop_lb, ", %.0f lb of aft RCS" % rcs_lb if rcs_lb else ""), flush=True)
         src, here = part, t_b
     d = undock_coast.coast(src, gmt_unix - here, coasted, a.targets)
     v = d["vehdyn"]

@@ -66,9 +66,14 @@ if want un; then
 fi
 if want ret; then
   MASS3=88750
-  [ -e "$WORK/un/sts134r-sepx/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sepx/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4)")
+  # THE ORBIT ADJUST (Mission Report JSC-63978: 172/20:46:05, 54.3 s +X RCS, 14.8 ft/s, to 178.8 x 192.7 nmi "to enable an earlier Edwards landing"):
+  # without it the deorbit burn leaves a circular 183 nmi orbit, needs 361 ft/s and 193 s (flown 295.6 ft/s, 153.6 s) -- 760 lb of OMS propellant
+  # per engine too much at entry (ledger #401).  Impulsive at mid-burn (20:46:32 = 14935592 s of the year); RCS propellant m*(1-exp(-dv/Ve)),
+  # 90 t, Isp 280 s: 326 lb from the aft tanks.
+  OA_BURN=14935592,14.8,0,326
+  [ -e "$WORK/un/sts134r-sepx/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sepx/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4-147.9)")
   stage ret bash -c "cd '$F' && python3 -u make_return_start.py --sep3 '$WORK/un/sts134r-sepx' --out '$WORK/rt' --tape '$TIERS/S117-no136.mmv' \
-      --targets '$F/sts117-targets-undock.txt' --utc 2007-06-22T14:40:00 --year 2007 --norad 25544 --mission sts117-rndz.json --sim-props --mass-kg $MASS3 \
+      --targets '$F/sts117-targets-undock.txt' --utc 2007-06-22T14:40:00 --year 2007 --norad 25544 --mission sts117-rndz.json --sim-props --mass-kg $MASS3 --burn $OA_BURN \
       --port-base {PB} --rate 3 && FLY_DURATION=60000 RETURN_LAND_TIME=7200 FLY_LANDING_SITE=edw RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
       --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/rt' --port-base {PB} --rate 3 --crts 1 \
       --from ORBIT --to LAND"

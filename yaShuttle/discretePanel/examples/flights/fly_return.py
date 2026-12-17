@@ -410,6 +410,8 @@ def apply_mission_return(path):
         args += ["--rei", str(m["rei"])]
     if "runway_slot" in m:
         args += ["--runway", str(m["runway_slot"])]
+    if "max_crossrange" in m:
+        args += ["--max-crossrange", str(m["max_crossrange"])]       # the flown opportunity's crossrange may exceed the planner's 550 n.mi.
     Return.DEORBIT_ARGS = args
     if "runway" in m:
         os.environ["FLY_LANDING_RUNWAY"] = str(m["runway"])
