@@ -810,26 +810,32 @@ class Flight:
                             "--rate", "%g" % self.a.rate, "--only", ops],
                            check=True)
             self.wait_sim(3)
-        # OI-30: the SPEC 2 ITEM 17 countdown-timer setup before OPS 101 leaves OPS 1's prelaunch IMU alignment ~180 arcsec out (ledger #377,
-        # measured 2026-12-12, nominal ascents restored from the COUNT capture, PASS nav vs truth at insertion: timer + MET steps
-        # +5,394 ft / +23.5 ft/s; MET steps only skipped +4,903 / +20.7; timer skipped +20 ft / +0.22 ft/s, both at T-1292 and T-1160;
-        # OPS 101 timing is NOT the cause).  The timer only drives CRT 1's header countdown, so OI-30 builds leave it out unless
-        # FLY_CRT_TIMER=1 asks for it (to investigate); the MET adjust is inside it and goes with it.
-        if oi30_addr.is_oi30() and not os.environ.get("FLY_CRT_TIMER"):
-            os.environ["FLY_NO_CRT_TIMER"] = "1"
+        # LEDGER #377 (corrected 2026-12-17): the CRT timer was left out on OI-30 because every ascent restored from the COUNT capture with it
+        # ended with ~200 arcsec of platform misalignment.  The timer was innocent: its steps (and the MET adjust) cost 20-35 s, and on this
+        # tape OPS 101 PRO has to be keyed before about T-1161 s -- a no-timer run keyed 0.2 s later gave the same error (0.06 deg against 0.02 at
+        # SRB separation, PASS attitude vs truth), and COUNT TO +-14 s changed nothing.  The flight file's "ops101_latest_s" is that limit with
+        # margin; its clock start (make_sts117_flight.py COUNT_LEAD_S) puts the COUNT capture early enough for the uplink, the timer and
+        # the MET adjust to finish before it.  FLY_NO_CRT_TIMER=1 still leaves the timer out.
         if not os.environ.get("FLY_NO_CRT_TIMER"):
             # THE CRT COUNTDOWN TIMER, set up as the T-3:00 hold's "CRT Countdown Timer Setup" (KSC OMI S0007.200 16-168..170, S0017.200
             # 16-416..418) has the CDPS console engineer do it, here in OPS 9: SPEC 2 (the TIME display), ITEM 17 (COUNT TO) + the
             # anticipated GMT of liftoff HH MM SS, RESUME.  In MM 101 the launch sequencer then runs the timer down to SRB ignition and
             # CRT 1's header shows it on its second line (STS-83-0020V1-34 4.1.2.1).  FLY_NO_CRT_TIMER=1 leaves it out.
-            gl = int(GMTLO) % 86400
+            gl = (int(GMTLO) + int(os.environ.get("FLY_CRT_COUNT_TO_OFFSET", "0"))) % 86400     # dev: ledger #377 bisection
             hms_keys = " + ".join(" ".join("%02d" % v) for v in (gl // 3600, gl % 3600 // 60, gl % 60))
             # ITEM 2 EXEC selects MET for the first line (KSC OMI S0007VL4 49-360..362 "MET 2*"): prelaunch MET is held equal to GMT (the
             # countdown's GMT AND MET ADJUST), so the line reads GMT until SRB ignition zeroes MET (JSC-10559 Ascent/Aborts 3.2).
             sel = not os.environ.get("FLY_NO_MET_SELECT")
-            self.play("+1     keys SPEC 2 PRO\n+6     keys ITEM 1 7 + %s EXEC\n%s" % (hms_keys, "+6     keys ITEM 2 EXEC\n" if sel else "")
+            if os.environ.get("FLY_TIMER_SPEC2_ONLY"):       # dev: ledger #377 bisection -- visit SPEC 2 and leave, enter nothing
+                self.play("+1     keys SPEC 2 PRO\n+6     keys RESUME\n", "crt-timer")
+                sel = False
+            else:
+              self.play("+1     keys SPEC 2 PRO\n+6     keys ITEM 1 7 + %s EXEC\n%s" % (hms_keys, "+6     keys ITEM 2 EXEC\n" if sel else "")
                       + ("" if sel else "+6     keys RESUME\n"), "crt-timer")
             self.script_done("crt-timer", 60)
+            if os.environ.get("FLY_CRT1_CHECK"):
+                self.wait_sim(3)
+                self.say("CRT 1 after the timer step:\n" + self.crt1_text())
             if sel:
                 # GMT AND MET ADJUST (S0007VL4 49-413..415): the vehicle's MET starts wherever its clock was started, so the ground makes it
                 # equal GMT with the MET delta update, SPEC 2 items 28-31 staged and ITEM 32 EXEC to apply.  FLY_NO_MET_ADJUST=1 leaves MET as it is.
@@ -857,9 +863,12 @@ class Flight:
                     self.play("+1     keys RESUME\n", "crt-timer-end")
                     self.script_done("crt-timer-end", 60)
             self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
-        if self.truth()["gmt"] > T0 - 1065:      # measured 2026-12-07: T-1071 good, T-1053 bad (ledger #370)
-            self.say("WARNING: OPS 101 PRO this late (after T-1065 s; this is T-%.0f s) misses OPS 1's IMU alignment torque-out; the navigation will be off (ledger #369)"
-                     % (T0 - self.truth()["gmt"]))
+        latest = float(FL.get("ops101_latest_s", 1065))     # STS-134: measured 2026-12-07, T-1071 good, T-1053 bad (ledger #370); STS-117: T-1161 (ledger #377)
+        if self.truth()["gmt"] > T0 - latest:
+            self.say("WARNING: OPS 101 PRO this late (after T-%.0f s; this is T-%.0f s) misses OPS 1's IMU alignment; the navigation will be off (ledger #369, #377)"
+                     % (latest, T0 - self.truth()["gmt"]))
+        if os.environ.get("FLY_OPS9_PAD_S"):                 # dev: ledger #377 bisection -- idle in OPS 9 before OPS 101 PRO
+            self.wait_sim(float(os.environ["FLY_OPS9_PAD_S"]))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
         if os.environ.get("FLY_CRT1_CHECK"):

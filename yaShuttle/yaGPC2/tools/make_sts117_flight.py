@@ -38,7 +38,12 @@ FT_LB_G = 32.174
 SRB_IGN = datetime.datetime(2007, 6, 8, 23, 38, 4, 12000, tzinfo=UTC)
 ET_SEP = datetime.datetime(2007, 6, 8, 23, 46, 50, 147000, tzinfo=UTC)
 OMS2_TIG = datetime.datetime(2007, 6, 9, 0, 16, 34, 200000, tzinfo=UTC)
-CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99)      # the vehicle clock's start on STS-134/135, as make_sts081_flight.py
+# The vehicle clock's start on STS-134/135 was T-5187.99 s, which puts the end of the IMU phase (and so the COUNT capture) at T-1177 s on STS-117.
+# OPS 101 PRO must be keyed before about T-1161.4 s on this tape (ledger #377: 0.02 deg PASS attitude error at SRB sep before, 0.06 deg -- ~200 arcsec
+# of platform misalignment -- after, a step at that time), and the COUNT phase spends 16 s on the day-of-launch uplink and ~35 s on the CRT timer
+# and MET adjust first.  The flight's own OPS 101 call was at T-20:00 (T-1200 s).  So the clock starts 130 s earlier: the capture is at T-1307 s.
+COUNT_LEAD_S = 130.0
+CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99 + COUNT_LEAD_S)
 ORBITER_LB, ET_LB, SRB_LB = 270517.0, 1657157.0, 1298138.0
 TAPE_ET_LB = 1662224.0           # the tape's default ET (sts135's MASS_VEHICLE_ET shift), as in make_sts081_flight.py
 MECO_VDMAG = 25818.5             # the flown MECO VI, ft/s (Missions Summary); the sim's own cutoff bias is to be measured on the first run
@@ -170,7 +175,7 @@ def main():
         if not a.tag:
             sys.exit("make_sts117_flight: --liftoff-shift needs --tag (it must not overwrite the as-flown files)")
         SRB_IGN = SRB_IGN + datetime.timedelta(seconds=a.liftoff_shift)
-        CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99)
+        CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99 + COUNT_LEAD_S)
     pre = "sts117-" + a.tag + "-" if a.tag else "sts117-"
     inc, node, t_in, setep, off, iss_set = iss_plane(a.iss_tle)
     lead = a.node_lead if a.node_lead is not None else node_lead(iss_set)

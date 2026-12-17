@@ -57,6 +57,9 @@ def main():
     ap.add_argument("--base-phase", default="uplink", help="the fresh boot's capture the physics is put on (sts134r-<phase>): "
                     "uplink for the return (fly_return --from ORBIT), ipl for a rendezvous start (fly_rndz134 --from UPLINK)")
     ap.add_argument("--out-name", default="sts134r-ready", help="the capture written (sts134r-ipl for a rendezvous start)")
+    ap.add_argument("--oms-lb", metavar="L,R", help="the OMS propellant (lb, left and right pod) at the end of the coast, replacing what the SEP3 "
+                    "capture carried (the mission file's \"return_oms_lb\"): the flown quantity at the start of the deorbit preparations; the "
+                    "mass moves by the difference (ledger #401)")
     ap.add_argument("--mass-kg", type=float, help="with --sim-props: the total mass (kg) at the end of the coast, the tanks as carried")
     ap.add_argument("--sim-props", action="store_true",
                     help="keep the simulation's own propellant and mass (STS-134's are the Mission Report's, below)")
@@ -107,6 +110,15 @@ def main():
         src, here = part, t_b
     d = undock_coast.coast(src, gmt_unix - here, coasted, a.targets)
     v = d["vehdyn"]
+    if a.oms_lb:
+        want = [float(x) * LB_KG for x in a.oms_lb.split(",")]
+        gone = (v[19] - want[0]) + (v[20] - want[1])
+        print("OMS propellant at the end of the coast: carried %.0f / %.0f lb -> the Mission Report's %s lb (%+.0f kg)"
+              % (v[19] / LB_KG, v[20] / LB_KG, a.oms_lb, -gone), flush=True)
+        v[19], v[20] = want
+        json.dump(d, open(os.path.join(coasted, "vehdyn.json"), "w"), indent=2)
+        if a.mass_kg:
+            a.mass_kg -= gone
     # THE TANKS AND THE MASS ARE THE REPORT'S, not the simulation's residuals from the legs before it (owner,
     # 2026-10-18: the pre-ISS and post-ISS runs are independent, and runs differ from one another so that no
     # set of them gives a unique value; c1's off-nominal chain left the forward RCS EMPTY at SEP3 and the
