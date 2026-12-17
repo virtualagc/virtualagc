@@ -47,6 +47,10 @@ def main():
             r = subprocess.run([sys.executable, os.path.join(top, "yaShuttle", "discretePanel", "flightwizard.py"), "--scrub-check", tmp],
                                stdin=subprocess.DEVNULL)
             if r.returncode:
+                missing = [v for v in ("PASSWORD0", "PASSWORD1", "PASSWORD2", "PASSWORD3") if not os.environ.get(v)]
+                if missing:       # the usual cause outside a developer's login shell (a git GUI, cron): the volumes could not be opened at all
+                    sys.exit("push_guard: PUSH STOPPED: %s in commit %s was NOT CHECKED -- %s not set in this environment, so the encrypted volumes "
+                             "could not be opened (this is not a scrub failure).  Push from a shell that has them." % (name, commit[:9], ", ".join(missing)))
                 sys.exit("push_guard: PUSH STOPPED: %s in commit %s did not pass the scrub check" % (name, commit[:9]))
 
 
