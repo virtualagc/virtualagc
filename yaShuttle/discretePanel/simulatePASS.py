@@ -2190,6 +2190,17 @@ def main():
     for script in ("MEDS2.py", "panelO6.py", "stsKeyboard.py", "cam.py"):
         if not os.path.isfile(os.path.join(HERE, script)):
             sys.exit("simulatePASS: %s is missing from %s" % (script, HERE))
+    # A run on a yaGPC2 older than its sources silently lacks every C fix since it was built (owner's STS-117 landing of 2026-12-16 ran a
+    # Dec 9 binary against Dec 13 sources).  Only the in-tree build is checked; --yagpc is the caller's own.
+    if not args.yagpc:
+        try:
+            src_dir = os.path.join(YAGPC_DIR, "src")
+            newest = max((os.path.getmtime(os.path.join(src_dir, f)) for f in os.listdir(src_dir) if f.endswith((".c", ".h"))), default=0)
+            if newest > os.path.getmtime(exe) + 1:
+                print("simulatePASS: WARNING -- %s is OLDER than the sources in %s; it lacks every C change since it was built. "
+                      "Run `make` in %s first." % (exe, src_dir, YAGPC_DIR), flush=True)
+        except OSError:
+            pass
 
     busy = running_conflicts(args.port_base)
     if busy:
