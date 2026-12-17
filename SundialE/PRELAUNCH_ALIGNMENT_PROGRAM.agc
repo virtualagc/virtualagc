@@ -14,6 +14,7 @@
 ##              2023-07-12 MAS  Changed an unused constant to a TC GRABWAIT,
 ##                              and a WANGI reference to XSM1 +16D, based on
 ##                              disassembly of equivalent code in Aurora 88.
+##              2026-12-15 MAS  Changed CAF XSM1 to CA XSM1 in PRLSAVE.
 
                 BANK    15
                 EBANK=  XSM
@@ -486,7 +487,7 @@ PRELEXIT        TC      BANKCALL
 PRLSAVE         CAF     DEC43           # SAVE CURRENT VARIABLES FOR RESTARTS
                 TS      MPAC
                 INDEX   MPAC
-                CAF     XSM1
+                CA      XSM1
                 INDEX   MPAC
                 TS      PTEMP
                 CCS     MPAC
@@ -646,7 +647,7 @@ PROC1           SSP     SLOAD*
 
 ## MAS 2023: The following routine is a patch added as what we believe to
 ## be the only difference between Sundial D and Sundial E. It was added
-## to account for the missing INHINT before the original SPITYGRO scheduling.
+## to account for the missing INHINT before the original SPITGYRO scheduling.
 
 GOSPITGY        INHINT
                 CAF     PRIO26

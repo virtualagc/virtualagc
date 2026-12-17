@@ -12,6 +12,7 @@
 ## Website:     www.ibiblio.org/apollo/index.html
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
+##              2026-12-15 MAS  Corrected the CSMLAB matrix comments.
 
 
                 BANK    6
@@ -653,9 +654,9 @@ CSMLAB          TC      INTPRET
 
                 STORE   XNB             # *XNB*   *1    0    0* *V*
                 STOVL   STARAD          # *   *   *           * * *
-                        YUNIT           # *YNB* = *0    0    1* *S*
+                        YUNIT           # *YNB* = *0    0   -1* *S*
                 STORE   ZNB             # *   *   *           * * *
-                STORE   STARAD +12D     # *ZNB*   *0   -1    0* *E*
+                STORE   STARAD +12D     # *ZNB*   *0    1    0* *E*
                 EXIT
 
                 CS      POSITON
@@ -667,9 +668,9 @@ CSMLAB          TC      INTPRET
                 TC      INTPRET
                 VLOAD   VCOMP
                         XNB
-                PDVL                    # *XNB*   * 0   -1    0* *V*
+                PDVL                    # *XNB*   * 0    1    0* *V*
                         ZNB             # *   *   *            * * *
-                STORE   XNB             # *YNB* = * 0    0    1* *S*
+                STORE   XNB             # *YNB* = * 0    0   -1* *S*
                 STOVL   STARAD          # *   *   *            * * *
                 STADR                   # *ZNB*   *-1    0    0* * *
                 STORE   ZNB

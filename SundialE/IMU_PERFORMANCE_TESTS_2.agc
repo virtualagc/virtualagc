@@ -12,6 +12,8 @@
 ## Website:     www.ibiblio.org/apollo/index.html
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
+##              2026-12-15 MAS  Added names and better comments for the stubs
+##                              that jump to erasable.
 
 
                 BANK    17
@@ -1098,18 +1100,19 @@ LABNBVER        2DEC    .4194335
 
 DEC13           DEC     13
 
-## MAS 2023: The following two functions are unreferenced, and appear
-## to be broken. It is unclear what their original purpose was.
-U17,3706        CAF     BIT11
+## MAS 2026: The following two stubs appear in no other ropes, and
+## appear to be entry points for jumping into two of the main divisions
+## of erasable memory. The names are guesses.
+AMEMJUMP        CAF     BIT11		
                 TS      EBANK
-                INDEX   QCSI
-                TC      QCSI
+                INDEX   AMEMORY
+                TC      AMEMORY
 
-U17,3712        CAF     BIT11
+BMEMJUMP        CAF     BIT11
                 AD      BIT9
                 TS      EBANK
-                INDEX   GENPL
-                TC      GENPL
+                INDEX   BMEMORY
+                TC      BMEMORY
 
 VALMIS          TC      PHASCHNG
                 OCT     00000

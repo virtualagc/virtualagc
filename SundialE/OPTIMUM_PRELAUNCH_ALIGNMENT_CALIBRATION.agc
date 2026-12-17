@@ -12,6 +12,8 @@
 ## Website:     www.ibiblio.org/apollo/index.html
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
+##              2026-12-15 MAS  Corrected some erasable references (BLAC +12D,2
+##                              instead of WPLATO,2; FILDELVZ instead of SAVE).
 
 
 # THIS PROGRAM USES A VERTICAL,SOUTH,EAST COORDINATE SYSTEM FOR PIPAS
@@ -377,7 +379,7 @@ BOOP            DLOAD*  DMPR
                         X1
                 STODL   BPLAC +6,2
                 COS
-                STORE   WPLATO,2        # COSINES
+                STORE   BPLAC +12D,2    # COSINES
                 TIX,2
                         BOOP
                 DLOAD   SL2
@@ -880,7 +882,7 @@ RESETGTS        CAF     ZERO
                 TS      ANGY +1
                 TS      ANGZ
                 TS      ANGZ +1
-                TS      SAVE
+                TS      FILDELVZ
                 CS      A
                 TS      GEOCOMPS
                 TC      GOAGAIN

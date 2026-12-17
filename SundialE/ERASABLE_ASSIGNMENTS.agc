@@ -12,6 +12,7 @@
 ## Website:     www.ibiblio.org/apollo/index.html
 ## Mod history: 2023-06-22 MAS  Created from Aurora 12.
 ##              2023-06-30 MAS  Updated for Sundial E.
+##              2026-12-15 MAS  Replaced PIPAN and PIPAE with INTVEC.
 
 
 A               EQUALS  0
@@ -719,9 +720,8 @@ ANGZ            EQUALS  AINLA +28D      # EAST AXIS
 INTZ            EQUALS  AINLA +30D      # EAST PIP I
 ANGY            EQUALS  AINLA +32D      # SOUTH
 ANGX            EQUALS  AINLA +34D      # VE
-PIPAN           EQUALS  AINLA +36D
+INTVEC          EQUALS  AINLA +36D
 DRIFTO          EQUALS  AINLA +36D      # VERT
-PIPAE           EQUALS  AINLA +38D
 DRIFTI          EQUALS  AINLA +38D      # SOU
 DRIFTT          EQUALS  AINLA +40D      # EAST AX
 VLAUN           EQUALS  AINLA +42D      # LAUNCH
