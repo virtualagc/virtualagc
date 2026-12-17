@@ -45,7 +45,7 @@ def main():
                 fh.write(git("cat-file", "blob", blob))
             print("push_guard: checking %s as of %s" % (name, commit[:9]), flush=True)
             r = subprocess.run([sys.executable, os.path.join(top, "yaShuttle", "discretePanel", "flightwizard.py"), "--scrub-check", tmp],
-                               stdin=subprocess.DEVNULL)
+                               stdin=subprocess.DEVNULL, env=dict(os.environ, PUSH_GUARD="1"))
             if r.returncode:
                 missing = [v for v in ("PASSWORD0", "PASSWORD1", "PASSWORD2", "PASSWORD3") if not os.environ.get(v)]
                 if missing:       # the usual cause outside a developer's login shell (a git GUI, cron): the volumes could not be opened at all
