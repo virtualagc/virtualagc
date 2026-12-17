@@ -65,6 +65,7 @@
  *              2024-05-21 RSB  Added Comanche 72.
  *              2025-01-11 RSB  Added a Tic-tac-toe "mission".
  *              2026-12-07 RSB  Added Solarium 54.
+ *              2026-12-17 RSB  Added Sundial D.
  *
  * This file was originally generated using the wxGlade RAD program.
  * However, it is now maintained entirely manually, and any ability to
@@ -139,6 +140,7 @@ enum
   ID_APOLLO4CMBUTTON,
   ID_APOLLO5LMBUTTON,
   ID_APOLLO6CMBUTTON,
+  ID_SUNDIALDCMBUTTON,
   ID_SUNDIALECMBUTTON,
   ID_APOLLO7CMBUTTON,
   ID_APOLLO8CMBUTTON,

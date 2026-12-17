@@ -121,7 +121,7 @@
  *          	2020-07-23 RSB  Added Sundance XXX.
  *          	2020-08-13 RSB  Updated Apollo 9 LM support to use Sundance306ish (phase 2
  *          	                reconstruction of Sundance 306) in place of SundanceXXX
- *          	                (phase 1 reconstrunction).
+ *          	                (phase 1 reconstruction).
  *          	2020-12-05 RSB  Added Comanche 44 and 45, though 45 isn't available yet, so
  *          	                it isn't enabled.
  *              2020-12-24 RSB  Enabled Comanche 45 and 45/2.  Also, filled in the details for
@@ -204,6 +204,7 @@
  *              		to be identical, but Solarium055 was
  *              		nevertheless used for Apollo 4 and 6, while
  *              		Solarium054 was not flown at all.
+ *              2026-12-17 RSB	Added Sundial D.
  *
  * This file was originally generated using the wxGlade RAD program.
  * However, it is now maintained entirely manually, and cannot be managed
@@ -325,6 +326,9 @@ static missionAlloc_t missionConstants[ID_AGCCUSTOMBUTTON
             { "Apollo 6 Command Module", "Solarium055/MAIN.agc.html",
                 "Click this to select the unmanned Apollo 6 Block 1 CM mission, running software SOLARIUM 55.",
 		ENABLED, CM, BLOCK1, TELEMETRY_PERIPHERALS, "Solarium055", "CM0.ini" },
+	    { "Sundial D (CM)", "SundialD/MAIN.agc.html",
+		"Click this to select Sundial D: intended for the 2TV-1 mission, but replaced by Sundial E.",
+		ENABLED, CM, BLOCK2, PERIPHERALS, "SundialD", "CM.ini" },
             { "2TV-1 Command Module", "SundialE/MAIN.agc.html",
                 "Click this to select the 2TV-1 mission, running software Sundial E.",
 		ENABLED, CM, BLOCK2, PERIPHERALS, "SundialE", "CM.ini" },
@@ -965,6 +969,7 @@ EVT_RADIOBUTTON(ID_SOLARIUM54BUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO4CMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO5LMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO6CMBUTTON, VirtualAGC::ConsistencyEvent)
+EVT_RADIOBUTTON(ID_SUNDIALDCMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_SUNDIALECMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO7CMBUTTON, VirtualAGC::ConsistencyEvent)
 EVT_RADIOBUTTON(ID_APOLLO8CMBUTTON, VirtualAGC::ConsistencyEvent)
