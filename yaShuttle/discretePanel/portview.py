@@ -4032,6 +4032,29 @@ def geodetic_ef(lat, lon, h):
                      (n * (1.0 - e2) + h) * math.sin(lat)])
 
 
+def pick_lit_runway(o_ef, height, current):
+    """The runway being landed on, for --lit-runway auto.  Choosing the threshold nearer the eye flipped the choice at the
+    middle of the rollout (2026-12-18, an RTLS to runway 15: the eye passed the midpoint, 33 was taken, and the floodlights
+    at the head of the lit runway jumped to the far end, the one the Orbiter was rolling toward).  Instead: keep the current
+    runway while the eye is on it or its approach (from 30 km before the threshold to 3 km past the far end); otherwise take
+    the nearer threshold of the runways the eye is on the approach side of (not yet past their threshold, 0.5 km of slack),
+    and failing that the nearer threshold."""
+    ef = {r: geodetic_ef(SLF_THRESHOLDS[r][0], SLF_THRESHOLDS[r][1], height) for r in SLF_THRESHOLDS}
+    along, dist = {}, {}
+    for r in SLF_THRESHOLDS:
+        other = '33' if r == '15' else '15'
+        u = ef[other] - ef[r]
+        length = float(np.linalg.norm(u))
+        along[r] = (float(np.dot(o_ef - ef[r], u / length)), length)         # metres past the threshold, runway length
+        dist[r] = float(np.linalg.norm(o_ef - ef[r]))
+    if current in along:
+        sc, lc = along[current]
+        if -30e3 < sc < lc + 3e3:
+            return current
+    ahead = [r for r in along if along[r][0] < 500.0]
+    return min(ahead or list(dist), key=lambda r: dist[r])
+
+
 class SlfLights(object):
     """The lit runway's lamps in the site's east-north-up frame (m) and in Earth-fixed: position, colour, peak
     candela, aim and beam exponent (negative: both ways along the aim, as a runway edge lamp)."""
@@ -4177,10 +4200,8 @@ class LampLayer(PointLayer):
         o_ef = m @ view_eye(view, fs)
         if np.linalg.norm(o_ef - site.ef) > 80e3:
             return
-        if RUNWAY_LIGHTS.get('auto'):                        # the runway being landed on: the threshold nearer the eye
-            near = min(SLF_THRESHOLDS, key=lambda r: float(np.linalg.norm(
-                geodetic_ef(SLF_THRESHOLDS[r][0], SLF_THRESHOLDS[r][1], site.height) - o_ef)))
-            RUNWAY_LIGHTS['runway'] = near
+        if RUNWAY_LIGHTS.get('auto'):                        # the runway being landed on
+            RUNWAY_LIGHTS['runway'] = pick_lit_runway(o_ef, site.height, RUNWAY_LIGHTS['runway'])
         lamps = slf_lights(site)
         rel = lamps.pos_ef - o_ef
         d = np.linalg.norm(rel, axis=1)
