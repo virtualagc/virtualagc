@@ -1566,6 +1566,12 @@ class Flight:
                 a = base + 2 * i
                 lines.append("%05X %04X %04X\n" % (a, old >> 16, new >> 16))
                 lines.append("%05X %04X %04X\n" % (a + 1, old & 0xFFFF, new & 0xFFFF))
+        # the labels that sit beside the lines move with them: CGZV_TRAJ_CHAR_VEC entries 3 ("-RTLS", (359,147)) and 4 ("-GO", (275,61)), by their
+        # Y (halfword address 0xF0DE + 2 x element index); left where they were, "-RTLS" printed over the trailing "2" of the "2 E/O" row
+        for idx, y in ((5, 147), (7, 61)):
+            old, new = self.ibm_float(y), self.ibm_float(round(self.TRAJ_A * y + self.TRAJ_B))
+            lines.append("%05X %04X %04X\n" % (0xF0DE + 2 * idx, old >> 16, new >> 16))
+            lines.append("%05X %04X %04X\n" % (0xF0DE + 2 * idx + 1, old & 0xFFFF, new & 0xFFFF))
         old, new = self.ibm_float(self.TRAJ_BIAS_WAS), self.ibm_float(self.TRAJ_BIAS_WAS + self.TRAJ_SYM_DY)
         lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR, old >> 16, new >> 16))
         lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR + 1, old & 0xFFFF, new & 0xFFFF))
