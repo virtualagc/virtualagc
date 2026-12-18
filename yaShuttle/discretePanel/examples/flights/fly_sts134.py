@@ -1567,7 +1567,14 @@ class Flight:
         old, new = self.ibm_float(self.TRAJ_BIAS_WAS), self.ibm_float(self.TRAJ_BIAS_WAS + self.TRAJ_SYM_DY)
         lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR, old >> 16, new >> 16))
         lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR + 1, old & 0xFFFF, new & 0xFFFF))
-        self.patch_memory("".join(lines), "TRAJ corridor and symbol bias (CGZV_VECTOR_SEG, CGZV_R2_Y_BIAS_PASS, ledger #404)")
+        res = self.patch_memory("".join(lines), "TRAJ corridor and symbol bias (CGZV_VECTOR_SEG, CGZV_R2_Y_BIAS_PASS, ledger #404)")
+        if res and res[0] and not os.environ.get("FLY_NO_TRAJ_REFRESH"):
+            # the page was drawn from the defaults when the OPS loaded, and its lines are sent only on a demand update (CG1011's DMDUPD).  A
+            # RESUME alone leaves the page showing (tested 2026-12-18); SPEC 6 PRO then RESUME, as the owner keys it, brings the major mode
+            # display back as a fresh one, drawn from the new corridor.
+            self.play("+1     keys SPEC 6 PRO\n+4     keys RESUME\n", "traj-refresh")
+            self.script_done("traj-refresh", 40)
+            self.say("crew: SPEC 6 PRO, RESUME (the TRAJ page redrawn from the new corridor)")
 
     def adta_h_workaround(self, g16):
         """FLY_ADTA_H_PATCH=1 (OI-30 builds): SPEC 50 ITEM 25 never reaches GKFHOR on OI-30 (a break at its entry never fires for items 22-27 and
