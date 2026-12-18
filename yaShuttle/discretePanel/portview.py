@@ -1102,6 +1102,15 @@ class TruthFeed(QtCore.QObject):
                     h = s.t - prev.t
                     s.a = (s.v - prev.v) / h
                     s.v_seen = (s.r - prev.r) / h + 0.5 * s.a * h     # at s.t
+                    # Two datagrams a few hundredths of a second apart that put the vehicle far apart (the state
+                    # loading at the start of a run, a restore) are a jump, not a velocity: carried forward by it
+                    # (5.5e8 ft/s seen) the eye left the pad, which dropped the pad's imagery for the landing
+                    # site's.  The positions' velocity differs from the packet's by metres per second at most
+                    # (1.5 m/s on the pad), and no vehicle here accelerates at 100 g.
+                    if float(np.linalg.norm(s.v_seen - s.v)) > 100.0:
+                        s.v_seen = None
+                    if float(np.linalg.norm(s.a)) > 1000.0:
+                        s.a = None
                 self.clock.datagram(s.t, wall)
                 self.latest, self.latestAt = s, wall
 
