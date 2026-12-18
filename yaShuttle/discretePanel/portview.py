@@ -793,6 +793,12 @@ class Truth(object):
         # The centre of mass r and v describe, from the dry CG, body axes (m):
         # the whole stack's on the pad and in ascent; moves with propellant.
         s.cg = np.array(v[27:30]) if n >= 30 else np.zeros(3)
+        # A packet sent before the vehicle model has a state (seen at the start of a run: position 1,500 km below the
+        # surface, 170,000 km/s) is no pose.  Taking it moved the eye away from the pad, so the pad's imagery was
+        # dropped for the landing site's and the launch showed flat colour and a bare gantry.
+        rn, vn = float(np.linalg.norm(s.r)), float(np.linalg.norm(s.v))
+        if not (5.0e6 < rn < 1.0e9 and vn < 5.0e4):
+            return None
         s.a = None                     # acceleration, from successive datagrams
         s.v_seen = None                # velocity, as the positions show it
         return s
