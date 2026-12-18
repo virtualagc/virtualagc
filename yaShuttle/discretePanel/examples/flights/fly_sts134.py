@@ -871,6 +871,7 @@ class Flight:
             self.wait_sim(float(os.environ["FLY_OPS9_PAD_S"]))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
+        self.traj_corridor()
         if os.environ.get("FLY_CRT1_CHECK"):
             for _ in range(3):
                 self.wait_sim(20)
@@ -1015,6 +1016,9 @@ class Flight:
                                   "+3     switch abort_mode OFF\n" % getattr(self.a, "abort", None), "abort")
                     self.say("crew: %s seen; ABORT MODE %s, ABORT pb" % (m.group(0), getattr(self.a, "abort", None)))
                     aborted = True
+                    if getattr(self.a, "abort", None) in ("RTLS", "ECAL"):
+                        self.wait_sim(20)               # OPS 6 loads (an RTLS/ECAL goes to MM 601): the corridor again, if it was reloaded
+                        self.traj_corridor()
                     if getattr(self.a, "abort", None) == "RTLS" and getattr(self.a, "rtls_runway", "15") == "33":
                         self.script_done("abort", 60)
                         self.play(RTLS_RW_SEC, "rtls-runway")
@@ -1516,6 +1520,54 @@ class Flight:
         self.adta_h_workaround(False)
         self.say("crew: V = 7K, ADTA PROBES DEPLOY; ADTA H to AUT and ADTA to G&C AUT (SPEC 50 ITEMS 25 and 28)")
         self.wait_gmt(t["ei"] + 25 * 60.0)
+
+    # OI-30's XXXXXX TRAJ page (1011, MM 101-103 and 601) draws its corridor from CGZV_VECTOR_SEG_BEG/END, which the source (CGZ1DI.hal:96-103)
+    # labels ILOAD.  The OI-30.17 source defaults are about 1.8 times too tall: the OI-20, OI-27 and OI-28 figures of the page show the same
+    # drawing squatter, the lines spanning rows 7.5-17.7 below the top axis (ours 4.5-21.4) and clear of the text block, and the simulated
+    # symbol ran far below and to the right of the lines.  The flown values are not in our sources.  Y' = TRAJ_A * Y + TRAJ_B puts the lines
+    # where the figures have them (the OI-27 and OI-28 extents agree); CGZV_R2_Y_BIAS_PASS (GZX6XT.hal:148, also an I-load) moves by TRAJ_SYM_DY
+    # so the simulated ascent path (right-hand rising line) and RTLS path (descending left-hand line) lie within about 2 rows of the lines, as
+    # the figures' symbols do.  X is unchanged (ledger #404).  Addresses are halfword addresses in the OPS 1/6 memory of the OI-30.17 tape
+    # (G16); a cell is written only where it still holds the source default, so a different build is left alone.
+    TRAJ_A, TRAJ_B = 0.565, -56.0
+    TRAJ_SYM_DY = 105.5
+    TRAJ_BIAS_ADDR, TRAJ_BIAS_WAS = 0x39C44, -491.5
+    TRAJ_BEG = [89, -239, 161, 18, 205, 26, 114, 47, 170, -212, 227, -19, 281, 87, 372, 165, 375, 192, 312, 218, 243, 210, -187, -106, -338, -146, 372, 165, 454, 190]
+    TRAJ_END = [161, 18, 205, 26, 114, 47, -25, -19, 227, -19, 281, 87, 372, 165, 375, 192, 312, 218, 243, 210, -187, -106, -338, -146, -417, -126, 454, 190, 498, 193]
+
+    @staticmethod
+    def ibm_float(x):
+        """x as an IBM System/360 single-precision float (the AP-101's SCALAR), as an int."""
+        if x == 0:
+            return 0
+        sign = 0x80000000 if x < 0 else 0
+        x, e = abs(float(x)), 0
+        while x >= 1.0:
+            x /= 16.0
+            e += 1
+        while x < 1.0 / 16.0:
+            x *= 16.0
+            e -= 1
+        m = int(round(x * (1 << 24)))
+        if m >= 1 << 24:
+            m >>= 4
+            e += 1
+        return sign | ((e + 64) << 24) | m
+
+    def traj_corridor(self):
+        if not oi30_addr.is_oi30() or os.environ.get("FLY_NO_TRAJ_CORRIDOR"):
+            return
+        lines = []
+        for base, arr in ((0xF05C, self.TRAJ_BEG), (0xF098, self.TRAJ_END)):
+            for i in range(1, len(arr), 2):                    # the Y of each (X, Y) pair
+                old, new = self.ibm_float(arr[i]), self.ibm_float(round(self.TRAJ_A * arr[i] + self.TRAJ_B))
+                a = base + 2 * i
+                lines.append("%05X %04X %04X\n" % (a, old >> 16, new >> 16))
+                lines.append("%05X %04X %04X\n" % (a + 1, old & 0xFFFF, new & 0xFFFF))
+        old, new = self.ibm_float(self.TRAJ_BIAS_WAS), self.ibm_float(self.TRAJ_BIAS_WAS + self.TRAJ_SYM_DY)
+        lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR, old >> 16, new >> 16))
+        lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR + 1, old & 0xFFFF, new & 0xFFFF))
+        self.patch_memory("".join(lines), "TRAJ corridor and symbol bias (CGZV_VECTOR_SEG, CGZV_R2_Y_BIAS_PASS, ledger #404)")
 
     def adta_h_workaround(self, g16):
         """FLY_ADTA_H_PATCH=1 (OI-30 builds): SPEC 50 ITEM 25 never reaches GKFHOR on OI-30 (a break at its entry never fires for items 22-27 and
