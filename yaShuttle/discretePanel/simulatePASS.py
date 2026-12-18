@@ -1874,8 +1874,8 @@ def main():
     ap.add_argument("--scale", type=float, default=0.8, metavar="F",
                     help="MEDS2.py text size factor (default 0.8)")
     ap.add_argument("--hide-ascent-range", action="store_true",
-                    help="PROVISIONAL, off by default: no PRI/SEC range boxes on the A/E PFD in MM 101-104 (an outside reviewer's "
-                         "recollection, not in the documents; MEDS2.py --hide-ascent-range)")
+                    help="no PRI/SEC range boxes on the A/E PFD in MM 101-104 (the default now; "
+                         "NSTS_MEDS_HIDE_ASCENT_RANGE=0 draws them)")
     ap.add_argument("--crts", type=int, choices=(1, 2, 3, 4), default=None,
                     help="display windows CRT1 up to CRT4: 1-4 (default 2 with more than "
                          "one GPC, else 1).  CRT4 is the aft display, on IDP 4 and the aft "

@@ -1437,6 +1437,13 @@ class Flight:
             return
         if first in self.PFD_AE:
             self.pfd_on_crt2()
+            if first in ("COUNT", "TERMINAL"):
+                # OPS 101's PFD reads REF at the top right until the roll, then LVLH (the CDR and PLT ADI ATTITUDE switches go to LVLH
+                # when it is done; the viewers' report of 2026-12-18).  The switches are REF from the start of the count, not only
+                # from the terminal count (launch_config), or the first 15 minutes of OPS 101 read the switch's power-up LVLH.
+                self.play("+0     adi l att ref\n+1     adi r att ref\n", "adi-ref-count")
+                self.script_done("adi-ref-count", 30)
+                self.say("crew: ADI ATT (two) REF (OPS 101)")
             return
         self.play(self.ORBIT_PFD_ON_CRT2, "pfd-crt2-start")
         self.script_done("pfd-crt2-start", 120)
