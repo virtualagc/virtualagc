@@ -1529,8 +1529,10 @@ class Flight:
     # so the simulated ascent path (right-hand rising line) and RTLS path (descending left-hand line) lie within about 2 rows of the lines, as
     # the figures' symbols do.  X is unchanged (ledger #404).  Addresses are halfword addresses in the OPS 1/6 memory of the OI-30.17 tape
     # (G16); a cell is written only where it still holds the source default, so a different build is left alone.
-    TRAJ_A, TRAJ_B = 0.565, -56.0
-    TRAJ_SYM_DY = 105.5
+    # 2026-12-18, owner: three rows (3 x 25.6 units) lower still, clear of the "-GO" text (OI-30 has more text at the top right than the figures
+    # do, so its drawing may well sit lower): TRAJ_B -56 -> -132.8, and the symbol bias with it, 105.5 -> 28.7.
+    TRAJ_A, TRAJ_B = 0.565, -132.8
+    TRAJ_SYM_DY = 28.7
     TRAJ_BIAS_ADDR, TRAJ_BIAS_WAS = 0x39C44, -491.5
     TRAJ_BEG = [89, -239, 161, 18, 205, 26, 114, 47, 170, -212, 227, -19, 281, 87, 372, 165, 375, 192, 312, 218, 243, 210, -187, -106, -338, -146, 372, 165, 454, 190]
     TRAJ_END = [161, 18, 205, 26, 114, 47, -25, -19, 227, -19, 281, 87, 372, 165, 375, 192, 312, 218, 243, 210, -187, -106, -338, -146, -417, -126, 454, 190, 498, 193]
