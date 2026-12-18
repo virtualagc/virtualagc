@@ -527,7 +527,7 @@ class Flight:
         self.proc = subprocess.Popen(cmd, env=env, stdout=self.out, stderr=subprocess.STDOUT,
                                      stdin=subprocess.DEVNULL, cwd=PANEL)
         self.leave_nothing_running()
-        self.wait_file(outp, "session commands on port", 180)
+        self.wait_file(outp, "session commands on port", 420)      # portview's views alone can take 120 s to open without a GPU, then the windows 75 s more
         if self.a.hold_start:
             # simulatePASS has every window up and the vehicle not started:
             # arrange them, then Enter here sends the session command 'go'
