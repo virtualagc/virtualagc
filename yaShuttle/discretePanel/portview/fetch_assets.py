@@ -1736,6 +1736,7 @@ def prepare_site_heights(key):
     with open(meta_path, "w") as fp:
         json.dump(meta, fp, indent=1)
     flatten_runway_heights(key)
+    align_ecal_heights(key)
 
 
 FLAT_HALF_M, FLAT_BLEND_M, RUNWAY_EXTEND_M = 300.0, 1500.0, 500.0
@@ -1791,6 +1792,51 @@ def flatten_runway_heights(key):
         np.save(path, out)
         print("site %s heights %d: flattened to %.1f m (%.0f ft) around %d runway(s); largest change %.1f m"
               % (key, k, plane, site['ground_ft'], len(segs), float(np.abs(out - h).max())))
+
+
+ECAL_FLAT_M, ECAL_BLEND_M = 1600.0, 3500.0
+
+
+def align_ecal_heights(key):
+    """THE ECAL SITES' GROUND IN PASS'S FRAME.  3DEP's heights are above sea level (the field's 59 ft at Gabreski), but the simulation's ground is
+    the runway's height above PASS's ellipsoid (alt_ft, -148 ft there: PASS's sea level is delh_ft, -206 ft, below the ellipsoid), so the drawn
+    ground stood some 200 ft above the Orbiter and it went underground at the runway's threshold (owner, 2026-12-18).  The land is lowered by
+    delh_ft everywhere (the water and 3DEP's no-data zeros too: PASS's sea level is that far down, and a pixel left at 0 is a 148 ft pillar), and within ECAL_FLAT_M of the site's
+    centre (the runway's midpoint) made the flat plane the simulation rolls on at alt_ft, blended back to the lowered data by ECAL_BLEND_M.
+    Only the sites with a delh_ft and no world DEM.  Idempotent: starts from the original heights, kept beside them as heightN_dem.npy."""
+    import json
+    site = SITES[key]
+    if site.get('dem') == 'world' or site.get('delh_ft') is None or 'ground_ft' in site:
+        return
+    d = os.path.join(CACHE, "sites", key)
+    meta_path = os.path.join(d, "ring.json")
+    if not os.path.exists(meta_path):
+        return
+    meta = json.load(open(meta_path))
+    delh, plane = site['delh_ft'] * 0.3048, site['alt_ft'] * 0.3048
+    lat0, lon0 = site['lat'], site['lon']
+    mlat, mlon = 110574.0, 111320.0 * np.cos(np.radians(lat0))
+    for k, f in enumerate(meta.get('heights', [])):
+        path = os.path.join(d, f)
+        if not os.path.exists(path) or f.endswith("_dem.npy"):
+            continue
+        orig = path[:-4] + "_dem.npy"
+        if not os.path.exists(orig):
+            shutil.copyfile(path, orig)
+        h = np.load(orig)
+        n = h.shape[0]
+        lon_a, lat_a, lon_b, lat_b = meta['rings'][k]['bounds']
+        xs = (lon_a + (lon_b - lon_a) * (np.arange(n) + 0.5) / n - lon0) * mlon
+        ys = (lat_b - (lat_b - lat_a) * (np.arange(n) + 0.5) / n - lat0) * mlat
+        X, Y = np.meshgrid(xs, ys)
+        low = (h + np.float32(delh)).astype(np.float32)      # all of it, the water too: left at 0 it stood 148 ft above the runway (creeks and ponds beside the approach)
+        dist = np.hypot(X, Y).astype(np.float32)
+        w = np.clip((dist - ECAL_FLAT_M) / (ECAL_BLEND_M - ECAL_FLAT_M), 0.0, 1.0)
+        w = 1.0 - w * w * (3.0 - 2.0 * w)
+        out = (low * (1.0 - w) + plane * w).astype(np.float32)
+        np.save(path, out)
+        print("site %s heights %d: land lowered by %.1f m, flat at %.1f m (%.0f ft) within %.0f m of the runway's middle" % (
+            key, k, -delh, plane, site['alt_ft'], ECAL_FLAT_M))
 
 
 def rematch_site(key):
