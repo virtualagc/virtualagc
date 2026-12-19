@@ -573,6 +573,20 @@ class Flight:
                 except (ValueError, OSError):
                     pass
 
+    def sim_paused(self):
+        """True while the owner has the simulation held (the Manager's rate 0: simulatePASS.out's last 'session command: rate X' is 0).  A held
+        simulation sends no truth and plays no script, which is not a hung one: the waits must not count that time (2026-12-18: the owner paused
+        to arrange his windows, and after five minutes the driver gave up and ended the run)."""
+        try:
+            with open(os.path.join(self.a.logs, "simulatePASS.out"), errors="replace") as fh:
+                last = re.findall(r"session command: rate\s+(\S+)", fh.read())
+        except OSError:
+            return False
+        try:
+            return bool(last) and float(last[-1]) == 0.0
+        except ValueError:
+            return False
+
     def check_sim(self):
         """Stop if simulatePASS.py has gone -- ended from the Manager, closed, or crashed -- rather than wait on a feed that
         will never come (the waits below otherwise ran on for minutes, or for good, after the owner ended a run: 2026-11-16)."""
@@ -593,8 +607,12 @@ class Flight:
         (--rate below 1) is given proportionally longer."""
         timeout *= max(1.0, 1.0 / max(float(getattr(self.a, "rate", 1.0) or 1.0), 1e-3))
         end = time.time() + timeout
+        last = time.time()
         while time.time() < end:
             self.check_sim()
+            if self.sim_paused():               # a held simulation plays nothing: do not count the time
+                end += time.time() - last
+            last = time.time()
             try:
                 with open(path, "rb") as fh:
                     fh.seek(after)
@@ -657,11 +675,17 @@ class Flight:
     def truth(self):
         # the feed goes quiet while the GPC is off its buses -- an OPS
         # transition reloading from mass memory takes tens of seconds
-        for _ in range(100):
+        tries = 0
+        while tries < 100:
             self.check_sim()
             tr = groundstation.truth_state(self.base, timeout=3.0)
             if tr:
                 return tr
+            if self.sim_paused():
+                tries = 0                       # held by the owner: wait as long as it takes
+                time.sleep(1.0)
+            else:
+                tries += 1
         raise SystemExit("fly_sts134: no truth state for five minutes")
 
     def wait_gmt(self, gmt):
@@ -871,6 +895,7 @@ class Flight:
             self.wait_sim(float(os.environ["FLY_OPS9_PAD_S"]))
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
+        self.sys_summ_crt2()
         self.traj_corridor()
         if os.environ.get("FLY_CRT1_CHECK"):
             for _ in range(3):
@@ -927,10 +952,10 @@ class Flight:
         2026-10-11); MEDS2.py FLT_INST key 2 is the third key."""
         if self.a.crts < 2 or not getattr(self, "pfd_up", False) or getattr(self, "orbit_pfd_up", False):
             return
-        self.play("+1     edgekey crt2 3\n", "pfd-orbit")
+        self.play("+1     edgekey crt%d 3\n" % self.pfd_crt(), "pfd-orbit")
         self.script_done("pfd-orbit", 60)
         self.orbit_pfd_up = True
-        self.say("crew: ORBIT PFD on CRT 2")
+        self.say("crew: ORBIT PFD on CRT %d" % self.pfd_crt())
 
     def launch_config(self):
         """THE LAUNCH CONFIGURATION a capture does not carry, once: the OMS ENG
@@ -1019,6 +1044,7 @@ class Flight:
                     if getattr(self.a, "abort", None) in ("RTLS", "ECAL"):
                         self.wait_sim(20)               # OPS 6 loads (an RTLS/ECAL goes to MM 601): the corridor again, if it was reloaded
                         self.traj_corridor()
+                        self.sys_summ_crt2()
                     if getattr(self.a, "abort", None) == "RTLS" and getattr(self.a, "rtls_runway", "15") == "33":
                         self.script_done("abort", 60)
                         self.play(RTLS_RW_SEC, "rtls-runway")
@@ -1405,12 +1431,32 @@ class Flight:
         self.script_done("ops303", 180)
         self.say("crew: OPS 303, MNVR to EI attitude")
 
-    PFD_ON_CRT2 = ("+1     idppower 2 on\n"
+    PFD_ON_CRT2 = ("+1     idppower {n} on\n"
                    # PASS loads IDP 2 itself once it is powered (IPL_REQUIRED,
                    # then the format fills) -- measured 2026-10-06, about 5 s
-                   "+10    edgekey crt2 1\n"          # UP: the main menu
-                   "+2     edgekey crt2 2\n"          # FLT INST
-                   "+2     edgekey crt2 2\n")         # A/E PFD
+                   "+10    edgekey crt{n} 1\n"          # UP: the main menu
+                   "+2     edgekey crt{n} 2\n"          # FLT INST
+                   "+2     edgekey crt{n} 2\n")         # A/E PFD
+
+    def pfd_crt(self):
+        """The MDU that carries the PFD: CRT 2 with one or two CRTs; with three or four, CRT 3 -- CRT 1 and CRT 2 are in front of the CDR and
+        the PLT and CRT 3 is the one between them, so the PFD goes there and CRT 2 is free for the second DPS display (sys_summ_crt2)."""
+        return 3 if self.a.crts >= 3 else 2
+
+    def sys_summ_crt2(self):
+        """With three or four CRTs, GNC SYS SUMM on CRT 2 (the owner, 2026-12-18: there is no BFS code, so CRT 2's DPS display is SYS SUMM).  The MDU
+        is brought to its DPS display from the main menu (key 3) and the SYS SUMM key typed on keyboard 2.  A DPS display is dropped by an OPS
+        transition, so this is called again after the ones the drivers make (OPS 101, the abort's OPS 6)."""
+        if self.a.crts < 3:
+            return
+        n = 2
+        if not getattr(self, "sys_summ_up", False):
+            self.play("+1     idppower %d on\n+10    edgekey crt%d 1\n+2     edgekey crt%d 3\n" % (n, n, n), "sys-summ-crt2-mdu")
+            self.script_done("sys-summ-crt2-mdu", 120)
+            self.sys_summ_up = True
+        self.play("+1     keys KB2 SYS_SUMM\n", "sys-summ-crt2")
+        self.script_done("sys-summ-crt2", 60)
+        self.say("crew: GNC SYS SUMM on CRT 2")
 
     def pfd_on_crt2(self):
         """THE OWNER'S PFD: CRT 2 powered and showing the A/E PFD, as a pilot's
@@ -1418,20 +1464,20 @@ class Flight:
         display, where the driver keys."""
         if self.a.crts < 2 or getattr(self, "pfd_up", False):
             return
-        self.play(self.PFD_ON_CRT2, "pfd-crt2")
+        self.play(self.PFD_ON_CRT2.format(n=self.pfd_crt()), "pfd-crt2")
         self.script_done("pfd-crt2", 120)
         self.pfd_up = True
-        self.say("crew: A/E PFD on CRT 2")
+        self.say("crew: A/E PFD on CRT %d" % self.pfd_crt())
 
     # THE PFD ON CRT 2 FROM THE START OF EVERY FLOWN SCENARIO (owner, 2026-11-17: only the launch's terminal count and
     # the entry set it up; a landing run from DEORBIT, and the orbit scenarios, left CRT 2 to the user).  Not for the
     # IPL, UPLINK and IMU phases, which are the computer system's own and have nothing to fly.
     PFD_FREE = ("IPL", "UPLINK", "IMU")
     PFD_AE = ("COUNT", "TERMINAL", "ASCENT", "DEORBIT", "ENTRY", "LAND", "PRE-MNVR", "BURN", "TIG1", "EXEC")
-    ORBIT_PFD_ON_CRT2 = ("+1     idppower 2 on\n"
-                         "+10    edgekey crt2 1\n"          # UP: the main menu
-                         "+2     edgekey crt2 2\n"          # FLT INST
-                         "+2     edgekey crt2 3\n")         # ORBIT PFD
+    ORBIT_PFD_ON_CRT2 = ("+1     idppower {n} on\n"
+                         "+10    edgekey crt{n} 1\n"          # UP: the main menu
+                         "+2     edgekey crt{n} 2\n"          # FLT INST
+                         "+2     edgekey crt{n} 3\n")         # ORBIT PFD
 
     def pfd_at_start(self, first):
         """CRT 2 on a PFD before the first phase: the A/E PFD for the launch and the descent, the ORBIT PFD for the
@@ -1449,11 +1495,11 @@ class Flight:
                 self.script_done("adi-ref-count", 30)
                 self.say("crew: ADI ATT (two) REF (OPS 101)")
             return
-        self.play(self.ORBIT_PFD_ON_CRT2, "pfd-crt2-start")
+        self.play(self.ORBIT_PFD_ON_CRT2.format(n=self.pfd_crt()), "pfd-crt2-start")
         self.script_done("pfd-crt2-start", 120)
         if self.a.crts < 4:
             self.pfd_up = True
-        self.say("crew: ORBIT PFD on CRT 2")
+        self.say("crew: ORBIT PFD on CRT %d" % self.pfd_crt())
 
     def entry(self):
         self.entry_ei()
