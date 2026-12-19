@@ -1309,7 +1309,34 @@ class Flight:
             out_d["lvlh"] = [float(x) for x in lv.groups()]
         return out_d
 
-    def patch_memory(self, request, what="memory patch"):
+    # THE CREW'S ANSWER TO "SW TO MEP".  TAEM guidance (GGTTAE.hal 656-663; GG9GLI 815 for the RTLS) sets CGGB_MEPALERT, bit 3 counted from the
+    # left of CGGB_C13_FLAG1 (mask 0x2000: the message table's HEX'2000', CGA1MC/CGA3MC copies 165/112), when the energy over weight is below the
+    # MEP's reference while the entry point is still the NEP; it only alerts, and the crew keys SPEC 50 (HORIZ SIT) ITEM 7 EXEC.  The first cell of
+    # #PCGGC13 in OI-34's G16 (OPS 1/6: RTLS, ECAL) and G3 (OPS 3) memory, carried to OI-30 by oi30_addr.  No log carries the message and the CRT
+    # snapshots hold only a screen's top lines, so the flag is READ with the live patch: a request line whose WAS and NEW are equal never writes,
+    # and counts as "already there" when the cell holds that value; one line for each of the 32,768 values with the bit set, so a single "already
+    # there" means the bit is on (whatever the other flags hold).  Not for OI-30 builds without the map or OI-34 (no flag, no answer).
+    # "OTT ST IN" is the same kind of alert: CGGB_OHALRT, bit 4 of CGGB_C13_FLAG2 (the next halfword; message copy 160, HEX'1000'), set when the
+    # energy is too low for the overhead HAC (GGTTAE.hal 'OVERHEAD ALERT', GG9GLI 818); the crew keys SPEC 50 ITEM 6 EXEC (the alternate HAC
+    # indicator, GKFHOR.hal 508-530: OVHD off, a straight-in).
+    MEP_FLAG = {True: 0xF8AC, False: 0xE90E}
+    MEP_MASK = 0x2000
+    OTT_MASK = 0x1000
+
+    def pass_flag(self, g16, word, mask, what):
+        """True if the bit(s) `mask` of the halfword `word` after CGGB_C13_FLAG1 are on now, None if the memory could not be read."""
+        a = oi30_addr.translate({"x": self.MEP_FLAG[g16] + word}, "G16" if g16 else "G3")["x"]
+        req = "".join("%05X %04X %04X\n" % (a, v, v) for v in range(0x10000) if v & mask)
+        res = self.patch_memory(req, what, quiet=True)
+        return None if res is None else res[1] > 0
+
+    def mep_alert(self, g16):
+        return self.pass_flag(g16, 0, self.MEP_MASK, "MEP ALERT read")
+
+    def ott_alert(self, g16):
+        return self.pass_flag(g16, 1, self.OTT_MASK, "OTT ST IN read")
+
+    def patch_memory(self, request, what="memory patch", quiet=False):
         """THE RUNNING COMPUTERS' MEMORY, written live (simulatePASS 'patch', run.c batchrunner_apply_patch): `request` is
         the text of the ADDR WAS NEW lines.  A cell is written only where the memory still holds WAS.  Returns
         (written, already, neither), or None if the emulator could not do it."""
@@ -1325,12 +1352,18 @@ class Flight:
             out = open(res).read().split()
         except OSError:
             out = []
+        for f in ((path, res) if quiet else ()):
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
         if not out or out[0] != "ok":
             # an emulator without the live patch takes the signal for a snapshot request and never answers
             self.say("%s: not taken live (%s)" % (what, " ".join(out) or "no answer"))
             return None
         w, same, other = (int(x) for x in out[1:4])
-        self.say("%s: %d written, %d already there, %d neither (left alone)" % (what, w, same, other))
+        if not quiet:
+            self.say("%s: %d written, %d already there, %d neither (left alone)" % (what, w, same, other))
         return w, same, other
 
     def deorbit_hook(self, where):
@@ -1631,7 +1664,10 @@ class Flight:
             self.say("crew: SPEC 6 PRO, RESUME (the TRAJ page redrawn from the new corridor)")
 
     def adta_h_workaround(self, g16):
-        """FLY_ADTA_H_PATCH=1 (OI-30 builds): SPEC 50 ITEM 25 never reaches GKFHOR on OI-30 (a break at its entry never fires for items 22-27 and
+        """STALE (checked 2026-12-19): on b35/b37 ITEM 25 DOES take.  The owner's HORIZ SIT shows items 25 and 28 starred in an STS-117 ECAL run, and the
+        run's final memory image holds CGNV_BARO_AIF = 1 (AUT) and CGNV_DRAG_AIF = 1 at #PCGNFL1+16C (0xD7C0) with this patch off.  The text below
+        describes an early build (b25) and is kept for the history; the patch is not needed.
+        FLY_ADTA_H_PATCH=1 (OI-30 builds): SPEC 50 ITEM 25 never reaches GKFHOR on OI-30 (a break at its entry never fires for items 22-27 and
         42-44, while items 3, 4, 28-30 do), so ADTA H stays INHIBIT and the barometric altitude never updates the navigated one.  Write the
         AUT (1) into CGNV_BARO_AIF live, where the ITEM would have put it: #PCGNFL1+16C, 0xD7C0 in the OPS 1/6 memory (G16), 0xC7FA in
         OPS 3's (G3), only where it still holds INHIBIT (2)."""
@@ -2085,6 +2121,7 @@ class Flight:
         log0 = len(self.log_text())
         stopped_since = None
         pace = [time.time(), self.truth()["t"], 1.0]
+        mep_t = 0.0
         while True:
             tr = self.truth()
             # THE PACE the simulation is running at now (the owner changes it from the Manager): a press takes about
@@ -2101,6 +2138,31 @@ class Flight:
             wh, kgs = self.wheels_and_speed(tr)
             text = self.log_text()[log0:]
             st = self.last_entry_state()
+            if (not ("mep" in done and "ott" in done) and (st or {}).get("M", 99.0) < 6.0
+                    and time.time() - mep_t >= 5.0 and wh > 500.0 * k
+                    and not (getattr(self.a, "pilot", False) or os.environ.get("FLY_PILOT"))):
+                # SW TO MEP: the crew's ITEM 7 (see MEP_FLAG); read every five seconds from Mach 6 down to 500 ft, once
+                mep_t = time.time()
+                g16 = getattr(self.a, "abort", None) in ("RTLS", "ECAL")
+                # each answer has its own switch, so one can be tried without the other: with MEP selected the OTT ST IN may never come
+                if os.environ.get("FLY_NO_MEP_RESPONSE"):
+                    done.add("mep")
+                if os.environ.get("FLY_NO_OTT_RESPONSE"):
+                    done.add("ott")
+                if "mep" not in done and self.mep_alert(g16):
+                    self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 7 EXEC\n+8     keys RESUME\n", "mep")
+                    self.script_done("mep", 60)
+                    done.add("mep")
+                    self.say("crew: SW TO MEP -- SPEC 50 ITEM 7 EXEC (ENTRY POINT to MEP) at %.0f ft, M %.2f" % (wh, st["M"]))
+                    self.wait_sim(6)
+                    self.say("crew: MEP ALERT now %s (read back from PASS's memory)" % {True: "STILL ON", False: "off", None: "unreadable"}[self.mep_alert(g16)])
+                if "ott" not in done and self.ott_alert(g16):
+                    self.play("+1     keys SPEC 5 0 PRO\n+8     keys ITEM 6 EXEC\n+8     keys RESUME\n", "ott-st-in")
+                    self.script_done("ott-st-in", 60)
+                    done.add("ott")
+                    self.say("crew: OTT ST IN -- SPEC 50 ITEM 6 EXEC (straight-in) at %.0f ft, M %.2f" % (wh, st["M"]))
+                    self.wait_sim(6)
+                    self.say("crew: OTT ST IN now %s (read back from PASS's memory)" % {True: "STILL ON", False: "off", None: "unreadable"}[self.ott_alert(g16)])
             if st and st != last:
                 last = st
                 self.say("land: t=%.0f h=%.0f ft (wheels %.0f) M=%.3f alpha=%.1f q=%.0f GS %.0f kt"
