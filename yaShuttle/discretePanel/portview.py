@@ -3903,7 +3903,8 @@ class EarthLayer(object):
         GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, res.hgtPTex)
         GL.glUniform1i(U["uHgtP"], 12)
         GL.glUniform2f(U["uTan"], view.tanX, view.tanY)
-        GL.glUniform1f(U["uSunE"], self.SUN_E)
+        GL.glUniform1f(U["uSunE"], self.SUN_E * eye_adaptation_gain(
+            float(np.dot(o_ef / np.linalg.norm(o_ef), sun)), float(np.linalg.norm(o_s)) - EARTH_A))
         GL.glUniform1f(U["uNightGain"], self.NIGHT_GAIN)
         GL.glUniform1f(U["uMoonGain"], self.MOON_GAIN)
         # the terrain's night glow: NIGHT_AMB near the ground (the landing site), NIGHT_AMB_HIGH from orbit, between
@@ -4030,6 +4031,34 @@ def geodetic_ef(lat, lon, h):
     n = EARTH_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
     return np.array([(n + h) * math.cos(lat) * math.cos(lon), (n + h) * math.cos(lat) * math.sin(lon),
                      (n * (1.0 - e2) + h) * math.sin(lat)])
+
+
+# THE EYE'S ADAPTATION TO THE LIGHT.  A monitor cannot show a sunlit surface's real luminance, so what the display calls white has to be
+# chosen, and a fixed choice (the noon Sun) makes a low-Sun scene dim, which the eye does not see: it adapts, and a surface in light a tenth of
+# noon's looks a third as bright (perceived brightness goes as luminance to the 0.35-0.5, Stevens/Hunt), not a tenth.  So the daylight scene's
+# exposure follows the Sun's elevation at the eye: the ground's irradiance falls as about sin(elevation)^1.1 (our own model: 0.104 of noon's at the
+# 7.3 deg of the STS-117 launch), the gain is (that of 60 deg / that at the eye)^ADAPT_EXP, 1 from 60 deg up, capped at ADAPT_MAX; it fades out
+# as the Sun goes below the horizon (the night terms have their own scale) and with height, from 150 to 400 km, where the Earth is a bright
+# disc against black whatever the Sun's angle at the nadir.  Automatic (owner, 2026-12-18); NSTS_PORTVIEW_ADAPT=0 turns it off.
+ADAPT_ON = os.environ.get("NSTS_PORTVIEW_ADAPT", "1") not in ("", "0")
+ADAPT_EXP = float(os.environ.get("NSTS_PORTVIEW_ADAPT_EXP", "0.6"))
+ADAPT_MAX = float(os.environ.get("NSTS_PORTVIEW_ADAPT_MAX", "4.0"))
+
+
+def eye_adaptation_gain(sin_el, alt_m):
+    """The exposure factor for a daylight scene seen with the Sun at sin_el (the sine of its elevation at the eye's nadir), the eye alt_m above
+    the ground."""
+    if not ADAPT_ON:
+        return 1.0
+    ref = math.sin(math.radians(60.0)) ** 1.1
+    r = max(sin_el, 0.0) ** 1.1
+    g = ADAPT_MAX if r < 1e-6 else min((ref / r) ** ADAPT_EXP, ADAPT_MAX)
+    g = max(g, 1.0)
+    if sin_el < 0.0:                                    # below the horizon: faded out over the 6 deg of civil twilight
+        el = math.degrees(math.asin(max(sin_el, -1.0)))
+        g = 1.0 + (g - 1.0) * min(max((el + 6.0) / 6.0, 0.0), 1.0)
+    w = min(max(1.0 - (alt_m - 150e3) / 250e3, 0.0), 1.0)
+    return 1.0 + (g - 1.0) * w
 
 
 def pick_lit_runway(o_ef, height, current):
@@ -4832,7 +4861,8 @@ class VehicleLayer(object):
             GL.glUniform3fv(U["uSunB"], 1, sun_b.astype(f32))
             GL.glUniform3fv(U["uEyeB"], 1, (Cv.T @ (-d)).astype(f32))
             GL.glUniform3fv(U["uEarthB"], 1, earth_b.astype(f32))
-            GL.glUniform1f(U["uSunE"], self.SUN_E)
+            GL.glUniform1f(U["uSunE"], self.SUN_E * eye_adaptation_gain(
+                float(np.dot(eye / np.linalg.norm(eye), unit(sun_m50))), float(np.linalg.norm(eye)) - EARTH_A))
             GL.glUniform1f(U["uSunVis"], vis)
             GL.glUniform1f(U["uEarthLit"], earth_lit)
             near = dist < 600.0 and pad_lamps_body(vid) is None         # a rendezvous target close to the Orbiter, not a pad
