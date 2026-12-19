@@ -2472,10 +2472,21 @@ class Resources(object):
             return
         # Leave a site only when the eye is beyond its outer ring; then take the other site whose ring the eye is
         # nearest to, once it is within SITE_LOAD_MARGIN of that ring.
+        # 2026-12-18: the outer ring of KSC (2000 km) reaches Long Island, so an ECAL to Gabreski never left KSC's coarse imagery (no FOK
+        # picture, the ground a blur, the heights KSC's coarse ones: the eye ended under it).  A site is left also when the eye is inside
+        # another site's detailed rings (near_reach) and is not inside its own.
         if self.site is not None and float(np.linalg.norm(o_ef - self.site.ef)) <= self.site.reach:
-            return
-        gap = [(float(np.linalg.norm(o_ef - x.ef)) - x.reach, x) for x in self.allSites if x is not self.site]
-        g, target = min(gap, key=lambda c: c[0])
+            if float(np.linalg.norm(o_ef - self.site.ef)) <= self.site.near_reach:
+                return
+            if not any(float(np.linalg.norm(o_ef - x.ef)) <= x.near_reach for x in self.allSites if x is not self.site):
+                return
+            gap = [(float(np.linalg.norm(o_ef - x.ef)) - x.near_reach, x) for x in self.allSites if x is not self.site]
+            g, target = min(gap, key=lambda c: c[0])
+            if g > 0.0:
+                return
+        else:
+            gap = [(float(np.linalg.norm(o_ef - x.ef)) - x.reach, x) for x in self.allSites if x is not self.site]
+            g, target = min(gap, key=lambda c: c[0])
         if g < SITE_LOAD_MARGIN and target.bare:          # nothing to upload: its runway is drawn from now
             self.drop_site()
             self.site = target
@@ -3487,6 +3498,7 @@ class BareSite(object):
         self.inv_r = (0.5 / (Nr + self.height), 0.5 / (Mr + self.height))
         self.rwy = pavement_enu(PAVEMENT[code], self.ef, self.ef_to_enu, self.height)
         self.reach = 1.0e5                  # m: the runway matters only near it
+        self.near_reach = self.reach
         self._ring_files, self._patch_files = [], []
         self.images = self.patch_images = self.heights = None
         self.patch_heights = []
@@ -3543,6 +3555,10 @@ class Site(object):
         lon0, lat0, lon1, lat1 = meta['rings'][3]['bounds']
         half = max(abs(lon1 - lon0) / 2.0 * math.cos(lat), abs(lat1 - lat0) / 2.0)
         self.reach = 1.15 * math.radians(half) * EARTH_A
+        # and the extent of its detailed imagery: the third ring (400 km half extent), which is where it beats another site's coarse outer ring
+        lon0, lat0, lon1, lat1 = meta['rings'][2]['bounds']
+        half = max(abs(lon1 - lon0) / 2.0 * math.cos(lat), abs(lat1 - lat0) / 2.0)
+        self.near_reach = 1.15 * math.radians(half) * EARTH_A
         self._meta, self._h = meta, h
         self._ring_files = [r['file'] for r in meta['rings']]
         self._patch_files = [p['file'] for p in patches]
@@ -3903,7 +3919,7 @@ class EarthLayer(object):
         GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, res.hgtPTex)
         GL.glUniform1i(U["uHgtP"], 12)
         GL.glUniform2f(U["uTan"], view.tanX, view.tanY)
-        GL.glUniform1f(U["uSunE"], self.SUN_E * eye_adaptation_gain(
+        GL.glUniform1f(U["uSunE"], self.SUN_E * adapt_gain(res,
             float(np.dot(o_ef / np.linalg.norm(o_ef), sun)), float(np.linalg.norm(o_s)) - EARTH_A))
         GL.glUniform1f(U["uNightGain"], self.NIGHT_GAIN)
         GL.glUniform1f(U["uMoonGain"], self.MOON_GAIN)
@@ -4040,9 +4056,57 @@ def geodetic_ef(lat, lon, h):
 # 7.3 deg of the STS-117 launch), the gain is (that of 60 deg / that at the eye)^ADAPT_EXP, 1 from 60 deg up, capped at ADAPT_MAX; it fades out
 # as the Sun goes below the horizon (the night terms have their own scale) and with height, from 150 to 400 km, where the Earth is a bright
 # disc against black whatever the Sun's angle at the nadir.  Automatic (owner, 2026-12-18); NSTS_PORTVIEW_ADAPT=0 turns it off.
-ADAPT_ON = os.environ.get("NSTS_PORTVIEW_ADAPT", "1") not in ("", "0")
+# NSTS_PORTVIEW_ADAPT: "sun" (or 1, the default) = the gain from the Sun's elevation and the eye's height, as above; "lum" = from the light the
+# views actually show (EyeAdapt below: the mean luminance of the middle of each view, measured every few frames, drives one shared gain);
+# 0 = none.  The measured one follows the whole scene -- the ground's reflectance, cloud, the sky's glow, the plume -- but costs each view a
+# small blit and read-back every 6th frame.
+ADAPT_MODE = {"": "off", "0": "off", "1": "sun", "sun": "sun", "lum": "lum"}.get(os.environ.get("NSTS_PORTVIEW_ADAPT", "1"), "sun")
+ADAPT_ON = ADAPT_MODE == "sun"
+ADAPT_TARGET = float(os.environ.get("NSTS_PORTVIEW_ADAPT_TARGET", "0.28"))     # the mean display luminance the measured adaptation works toward (a noon scene at KSC reads 0.285 at gain 1)
+ADAPT_TAU_UP = float(os.environ.get("NSTS_PORTVIEW_ADAPT_TAU_UP", "5.0"))     # s: dark adaptation (the gain rising) is the slow one
+ADAPT_TAU_DOWN = float(os.environ.get("NSTS_PORTVIEW_ADAPT_TAU_DOWN", "1.5"))  # s: light adaptation (the gain falling)
+ADAPT_LOG = bool(os.environ.get("NSTS_PORTVIEW_ADAPT_LOG"))
 ADAPT_EXP = float(os.environ.get("NSTS_PORTVIEW_ADAPT_EXP", "0.6"))
 ADAPT_MAX = float(os.environ.get("NSTS_PORTVIEW_ADAPT_MAX", "4.0"))
+
+
+class EyeAdapt(object):
+    """THE MEASURED ADAPTATION: every view reports the mean luminance of its middle (ViewWidget._eye_measure); the gain is one number for all of
+    them, eased (in the log, asymmetrically: up slowly, down quickly) toward the one that would bring the geometric mean of the views' readings
+    to ADAPT_TARGET, between 1 and ADAPT_MAX.  A closed loop, so what the display shows is what is measured."""
+    def __init__(self):
+        self.logg, self.reads, self.t, self.logged = 0.0, {}, None, 0.0
+
+    @property
+    def gain(self):
+        return math.exp(self.logg)
+
+    def report(self, key, m):
+        now = time.monotonic()
+        self.reads[key] = (now, m)
+        if self.t is not None and now - self.t < 0.1:
+            return
+        fresh = [r[1] for r in self.reads.values() if now - r[0] < 1.0]
+        if not fresh:
+            return
+        mm = math.exp(sum(math.log(max(x, 1e-4)) for x in fresh) / len(fresh))
+        want = min(max(self.logg + math.log(ADAPT_TARGET / mm), 0.0), math.log(ADAPT_MAX))
+        dt = 0.1 if self.t is None else min(now - self.t, 1.0)
+        tau = ADAPT_TAU_UP if want > self.logg else ADAPT_TAU_DOWN
+        self.logg += (want - self.logg) * (1.0 - math.exp(-dt / tau))
+        self.t = now
+        if ADAPT_LOG and now - self.logged > 1.0:
+            self.logged = now
+            print("portview: eye adaptation: mean %.4f (%d views) -> gain %.2f (want %.2f)" % (mm, len(fresh), self.gain, math.exp(want)), flush=True)
+
+
+def adapt_gain(res, sin_el, alt_m):
+    """The exposure factor for the daylight scene, by ADAPT_MODE."""
+    if ADAPT_MODE == "lum":
+        if getattr(res, "eye", None) is None:
+            res.eye = EyeAdapt()
+        return res.eye.gain
+    return eye_adaptation_gain(sin_el, alt_m)
 
 
 def eye_adaptation_gain(sin_el, alt_m):
@@ -4861,7 +4925,7 @@ class VehicleLayer(object):
             GL.glUniform3fv(U["uSunB"], 1, sun_b.astype(f32))
             GL.glUniform3fv(U["uEyeB"], 1, (Cv.T @ (-d)).astype(f32))
             GL.glUniform3fv(U["uEarthB"], 1, earth_b.astype(f32))
-            GL.glUniform1f(U["uSunE"], self.SUN_E * eye_adaptation_gain(
+            GL.glUniform1f(U["uSunE"], self.SUN_E * adapt_gain(res,
                 float(np.dot(eye / np.linalg.norm(eye), unit(sun_m50))), float(np.linalg.norm(eye)) - EARTH_A))
             GL.glUniform1f(U["uSunVis"], vis)
             GL.glUniform1f(U["uEarthLit"], earth_lit)
@@ -5551,6 +5615,8 @@ class ViewWidget(QOpenGLWidget):
                 GL.glDrawBuffers(1, [GL.GL_COLOR_ATTACHMENT0 + i])
                 GL.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL.GL_COLOR_BUFFER_BIT, GL.GL_NEAREST)
             GL.glDrawBuffers(2, [GL.GL_COLOR_ATTACHMENT0, GL.GL_COLOR_ATTACHMENT1])
+        if ADAPT_MODE == "lum":
+            self._eye_measure(res, w, h)
         if self.spec.get('cctv'):
             self._cctv_alc(w, h)
         if PROBE_STARS:
@@ -5594,6 +5660,39 @@ class ViewWidget(QOpenGLWidget):
                                      self.height() / 10),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, line)
             p.end()
+
+    def _eye_measure(self, res, w, h):
+        """For EyeAdapt: every 6th frame, the middle half of the picture (the sky buffer and the Earth buffer, as the CCTV's light compensation
+        reads them) is blitted down to 32 x 32 and read back, and its mean luminance reported."""
+        if getattr(res, "eye", None) is None:
+            res.eye = EyeAdapt()
+        self._eyeN = getattr(self, "_eyeN", 0) + 1
+        if self._eyeN % 6 != 3 or not self.app.frame.ok:
+            return
+        if getattr(self, "_eyeFbo", None) is None:
+            t = GL.glGenTextures(1)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, t)
+            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA16F, 32, 32, 0, GL.GL_RGBA, GL.GL_HALF_FLOAT, None)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
+            self._eyeFbo = GL.glGenFramebuffers(1)
+            GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self._eyeFbo)
+            GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, t, 0)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
+        x0, y0, ww, hh = w // 4, h // 4, w // 2, h // 2
+        tot = None
+        for src in (self.hdrFbo, self.earthFbo):
+            GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, src)
+            GL.glReadBuffer(GL.GL_COLOR_ATTACHMENT0)
+            GL.glBindFramebuffer(GL.GL_DRAW_FRAMEBUFFER, self._eyeFbo)
+            GL.glBlitFramebuffer(x0, y0, x0 + ww, y0 + hh, 0, 0, 32, 32, GL.GL_COLOR_BUFFER_BIT, GL.GL_LINEAR)
+            GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, self._eyeFbo)
+            GL.glReadBuffer(GL.GL_COLOR_ATTACHMENT0)
+            a = np.asarray(GL.glReadPixels(0, 0, 32, 32, GL.GL_RGB, GL.GL_FLOAT), np.float32).reshape(-1, 3)
+            l = a @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+            tot = l if tot is None else tot + l
+        tot = np.nan_to_num(tot, nan=0.0, posinf=1.0, neginf=0.0)
+        res.eye.report(id(self), float(np.mean(np.minimum(tot, 1.0))))
 
     def _cctv_alc(self, w, h):
         """THE CAMERA'S AUTOMATIC LIGHT COMPENSATION (ALC; the 1993 centerline-camera test, NASA TM-104783: "the camera compensated effectively for
