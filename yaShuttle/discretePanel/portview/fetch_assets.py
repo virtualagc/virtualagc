@@ -582,7 +582,7 @@ def prepare_site(key):
         os.remove(os.path.join(d, r['file'].replace(".jpg", ".raw.jpg")))
     with open(meta_path, "w") as f:
         json.dump(dict(site=key, name=site['name'], lat=site['lat'], lon=site['lon'],
-                       alt_ft=site['alt_ft'], rings=rings), f, indent=1)
+                       alt_ft=site['alt_ft'], delh_ft=site.get('delh_ft', 0.0), rings=rings), f, indent=1)
 
 
 ISS_URL = ("https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/"

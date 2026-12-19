@@ -2350,7 +2350,7 @@ class Resources(object):
                                "uMoonEF", "uCTop", "uCGround", "uSiteOn", "uCamEnu", "uEfToEnu",
                                "uRingNear", "uRingFar", "uRing0", "uRing1", "uRing2", "uRing3",
                                "uPatchCount", "uPatch", "uPatch0", "uPatch1", "uPatch2",
-                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
+                               "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uSeaH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
                                "uBm", "uBmAny", "uBmLayer")
@@ -2945,6 +2945,7 @@ uniform int uHgtOn;
 uniform sampler2DArray uHgt, uHgtP;
 uniform int uPatchHgt[3];
 uniform vec3 uSiteEF;           // the site, Earth-fixed (float: ring 2's placing only)
+uniform float uSeaH;            // sea level above the ellipsoid there, m (the heights' zero)
 uniform float uSiteH;           // the site's height above sea level, m
 uniform vec2 uInvR;             // 1 / (2 x the radii of curvature east and north), at the site
 uniform float uHgtMax;          // the highest ground, m from the site's height
@@ -3173,7 +3174,7 @@ float terrain(vec3 enu) {
                     (uRingFar[0].w - lat) / (uRingFar[0].w - uRingFar[0].y));
     vec2 uv1 = uRingNear[1].xy + vec2(enu.x * uRingNear[1].z, -enu.y * uRingNear[1].w);
     vec2 uv0 = uRingNear[0].xy + vec2(enu.x * uRingNear[0].z, -enu.y * uRingNear[0].w);
-    float h = -uSiteH;
+    float h = uSeaH - uSiteH;
     h = mix(h, textureLod(uHgt, vec3(uv2, 2.0), 0.0).r, ringWeight(uv2));
     h = mix(h, textureLod(uHgt, vec3(uv1, 1.0), 0.0).r, ringWeight(uv1));
     h = mix(h, textureLod(uHgt, vec3(uv0, 0.0), 0.0).r, ringWeight(uv0));
@@ -3492,6 +3493,7 @@ class BareSite(object):
         self.name, lat, lon, alt_ft = BARE_SITES[code]
         self.path = None
         self.height = alt_ft * 0.3048
+        self.sea = 0.0
         self.ef, self.ef_to_enu, Nr, Mr = site_frame(lat, lon, self.height)
         self.near, self.far = np.zeros((2, 4)), np.zeros((2, 4))
         self.patches = np.zeros((0, 4))
@@ -3522,6 +3524,10 @@ class Site(object):
             raise ValueError("expected four rings in %s" % path)
         self.name = meta['name']
         self.height = meta['alt_ft'] * 0.3048
+        # PASS's sea level above (or below) its ellipsoid at this site (delh_ft in fetch_assets): the heights are drawn from it, so the sea
+        # and the sphere under the terrain must be too.  At Gabreski it is -206 ft with the runway at -148: a sphere left at the ellipsoid's
+        # 0 was a shell 148 ft above the runway while the Orbiter was higher than 0 ft (owner, 2026-12-19: ground "very close" and then gone in a frame).
+        self.sea = meta.get('delh_ft', 0.0) * 0.3048
         lat, lon = math.radians(meta['lat']), math.radians(meta['lon'])
         e2 = 1.0 - (EARTH_B / EARTH_A) ** 2
         sl, cl, so, co = math.sin(lat), math.cos(lat), math.sin(lon), math.cos(lon)
@@ -3865,7 +3871,7 @@ class EarthLayer(object):
         terrain = (site is not None and res.hgtMax != 0.0
                    and np.linalg.norm(site.ef_to_enu @ (m @ eye - site.ef)) < 6.5e5
                    and (site.ef_to_enu @ (m @ eye - site.ef))[2] < 6.0e4)
-        ground_r = EARTH_A + (site.height if site is not None and not terrain else 0.0)
+        ground_r = EARTH_A + ((site.sea if terrain else site.height) if site is not None else 0.0)
         GL.glUniform1f(U["uCTop"], float(o_s @ o_s - (EARTH_A + ATMOS_TOP) ** 2))
         GL.glUniform1f(U["uCGround"], float(o_s @ o_s - ground_r ** 2))
         bare = site is not None and site.bare
@@ -3878,6 +3884,7 @@ class EarthLayer(object):
             GL.glUniform1i(U["uHgtOn"], 1 if terrain else 0)
             GL.glUniform3fv(U["uSiteEF"], 1, site.ef.astype(f32))
             GL.glUniform1f(U["uSiteH"], site.height)
+            GL.glUniform1f(U["uSeaH"], site.sea)
             GL.glUniform4f(U["uRwyA"], *[float(v) for v in site.rwy[0]])
             GL.glUniform4f(U["uRwyB"], *[float(v) for v in site.rwy[1]])
             GL.glUniform4f(U["uRwyC"], *[float(v) for v in site.rwy[2]])
