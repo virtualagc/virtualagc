@@ -42,8 +42,9 @@
 
 
 /* THE TABLES ARE THE RELEASE'S: the encoder must carry the same Cps/Cpt/alpha tables that the flight software's GYEADT.hal decodes
- * with, or PASS decodes Mach ~12% low (offline round trip, ledger #386).  OI-340600's (adtatables.h, ADT_*) is the default; YAGPC_ADTA_RELEASE=oi30
- * selects OI-30.17's (adtatables30.h, ADT30_*, generated from its own GYEADT.hal: eight coefficient lines differ, all sign flips).
+ * with, or PASS decodes Mach wrong (offline round trip, ledger #386).  OI-340600's (adtatables.h, ADT_*) is the default; YAGPC_ADTA_RELEASE=oi30
+ * selects OI-30.17's (adtatables30.h, ADT30_*, generated from its own GYEADT.hal; the tables equal OI-340600's: the eight 'sign flips' it once carried were tools/adtatables.py
+ * dropping the minus of '- 5.4952E-3' written with a space, ledger #411).
  * fly_sts134 sets it whenever it runs an OI-30 tape (FLY_OI30_BUILD). */
 typedef struct { const double *mb_aoa, *mb_pt, *mb_sp; const double (*ks)[5], (*kp)[5], (*ka)[4]; } AdtTab;
 static const AdtTab TAB34 = { ADT_MB_AOA, ADT_MB_PT, ADT_MB_SP, ADT_KS, ADT_KP, ADT_KA };

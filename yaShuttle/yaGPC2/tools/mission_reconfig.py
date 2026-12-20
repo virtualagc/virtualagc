@@ -181,6 +181,11 @@ def main():
             continue
         for p in hits:
             lb = find_lb(F, P, hw, p)
+            if lb is None and "block" in c:
+                # a block longer than find_lb's limit (the OPS 1 overlay's 17,344): named outright, accepted only if its own checksum verifies
+                S, L = (int(v) for v in c["block"])
+                if S <= p and (int(F[S:S + L].sum()) & 0xFFFF) == int(F[S + L + 1]) and F[S + L] == 0:
+                    lb = (S, L)
             if lb is None or p + n > lb[0] + lb[1]:
                 print("  %-26s no verifiable load block at flat %d -- refused" % (c["name"], p))
                 bad += 1

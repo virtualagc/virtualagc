@@ -5,7 +5,7 @@
 
 The default prefix ADT_ and source (OI340600) give src/adtatables.h; src/adtatables30.h is the same for OI-30's own
 GYEADT.hal (~/ForClaude/OI301700-sdftest/APPLSRC/GYEADT.hal) with --prefix ADT30_.  OI-30's tables differ from OI-340600's in
-eight coefficient lines, all sign flips (the encoder with the wrong release's tables makes PASS decode its Mach ~12% low).
+nothing: the eight 'sign flips' this header once showed were a parsing bug (GYEADT writes eight negatives as '- 5.4952E-3', with a space, which the old pattern read as positive; ledger #411).
 
 The ADTA model (src/adtaair.c) must give PASS pressures that PASS's own
 arithmetic (GYEADT.hal: the alpha cubic in the port ratio, the static- and
@@ -32,8 +32,8 @@ def tables(path):
         m = re.search(r"DECLARE\s+%s\b[^;]*?INITIAL\s*\((.*?)\)\s*;" % name, text, re.S)
         if not m:
             raise SystemExit("adtatables: %s not found in %s" % (name, path))
-        nums = [float(x.replace("E+", "e+").replace("E-", "e-").replace("E", "e"))
-                for x in re.findall(r"-?\d*\.?\d+(?:E[-+]?\d+)?", m.group(1))]
+        nums = [float(re.sub(r"\s", "", x).replace("E+", "e+").replace("E-", "e-").replace("E", "e"))
+                for x in re.findall(r"(?:-\s*)?\d*\.?\d+(?:E[-+]?\d+)?", m.group(1))]
         need = 1
         for d in dims:
             need *= d

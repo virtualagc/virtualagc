@@ -63,6 +63,13 @@ def cmd_tiers(m, a):
     os.makedirs(a.out, exist_ok=True)
     con80 = a.con80 or os.path.join(os.path.dirname(os.path.dirname(a.tape)), m["build"]["con80"])
     out = {"base": sha(a.tape), "tiers": {}, "drop_mc": {}}
+    if m["build"].get("traj_corridor"):
+        # the OI-30 TRAJ page's corridor, in the OPS 1 overlay itself so the first draw is right (ledger #404, make_sts117_traj_reconfig.py): the build tape
+        # is left as built and the tiers are cut from the reconfigured copy; "base" stays the build's digest
+        spec, tape2 = os.path.join(a.out, "traj-reconfig.json"), os.path.join(a.out, "base-traj.mmv")
+        run(sys.executable, os.path.join(HERE, "make_sts117_traj_reconfig.py"), a.tape, "-o", spec)
+        print(run(sys.executable, os.path.join(HERE, "mission_reconfig.py"), spec, a.tape, "--out", tape2).splitlines()[-2])
+        a.tape = tape2
     for t in m["tiers"]:
         dst = os.path.join(a.out, t["name"] + ".mmv")
         if t["drop_mc"]:
