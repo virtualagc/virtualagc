@@ -1,0 +1,191 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "sounds"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "sounds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source_location",
+          "listener",
+          "configuration",
+          "start",
+          "stop",
+          "method",
+          "reason",
+          "signal",
+          "units",
+          "envelope",
+          "gain_db",
+          "overall_dba",
+          "enabled",
+          "depends_on",
+          "model_grade",
+          "refs",
+          "evidence",
+          "spectrum"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_location": {
+            "type": "string",
+            "minLength": 1
+          },
+          "listener": {
+            "type": "string",
+            "minLength": 1
+          },
+          "configuration": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "string",
+            "minLength": 1
+          },
+          "stop": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "units": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envelope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gain_db": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "overall_dba": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "model_grade": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ]
+          },
+          "refs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "evidence": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D",
+                "E",
+                "F"
+              ]
+            }
+          },
+          "spectrum": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "center_hz",
+                  "linear_db_spl",
+                  "reference_uPa"
+                ],
+                "properties": {
+                  "center_hz": {
+                    "const": [
+                      63,
+                      125,
+                      250,
+                      500,
+                      1000,
+                      2000,
+                      4000,
+                      8000
+                    ]
+                  },
+                  "linear_db_spl": {
+                    "type": "array",
+                    "minItems": 8,
+                    "maxItems": 8,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "reference_uPa": {
+                    "const": 20
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

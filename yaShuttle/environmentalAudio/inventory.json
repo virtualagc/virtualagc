@@ -1,0 +1,812 @@
+{
+  "version": 1,
+  "sounds": [
+    {
+      "id": "cabin.forward",
+      "source_location": "distributed machinery and air outlets",
+      "listener": "between CDR and PLT seats at ear level",
+      "configuration": "OV-102 STS-1 day 1, nominal activity",
+      "start": "station fwd or half power in all",
+      "stop": "station change or shutdown",
+      "signal": "station",
+      "units": "enum",
+      "depends_on": [
+        "station",
+        "equipment configuration"
+      ],
+      "method": "seeded noise shaped by octave power",
+      "envelope": "continuous with smooth fades",
+      "spectrum": {
+        "center_hz": [
+          63,
+          125,
+          250,
+          500,
+          1000,
+          2000,
+          4000,
+          8000
+        ],
+        "linear_db_spl": [
+          54,
+          58,
+          55,
+          55,
+          58,
+          53,
+          48,
+          42
+        ],
+        "reference_uPa": 20
+      },
+      "overall_dba": 60,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "spectrum": "B",
+        "overall_dba": "B",
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dto",
+        "survey",
+        "sts50",
+        "sp"
+      ],
+      "reason": "Measured station spectrum. Both uses one background at mean band power (E)."
+    },
+    {
+      "id": "cabin.aft",
+      "source_location": "distributed machinery and air outlets",
+      "listener": "between W7 and W8",
+      "configuration": "OV-102 STS-1 day 1, nominal activity",
+      "start": "station aft or half power in all",
+      "stop": "station change or shutdown",
+      "signal": "station",
+      "units": "enum",
+      "depends_on": [
+        "station",
+        "equipment configuration"
+      ],
+      "method": "seeded noise shaped by octave power",
+      "envelope": "continuous with smooth fades",
+      "spectrum": {
+        "center_hz": [
+          63,
+          125,
+          250,
+          500,
+          1000,
+          2000,
+          4000,
+          8000
+        ],
+        "linear_db_spl": [
+          63,
+          61,
+          55,
+          59,
+          63,
+          57,
+          51,
+          46
+        ],
+        "reference_uPa": 20
+      },
+      "overall_dba": 66,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "spectrum": "B",
+        "overall_dba": "B",
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dto",
+        "survey",
+        "sts50",
+        "sp"
+      ],
+      "reason": "Measured station spectrum. Both uses one background at mean band power (E)."
+    },
+    {
+      "id": "control.keyboard",
+      "source_location": "DPS keyboard",
+      "listener": "selected station or both",
+      "configuration": "equipped crew station",
+      "start": "keys",
+      "stop": "natural decay",
+      "signal": "manual.action",
+      "units": "script line",
+      "depends_on": [
+        "control type",
+        "control station"
+      ],
+      "method": "short filtered impact",
+      "envelope": "single attack and decay per operation",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dps"
+      ],
+      "reason": "One physical key despite redundant contacts."
+    },
+    {
+      "id": "control.edgekey",
+      "source_location": "MDU bezel",
+      "listener": "selected station or both",
+      "configuration": "MEDS only",
+      "start": "edgekey",
+      "stop": "natural decay",
+      "signal": "manual.action",
+      "units": "script line",
+      "depends_on": [
+        "control type",
+        "control station"
+      ],
+      "method": "short filtered impact",
+      "envelope": "single attack and decay per operation",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dps"
+      ],
+      "reason": "Bezel press, no measured waveform."
+    },
+    {
+      "id": "control.button",
+      "source_location": "panel",
+      "listener": "selected station or both",
+      "configuration": "equipped crew station",
+      "start": "press or ipl",
+      "stop": "natural decay",
+      "signal": "manual.action",
+      "units": "script line",
+      "depends_on": [
+        "control type",
+        "control station"
+      ],
+      "method": "short filtered impact",
+      "envelope": "single attack and decay per operation",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dps",
+        "controls"
+      ],
+      "reason": "Press only. Recorder omits release."
+    },
+    {
+      "id": "control.switch",
+      "source_location": "panel",
+      "listener": "selected station or both",
+      "configuration": "equipped crew station",
+      "start": "switch, mode, power or output",
+      "stop": "natural decay",
+      "signal": "manual.action",
+      "units": "script line",
+      "depends_on": [
+        "control type",
+        "control station"
+      ],
+      "method": "short filtered impact",
+      "envelope": "single attack and decay per operation",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "dps",
+        "controls"
+      ],
+      "reason": "Use a soft transient for weak MODE detents."
+    },
+    {
+      "id": "control.rotary",
+      "source_location": "panel",
+      "listener": "selected station or both",
+      "configuration": "equipped crew station",
+      "start": "switch with known rotary metadata",
+      "stop": "natural decay",
+      "signal": "manual.action",
+      "units": "script line",
+      "depends_on": [
+        "control type",
+        "control station"
+      ],
+      "method": "short filtered impact",
+      "envelope": "single attack and decay per operation",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": true,
+      "evidence": {
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "controls"
+      ],
+      "reason": "One detent only when an individual step is known."
+    },
+    {
+      "id": "rcs.forward_primary",
+      "source_location": "nose",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "effective thrust rises",
+      "stop": "effective thrust ends",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "jet ID",
+        "effective pulse duration"
+      ],
+      "method": "damped muffled impact",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "flight",
+        "vib",
+        "young"
+      ],
+      "reason": "Distinct onset reported. Relative loudness unresolved."
+    },
+    {
+      "id": "rcs.vernier",
+      "source_location": "nose and aft pods",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "vernier firing",
+      "stop": "cutoff",
+      "signal": null,
+      "units": null,
+      "depends_on": [],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "flight",
+        "vib"
+      ],
+      "reason": "Crew reported no sound."
+    },
+    {
+      "id": "rcs.aft_primary",
+      "source_location": "aft pods",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "effective thrust rises",
+      "stop": "cutoff",
+      "signal": null,
+      "units": null,
+      "depends_on": [],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "F"
+      },
+      "model_grade": "F",
+      "refs": [
+        "young",
+        "vib"
+      ],
+      "reason": "No isolated aft sound verified."
+    },
+    {
+      "id": "oms",
+      "source_location": "aft pods",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "positive chamber pressure",
+      "stop": "pressure returns to zero",
+      "signal": "SUB1.oms_pct",
+      "units": "percent L,R",
+      "depends_on": [],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "flight",
+        "vib"
+      ],
+      "reason": "OMS-3 and OMS-4 acceleration was felt without audible noise."
+    },
+    {
+      "id": "ssme",
+      "source_location": "aft fuselage",
+      "listener": "selected flight deck station",
+      "configuration": "equipped Orbiter",
+      "start": "main engine pressure rises",
+      "stop": "cutoff",
+      "signal": "SUB1.ssme_pct + TRU1.wheel_height_ft",
+      "units": "percent rated C,L,R and ft",
+      "depends_on": [
+        "chamber pressure",
+        "main wheel height"
+      ],
+      "method": "shaped broadband rise",
+      "envelope": "65 ms attack, 150 ms decay",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "D",
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "launch",
+        "standard"
+      ],
+      "reason": "Estimated interior broadband spectrum, pressure-scaled with reduced contribution at altitude."
+    },
+    {
+      "id": "srb",
+      "source_location": "boosters",
+      "listener": "selected flight deck station",
+      "configuration": "equipped Orbiter",
+      "start": "ignition",
+      "stop": "tailoff",
+      "signal": "SUB1.met_s + TRU1.ground_speed_kt + TRU1.wheel_height_ft + SUB1.ssme_pct",
+      "units": "s, kt, ft and percent rated C,L,R",
+      "depends_on": [
+        "powered liftoff",
+        "main wheel height"
+      ],
+      "method": "broadband onset and attenuation",
+      "envelope": "35 ms attack, 150 ms decay",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "D",
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "launch",
+        "standard"
+      ],
+      "reason": "Nominal thrust by mission time with height attenuation. Legacy logs use motion under thrust."
+    },
+    {
+      "id": "airflow",
+      "source_location": "airframe",
+      "listener": "selected flight deck station",
+      "configuration": "equipped Orbiter",
+      "start": "atmospheric loading",
+      "stop": "loading subsides",
+      "signal": "TRU1.mach + TRU1.q_psf + TRU1.wheel_height_ft",
+      "units": "Mach, psf, ft",
+      "depends_on": [
+        "Mach",
+        "dynamic pressure",
+        "height trend"
+      ],
+      "method": "Independent broad rush and low-frequency descent buffet",
+      "envelope": "85 ms smoothing",
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "C",
+        "vibration": "D",
+        "waveform": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms",
+        "alt",
+        "buffet"
+      ],
+      "reason": "Estimated airborne sound from atmospheric loading and reported descent vibration."
+    },
+    {
+      "id": "separation.srb",
+      "source_location": "booster attachments",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "separation",
+      "stop": "instant",
+      "signal": null,
+      "units": null,
+      "depends_on": [],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "launch",
+        "sms"
+      ],
+      "reason": "STS-1 crew heard no separation cue."
+    },
+    {
+      "id": "separation.et",
+      "source_location": "tank attachments",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "separation",
+      "stop": "instant",
+      "signal": null,
+      "units": null,
+      "depends_on": [],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "flight",
+        "sms"
+      ],
+      "reason": "STS-1 crew heard no separation cue."
+    },
+    {
+      "id": "pyro",
+      "source_location": "device dependent",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "confirmed initiation",
+      "stop": "decay",
+      "signal": null,
+      "units": null,
+      "depends_on": [],
+      "method": "structurally filtered impulse",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "C"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms"
+      ],
+      "reason": "No device-specific audible signature verified. Exclude SRB and ET separation."
+    },
+    {
+      "id": "gear",
+      "source_location": "gear bays",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "gear leaves up lock",
+      "stop": "down lock",
+      "signal": "VEH.channel 1 word",
+      "units": "bitmask",
+      "depends_on": [
+        "lock state"
+      ],
+      "method": "mechanism transient",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "C"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms"
+      ],
+      "reason": "Lock state brackets movement. Require observed transition."
+    },
+    {
+      "id": "contact",
+      "source_location": "landing gear",
+      "listener": "selected flight deck station",
+      "configuration": "equipped Orbiter",
+      "start": "weight on wheels rises",
+      "stop": "decay",
+      "signal": "TRU1.wow",
+      "units": "gear bit mask",
+      "depends_on": [
+        "wheel ID"
+      ],
+      "method": "damped impact",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "C"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms"
+      ],
+      "reason": "Independent main and nose gear loading transitions."
+    },
+    {
+      "id": "roll",
+      "source_location": "wheels",
+      "listener": "selected flight deck station",
+      "configuration": "equipped Orbiter",
+      "start": "loaded and moving",
+      "stop": "unloaded or stopped",
+      "signal": "TRU1.wow + TRU1.ground_speed_kt",
+      "units": "kt",
+      "depends_on": [
+        "weight on wheels",
+        "speed"
+      ],
+      "method": "speed-shaped noise",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "mechanisms"
+      ],
+      "reason": "Loaded tires transmit surface vibration through struts. Ground speed approximates wheel speed."
+    },
+    {
+      "id": "fan",
+      "source_location": "ventilation and avionics",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "motor running",
+      "stop": "spin down",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "rpm",
+        "blade count",
+        "duct configuration"
+      ],
+      "method": "broadband plus blade harmonics",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sp",
+        "noise"
+      ],
+      "reason": "Need speed, blade count and path contribution."
+    },
+    {
+      "id": "pump",
+      "source_location": "coolant loops",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "pump running",
+      "stop": "spin down",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "rpm",
+        "load"
+      ],
+      "method": "periodic plus broadband",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "C"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms",
+        "noise"
+      ],
+      "reason": "Do not infer operation from a switch command."
+    },
+    {
+      "id": "valve",
+      "source_location": "equipment dependent",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "valve moves",
+      "stop": "travel ends",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "valve type"
+      ],
+      "method": "mechanical transient",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "C"
+      },
+      "model_grade": "E",
+      "refs": [
+        "sms"
+      ],
+      "reason": "No verified cabin transfer path."
+    },
+    {
+      "id": "apu",
+      "source_location": "aft fuselage",
+      "listener": "forward flight deck",
+      "configuration": "equipped Orbiter",
+      "start": "running",
+      "stop": "shutdown",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "rpm",
+        "airframe noise"
+      ],
+      "method": "masked tonal whine",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "D"
+      },
+      "model_grade": "E",
+      "refs": [
+        "alt"
+      ],
+      "reason": "Approach test observation only."
+    },
+    {
+      "id": "tape",
+      "source_location": "flight instruments",
+      "listener": "forward flight deck",
+      "configuration": "electromechanical instruments only",
+      "start": "initialization motion",
+      "stop": "position reached",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "spool velocity"
+      ],
+      "method": "spool harmonics",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "legacy"
+      ],
+      "reason": "Sound documented, motor spectrum unknown."
+    },
+    {
+      "id": "servo",
+      "source_location": "ADI or HSI",
+      "listener": "forward flight deck",
+      "configuration": "electromechanical instruments only",
+      "start": "instrument moves",
+      "stop": "motion stops",
+      "signal": null,
+      "units": null,
+      "depends_on": [
+        "angular speed"
+      ],
+      "method": "silence",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": null,
+      "enabled": false,
+      "evidence": {
+        "cue": "F"
+      },
+      "model_grade": "F",
+      "refs": [
+        "legacy"
+      ],
+      "reason": "Tape evidence cannot establish servo audibility."
+    },
+    {
+      "id": "dock",
+      "source_location": "Orbiter docking system",
+      "listener": "selected flight deck station",
+      "configuration": "ODS equipped",
+      "start": "contact, capture, ring motion, hard mate or release",
+      "stop": "decay or motion stops",
+      "signal": "TRU1.dock, dock_contacts, ring_in",
+      "units": "state, count, inches",
+      "depends_on": [
+        "observed transition"
+      ],
+      "method": "damped impacts and motor harmonics",
+      "envelope": null,
+      "spectrum": null,
+      "overall_dba": null,
+      "gain_db": 0,
+      "enabled": true,
+      "evidence": {
+        "cue": "E"
+      },
+      "model_grade": "E",
+      "refs": [
+        "mechanisms"
+      ],
+      "reason": "Estimated mechanical coupling through the docking structure."
+    }
+  ]
+}
