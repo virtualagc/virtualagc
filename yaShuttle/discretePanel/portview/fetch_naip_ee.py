@@ -36,6 +36,15 @@ class M2MError(Exception):
     pass
 
 
+def _text(body, n=800):
+    """A service's error body as plain words: its HTML (an ERS error page, say) without the markup, scripts and styles."""
+    import re, html
+    if "<" in body:
+        body = re.sub(r"(?is)<(script|style|head).*?</\1>", " ", body)
+        body = html.unescape(re.sub(r"(?s)<[^>]+>", " ", body))
+    return re.sub(r"\s+", " ", body).strip()[:n]
+
+
 def call(endpoint, payload, key=None, timeout=300):
     """One M2M request -> its 'data'.  The login and the key travel as the API says: the key in the X-Auth-Token header."""
     hdr = {"Content-Type": "application/json"}
@@ -46,7 +55,7 @@ def call(endpoint, payload, key=None, timeout=300):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = json.load(r)
     except urllib.error.HTTPError as e:
-        raise M2MError("%s: HTTP %d %s" % (endpoint, e.code, e.read()[:500].decode("utf-8", "replace")))
+        raise M2MError("%s: HTTP %d %s" % (endpoint, e.code, _text(e.read().decode("utf-8", "replace"))))
     except urllib.error.URLError as e:
         raise M2MError("%s: %s" % (endpoint, e))
     if DEBUG:
