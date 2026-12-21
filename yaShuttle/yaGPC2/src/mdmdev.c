@@ -1862,7 +1862,7 @@ static void fc_output(int busID, uint32_t cmd, const uint16_t *words, int n, dou
  * contacts with a port so far, captured or not; then the APDS ring's face,
  * Zo inches (vehdyn_apds_ring: 475.75 initial, 480 forward, 460 final), for
  * portview's ring, then a weight-on-wheels mask (left 1, right 2, nose 4).
- * Mach and dynamic pressure (psf) follow, both zero outside the air-data model.
+ * Mach and dynamic pressure (psf) follow, from vehdyn_air_data: Mach is not zero in orbit (27.7 seen) while q is near zero there (0.02-0.1 psf); both are zero only where the model reports nothing.
  * 36 doubles in all. Readers take the first N they know. Requires dynamics and a wired panel. */
 #define TRUTH_OFFSET 98
 #define TRUTH_PERIOD_S 0.05
