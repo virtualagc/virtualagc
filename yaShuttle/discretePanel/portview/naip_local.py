@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A site's ring 0 and fine ring from locally downloaded NAIP quarter-quad GeoTIFFs (an older survey than the service's latest).
 
-    python3 portview/naip_local.py SITE DIR_WITH_THE_ZIPS_OR_TIFS [--only n_34076] [--label naip-2006] [--no-levels] [--restore]
+    python3 portview/naip_local.py SITE DIR_WITH_THE_ZIPS_OR_TIFS [--only n_34076] [--label naip-2006] [--no-match] [--restore]
 
 SITE is a key of cache/sites (nkt, ...).  The tiles come from USGS EarthExplorer (NAIP, "full resolution", n_<quad>_<ne|nw|se|sw>_<zone>_<res>_<date>);
 NAIP is a US government work, no restrictions.  They are UTM NAD83 GeoTIFFs; each tile's zone is the number in its name (a directory may mix zones 11, 18, 19), and the tiles used for SITE are
@@ -243,7 +243,8 @@ def main():
             tiles.append((os.path.basename(f), load_tile(f)))
         dates = sorted(set(re.search(r"_(\d{8})\.", n).group(1) for n, _ in tiles if re.search(r"_(\d{8})\.", n)))
         label = flags.get("--label") or ("naip-" + "+".join(d[:4] + "-" + d[4:6] + "-" + d[6:] for d in dates))
-        levels = gains = None
+        gains = None
+        parent_file, parent_bounds = os.path.join(site, rj["rings"][1]["file"]), rj["rings"][1]["bounds"]
         for name, bounds, size in (("ring0", rj["rings"][0]["bounds"], 8192), ("ringF", rj["fine"]["bounds"], 8192)):
             cur = "%s/%s.jpg" % (site, name)
             if os.path.exists(cur) and not os.path.exists("%s/%s_pre_naip.jpg" % (site, name)):
@@ -253,15 +254,23 @@ def main():
                 gains = match_gains(tiles, bounds, size, zone)
             pre = "%s/%s_pre_naip.jpg" % (site, name)
             img = render(tiles, bounds, size, zone, gains, fallback=Image.open(pre) if os.path.exists(pre) else None)
-            if levels is None and "--no-levels" not in sys.argv:
-                # the 2006 flights are hazy (concrete at 255): stretch each channel from its 0.5 and 99.8 percentiles to the full range, from
-                # ring 0 and then the same for the fine ring, so the two agree
-                sub = img[::8, ::8].reshape(-1, 3)
-                levels = (np.percentile(sub, 0.5, axis=0), np.percentile(sub, 99.8, axis=0))
-                print("  levels: low %s high %s" % (np.round(levels[0]), np.round(levels[1])))
-            if levels is not None:
-                img = np.clip((img.astype(np.float32) - levels[0]) / (levels[1] - levels[0]) * 255.0, 0, 255).astype(np.uint8)
+            # The picture's colours are made to meet its surroundings, as fetch_assets.prepare_site does for the rings it fetches: ring 0 is matched to
+            # ring 1 (Sentinel-2, 10 m, +-40 km) in mean and spread over its area, then in large-scale colour, and the fine ring to the matched ring 0.
+            # Without this the airfield was a bright square in a darker landscape (2006's hazy flights against the 2016 Sentinel colours).
+            if "--no-match" not in sys.argv:
+                sys.path.insert(0, HERE)
+                import fetch_assets as FA
+                parent = Image.open(parent_file) if parent_file else None
+                if parent is not None:
+                    img = np.asarray(FA.match_colours(Image.fromarray(img), bounds, parent, parent_bounds))
+                    print("  colours matched to %s" % os.path.basename(parent_file))
+            if name == "ring0":
+                parent_file, parent_bounds = cur + ".matched.tmp.jpg", bounds         # the fine ring follows the matched ring 0
+                Image.fromarray(img).save(parent_file, quality=95, format="JPEG")
             Image.fromarray(img).save(cur, quality=93, subsampling=0); print("wrote", cur, flush=True)
+        tmp0 = os.path.join(site, "ring0.jpg.matched.tmp.jpg")
+        if os.path.exists(tmp0):
+            os.remove(tmp0)
         rj["rings"][0]["source"] = label; rj["fine"]["source"] = label
         json.dump(rj, open(site + "/ring.json", "w"), indent=1)
     finally:
