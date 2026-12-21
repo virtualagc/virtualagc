@@ -1861,7 +1861,9 @@ static void fc_output(int busID, uint32_t cmd, const uint16_t *words, int n, dou
  * -- 0 free, 1 captured, 2 hard-mated (vehdyn_docked) -- and the ODS ring's
  * contacts with a port so far, captured or not; then the APDS ring's face,
  * Zo inches (vehdyn_apds_ring: 475.75 initial, 480 forward, 460 final), for
- * portview's ring.  33 doubles in all; readers take the first N they know.  Only with the dynamics on and a panel wired. */
+ * portview's ring, then a weight-on-wheels mask (left 1, right 2, nose 4).
+ * Mach and dynamic pressure (psf) follow, both zero outside the air-data model.
+ * 36 doubles in all. Readers take the first N they know. Requires dynamics and a wired panel. */
 #define TRUTH_OFFSET 98
 #define TRUTH_PERIOD_S 0.05
 
@@ -1877,7 +1879,7 @@ static void truth_publish(void) {
     const PhysState *st = vehdyn_state();
     if (st->t < next && st->t > next - 10.0) return;
     next = st->t + TRUTH_PERIOD_S;
-    double v[2 + 4 + 3 + 3 + 3 + 2 + 1 + 9 + 3 + 2 + 1];
+    double v[2 + 4 + 3 + 3 + 3 + 2 + 1 + 9 + 3 + 2 + 2 + 2];
     int n = 0;
     v[n++] = st->t;
     v[n++] = vehdyn_gmt(st->t);
@@ -1896,7 +1898,14 @@ static void truth_publish(void) {
     v[n++] = vehdyn_docked();
     v[n++] = vehdyn_dock_contacts();
     v[n++] = vehdyn_apds_ring();
-    uint8_t b[4 + 8 * 33];
+    int wow[3];
+    vehdyn_gear(NULL, wow);
+    v[n++] = wow[0] | (wow[1] << 1) | (wow[2] << 2);
+    double mach = 0.0, qPsf = 0.0;
+    vehdyn_air_data(NULL, &mach, NULL, NULL, &qPsf);
+    v[n++] = mach;
+    v[n++] = qPsf;
+    uint8_t b[4 + 8 * 36];
     memcpy(b, "TRU1", 4);
     for (int i = 0; i < n; i++) put_be_double(b + 4 + 8 * i, v[i]);
     struct sockaddr_in to = {0};
