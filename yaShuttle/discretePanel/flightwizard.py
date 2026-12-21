@@ -93,6 +93,7 @@ OPTIONS = {
     "views":    ("which Orbiter windows (front, up, left, right, aft, cctv, rpop)?", str, "front,up,left,right"),
     "starcore": ("star/planet sharpness (e.g., 1.0 for 4K, 0.1 for 1080p)", float, 1.0),
     "stargain": ("star/planet brightness (e.g., 1.0 for 4K, 0.7 for 1080p)", float, 1.0),
+    "ambience": ("environmental audio and event log (True/False)", bool, False),
     "station":  ("crew station (fwd, aft, both, auto)", str, "both"),
     "input":    ("hand controllers (joystick, virtual, both, auto, none)", str, "virtual"),
     "keys":     ("RHC/THC hotkey file (- for the built-in keys; --hand-controllers makes local/hand-keys.json)", str, ""),
@@ -326,6 +327,12 @@ def scenarios_for(combo):
             table[k].update(over)
         else:
             table[k] = dict(over)
+    # Include mission-specific option lists as well as COMMON.
+    for scenario in table.values():
+        opts = list(scenario["opts"])
+        if "station" in opts:
+            opts.insert(opts.index("station") + 1, "ambience")
+            scenario["opts"] = opts
     return table, [k for k in order if k in table]
 
 
@@ -652,6 +659,8 @@ def env_prefix(env):
 def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
     """-> (argv, env, cwd)."""
     env = dict(env_extra)
+    if o.get("ambience"):
+        env["NSTS_ENV_AUDIO"] = "1"
     size = int(round(768 * float(o.get("size", 50)) / 100.0))
     if sc["driver"] is None:                      # the coast viewer: simulatePASS itself
         # a restored vehicle model needs these on (simulatePASS says so when they are missing); the MET epoch is the

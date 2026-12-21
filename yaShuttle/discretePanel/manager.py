@@ -425,6 +425,13 @@ class Manager(object):
         self._button(row, "Aft", lambda: self.set_station("aft"))
         self._button(row, "Both", lambda: self.set_station("all"))
 
+        if os.environ.get("NSTS_ENV_AUDIO") == "1":
+            self._section("ENVIRONMENT", bold)
+            row = self._row()
+            for label, command in (("Mute", "mute"), ("Listen", "listen")):
+                self._button(row, label, lambda c=command:
+                             crewscript.environmental_event("monitor " + c, self.args.port_base))
+
         # THE VIEWS OUT OF THE WINDOWS (portview.py), which simulatePASS starts
         # with the vehicle dynamics; here to bring them back after closing
         # them, or to start them on a run begun without.

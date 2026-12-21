@@ -2030,6 +2030,7 @@ class PanelO6:
     def _announce(self, what, old, new):
         if old == new:
             return
+        self._audio_change = what if "(ignored:" not in str(new) else None
         log("%s  %s -> %s" % (what, old, new))
 
     # ---- geometry -------------------------------------------------------
@@ -5524,18 +5525,40 @@ def _rec_ctl(key, v):
     return "switch %s %s" % (key, v)
 
 
+def _control_sound(name, what, line):
+    # The recorder formatters already exclude releases, echoes and spring returns.
+    verb = line.split()[0]
+    side = "aft" if aft_station_panel(what.split()[0]) else "fwd"
+    kind = "button" if verb in ("press", "ipl", "rhcengage", "attref", "idpload",
+                                "bodyflap", "spdbk", "dap") else "switch"
+    if name == "_set_ctl":
+        control = PC.CONTROLS[line.split()[1]]
+        if control["kind"] == "rot":
+            kind = "rotary"
+    if verb == "mode":
+        kind = "mode"
+    crewscript.environmental_event("%s %s %s" % (kind, side, what), D.PORT_BASE)
+
+
 def _recording(name, fmt):
     orig = getattr(PanelO6, name)
 
     def wrapper(self, *a, **k):
+        self._audio_change = None
         r = orig(self, *a, **k)
-        if getattr(self, "_rec_quiet", 0):
+        quiet = getattr(self, "_rec_quiet", 0)
+        sound = self._audio_change and getattr(self, "_environmental_audio", False)
+        if quiet and not sound:
             return r
         try:
             out = fmt(self, *a, **k)
         except Exception:                 # a recording must never break a control
             return r
         if out is None:
+            return r
+        if sound:
+            _control_sound(name, self._audio_change, out[-1] if isinstance(out, tuple) else out)
+        if quiet:
             return r
         if isinstance(out, tuple):
             # EVERY TIME, not only on a change: a recording may begin after
@@ -6196,6 +6219,7 @@ def main(argv=None):
             raise SystemExit("panelO6: cannot restore %s: %s" % (args.restore, e))
         log("restored the switches from %s" % args.restore)
     panel.start_bus()
+    panel._environmental_audio = os.environ.get("NSTS_ENV_AUDIO") == "1"
 
     entries, text = None, ""
     if args.wait_user and not args.script:

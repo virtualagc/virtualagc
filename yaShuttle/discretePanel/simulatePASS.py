@@ -360,6 +360,28 @@ class Splash(object):
                 pass
 
 
+def start_environmental_audio(launcher, python, env, base):
+    if env.get("NSTS_NO_AUDIO") == "1":
+        env.pop("NSTS_ENV_AUDIO", None)
+        log("environmentalAudio: disabled by NSTS_NO_AUDIO=1")
+        return
+    script = os.path.abspath(os.path.join(HERE, "..", "environmentalAudio", "environmentalAudio.py"))
+    if not os.path.isfile(script):
+        env.pop("NSTS_ENV_AUDIO", None)
+        log("environmentalAudio: missing %s" % script)
+        return
+    path = os.path.join(launcher.logs, "environment-%d-%d.jsonl" % (base, time.time_ns()))
+    env["NSTS_ENV_AUDIO"] = "1"
+    argv = [python, script, "live", "--port-base", str(base), "--station", env["NSTS_STATION"],
+            "--record", path, "--parent-stdin"]
+    try:
+        launcher.start("environmentalAudio", argv, HERE, env)
+        log("environmentalAudio: replay log %s" % path)
+    except OSError as exc:
+        env.pop("NSTS_ENV_AUDIO", None)
+        log("environmentalAudio unavailable: %s" % exc)
+
+
 class Launcher(object):
     def __init__(self, logs, keep=True):
         self.logs = logs
@@ -379,7 +401,7 @@ class Launcher(object):
 
     def start(self, name, argv, cwd, env=None, pass_fds=(), stdin_text=None):
         """stdin_text, if given, is written to the child's standard input,
-        which is then closed; otherwise the child has none."""
+        which is then closed. Only the audio lifetime pipe stays open."""
         path = os.path.join(self.logs, name + ".log") if self.keep else os.devnull
         fh = open(path, "w")
         kw = {}
@@ -393,7 +415,7 @@ class Launcher(object):
             # its own order.
             kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT,
-                             stdin=(subprocess.DEVNULL if stdin_text is None
+                             stdin=(subprocess.DEVNULL if stdin_text is None and name != "environmentalAudio"
                                     else subprocess.PIPE), **kw)
         if stdin_text is not None:
             try:
@@ -479,6 +501,14 @@ class Launcher(object):
                 deadline = time.time() + 10
                 while p.poll() is None and time.time() < deadline:
                     time.sleep(0.1)
+        for name, p, fh in self.procs:
+            if name == "environmentalAudio" and p.poll() is None:
+                # EOF also reaches the audio observer if this parent crashes.
+                try:
+                    p.stdin.close()
+                    p.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
         for name, p, fh in reversed(self.procs):
             if p.poll() is None:
                 try:
@@ -2045,6 +2075,9 @@ def main():
                          "default: a capture records the screen it was taken on, which for "
                          "the distributed snapshots is not this one")
     ap.add_argument("--keys", metavar="FILE", help="timed keystrokes (see above)")
+    ap.add_argument("--environmental-audio", action="store_true",
+                    default=os.environ.get("NSTS_ENV_AUDIO") == "1",
+                    help="start the environmental audio observer and retain a replay log")
     ap.add_argument("--no-audio", action="store_true",
                     help="ignore every 'audio' line in a crew script: the file is not "
                          "looked for and nothing is played (playback needs Linux's audio "
@@ -2215,7 +2248,8 @@ def main():
     except (OSError, ValueError):
         pass
 
-    keep_logs = bool(args.create_log or args.logs or args.keys)   # --keys WAITs on panel.log
+    keep_logs = bool(args.create_log or args.logs or args.keys or
+                     (args.environmental_audio and os.environ.get("NSTS_NO_AUDIO") != "1"))   # --keys WAITs on panel.log
     if keep_logs:
         logs = os.path.abspath(args.logs or "simulatePASS-logs")
     else:
@@ -2506,6 +2540,9 @@ def main():
                     log((chk.stdout.strip() or "portview: not started").splitlines()[-1])
             except (OSError, subprocess.TimeoutExpired) as e:
                 log("portview: not started -- %s" % e)
+
+        if args.environmental_audio:
+            start_environmental_audio(L, py, env, args.port_base)
 
         PV_WAIT = {}        # the portview bring_up started, and how many views it opens
 
@@ -3259,10 +3296,10 @@ def main():
                     log("resume: %s -- %s" % (snapdir, short))
                     crewscript.send_result(
                         "warn resume %s" % short, args.port_base)
-                log("resume: replacing every child but the manager from %s"
+                log("resume: replacing vehicle and display processes from %s"
                     % snapdir)
                 before = windowLayout.window_ids()
-                L.stop(keep={"manager"})
+                L.stop(keep={"manager", "environmentalAudio"})
                 gpc = bring_up(snapdir)
                 t0 = time.time()
                 snap_layout = os.path.join(snapdir, "layout.json")

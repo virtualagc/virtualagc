@@ -1165,6 +1165,28 @@ def send_hc_ack(text, port_base=None):
         sock.close()
 
 
+ENV_AUDIO_OFFSET = 112     # executed panel and MDU operations, separate from recording
+
+
+_audio_sender = None
+
+
+def environmental_event(text, port_base=None):
+    """Best effort only. The keyboard buses already carry individual presses."""
+    if os.environ.get("NSTS_ENV_AUDIO") != "1":
+        return
+    global _audio_sender
+    try:
+        base = D.PORT_BASE if port_base is None else port_base
+        if _audio_sender is None:
+            sock = D.sender()
+            sock.setblocking(False)
+            _audio_sender = sock
+        _audio_sender.sendto(text.encode("utf-8"), (D.GROUP, base + ENV_AUDIO_OFFSET))
+    except (OSError, OverflowError, ValueError):
+        pass
+
+
 def send_record(source, line, port_base=None):
     """WHAT A PERSON JUST DID, AS THE SCRIPT LINE THAT WOULD DO IT, for
     recordscript.py on port base + 89.  Sent by the program the person used

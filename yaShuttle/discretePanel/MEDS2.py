@@ -13011,6 +13011,10 @@ class MDU(LRU):
         item = self.currentMenu.get(keyId)
         if item is None:
             return
+        name = getattr(self, 'lruName', None)
+        if name:
+            side = 'aft' if name.upper() in ('CRT4', 'AFD1') else 'fwd'
+            crewscript.environmental_event("edgekey %s %s.%d" % (side, name, keyId + 1), PORT_BASE)
         if item.get('action') is not None:
             item['action'](self)
             print("action", self.curDisplay)
