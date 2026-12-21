@@ -103,7 +103,7 @@ def live(args, meta, mixer, monitor):
                 event = adapt(row)
                 if event['feed'] == 'station':
                     latest = event['station']
-                if monitor.stream is not None and event['feed'] in ('station','control','levels','TRU1','SUB1'):
+                if monitor.stream is not None and event['feed'] in ('station','control','levels','VEH','TRU1','SUB1'):
                     try:
                         pending.put_nowait((origin+row['elapsed_ns'], event))
                     except queue.Full:

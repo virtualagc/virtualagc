@@ -171,6 +171,27 @@ class RendererTests(unittest.TestCase):
             events.insert(0,(0,dict(feed='levels',mix={key:None})))
             self.assertFalse(self.pcm(events,total,cabin=None).any())
 
+    def test_gear_deployment(self):
+        def gear(t, word, channel=1):
+            return dict(feed='VEH', elapsed_ns=round(t*NS), channel=channel, word=word)
+        def run(rows, **mix):
+            events, n, _ = schedule(rows+[dict(feed='end',elapsed_ns=8*NS)])
+            return self.pcm(events,n,cabin=None,**mix)
+        up, down = 0xa800, 0x5400
+        rows = [gear(0,up),gear(.3,0x4000,0),gear(1,0)]
+        x = run(rows+[gear(2,0),gear(7,down)])
+        self.assertFalse(x[:RATE].any())
+        self.assertAlmostEqual(x[RATE:7*RATE].std()/32767,.02846,places=4)
+        self.assertFalse(x[7*RATE:].any())
+        np.testing.assert_array_equal(x,run(rows))
+        self.assertFalse(run(rows,landing=None).any())
+        self.assertFalse(run([gear(0,down),gear(1,down)]).any())
+        self.assertFalse(run([gear(0,0),gear(1,down)]).any())
+        for stop in (gear(2,down),dict(feed='reset',elapsed_ns=2*NS)):
+            y = run(rows+[stop])
+            self.assertTrue(y[RATE:2*RATE].any())
+            self.assertFalse(y[2*RATE+RATE//20:].any())
+
     def test_mechanisms(self):
         def truth(t, mask=0, speed=0, dock=0, count=0, ring=475.75):
             return (round(t*RATE), dict(feed='TRU1', vehicle_s=t, wow=mask,

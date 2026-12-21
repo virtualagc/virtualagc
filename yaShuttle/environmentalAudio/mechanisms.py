@@ -1,6 +1,26 @@
-"""Estimated structure-borne landing and docking cues, driven by TRU1."""
+"""Estimated structure-borne landing and docking cues, driven by TRU1 and VEH."""
 import math
+from functools import lru_cache
 import numpy as np
+
+
+@lru_cache(maxsize=1)
+def gear_vibration(rate):
+    """Fixed six-second tactile proxy, prepared before playback starts."""
+    rng = np.random.default_rng(115)
+    t = np.arange(rate*6)/rate
+    freq = np.fft.rfftfreq(len(t), 1/rate)
+
+    def noise(hz, width):
+        weights = np.exp(-.5*((freq-hz)/width)**2)
+        x = np.fft.irfft(np.fft.rfft(rng.standard_normal(len(t)))*weights)
+        return x/x.std()
+
+    mod = 1 + .28*np.tanh(noise(3.3, 1.4)) + .12*np.tanh(noise(8, 2))
+    x = (noise(80, 12) + .58*noise(140, 17))*mod*(.68+.32*np.sin(np.pi*t/6)**2)
+    for ramp in (t/.5, (6-t)/.65):
+        x *= np.sin(np.pi/2*np.clip(ramp, 0, 1))**2
+    return x*(.009*math.sqrt(10)/x.std())
 
 
 class Mechanisms:
@@ -17,6 +37,38 @@ class Mechanisms:
         self.t = np.arange(1, size+1)/rate
         self.phase = 0.
         self.history = np.zeros(79)
+        self.gear = gear_vibration(rate) if 'gear' in enabled else None
+        self.uplocked = False
+        self.gear_start = self.gear_stop = None
+
+    def gear_event(self, word, sample):
+        # Channel 1 reports physical locks. Ignore command lights, held
+        # indications and the first observation of a mid-travel restore.
+        locks = word & 0xfc00
+        if self.uplocked and locks == 0:
+            self.gear_start, self.gear_stop = sample, None
+        elif locks and self.gear_start is not None and self.gear_stop is None:
+            self.gear_stop = sample
+        self.uplocked = locks == 0xa800
+
+    def gear_segment(self, out, a, b, start):
+        if self.gear_start is None or a >= b:
+            return
+        offset = start+a-self.gear_start
+        n = min(b-a, len(self.gear)-offset)
+        if n <= 0:
+            self.gear_start = None
+            return
+        vibration = self.gear[offset:offset+n]
+        if self.gear_stop is not None:
+            # At accelerated rates downlock can precede the natural fade.
+            age = start+a-self.gear_stop
+            release = self.rate//30
+            if age >= release:
+                self.gear_start = None
+                return
+            vibration = vibration*np.maximum(0., 1-(age+np.arange(n))/release)
+        out[a:a+n] += vibration
 
     def impact(self, pos, hz, gain, spin=0., channel=0):
         if not gain:
@@ -35,6 +87,8 @@ class Mechanisms:
         old = self.previous
         if row['feed'] != 'TRU1' or (old and (row['vehicle_s'] < old['vehicle_s']
                 or sample-self.last > 2*self.rate)):
+            self.uplocked = False
+            self.gear_start = self.gear_stop = None
             self.previous = old = None
             self.target.fill(0)
             self.tail[:,pos:] = 0
@@ -69,6 +123,7 @@ class Mechanisms:
     def segment(self, out, a, b, sample):
         if b <= a:
             return
+        self.gear_segment(out[0], a, b, sample)
         if sample+a-self.last > 2*self.rate:
             self.target.fill(0)
         if not (self.target.any() or self.level.any()):
@@ -90,7 +145,11 @@ class Mechanisms:
         out = np.zeros((2,length))
         a = 0
         for pos, row in events:
-            if row['feed'] in ('TRU1','reset','gap'):
+            if row['feed'] == 'VEH' and row['channel'] == 1 and self.gear is not None:
+                self.segment(out, a, pos, start)
+                self.gear_event(row['word'], start+pos)
+                a = pos
+            elif row['feed'] in ('TRU1','reset','gap'):
                 self.segment(out, a, pos, start)
                 self.update(row, start+pos, pos)
                 a = pos

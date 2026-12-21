@@ -10,7 +10,7 @@ from synthesis import CLICKS, RATE
 
 ROOT = Path(__file__).resolve().parent
 NS = 1_000_000_000
-ENGINE = '0.7'
+ENGINE = '0.8'
 DEFAULT_MIX = dict(master=0, cabin=-15, controls=0, ascent=0, landing=0, docking=0, airflow=0)
 
 
@@ -69,7 +69,7 @@ def read(path):
     meta = None
     if rows and rows[0]['feed'] == 'header':
         meta = rows.pop(0)
-        if (meta['schema'] != 1 or meta['rate'] != RATE or meta['engine'] not in ('0.2', '0.3', '0.4', '0.5', '0.6', ENGINE)
+        if (meta['schema'] != 1 or meta['rate'] != RATE or meta['engine'] not in ('0.2', '0.3', '0.4', '0.5', '0.6', '0.7', ENGINE)
                 or digest(meta['inventory']) != meta['sha256']):
             raise ValueError('unsupported log version or changed inventory')
     last = 0
@@ -121,6 +121,6 @@ def schedule(rows, clock='wall'):
         if row['feed'] == 'end':
             return events, sample, notes
         event = adapt(row)
-        if event['feed'] in ('station','control','levels','SUB1','TRU1','reset','gap'):
+        if event['feed'] in ('station','control','levels','VEH','SUB1','TRU1','reset','gap'):
             events.append((sample,event))
     raise ValueError('missing end')

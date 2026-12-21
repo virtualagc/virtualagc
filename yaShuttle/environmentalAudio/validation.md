@@ -114,3 +114,7 @@ The cabin default is 15 dB below the original calibration. Forward ascent, forwa
 ## Version 0.7
 
 The Linux TRU1 producer and observer were tested on an isolated port with audio output disabled. At the default orbital state 29 packets showed no aerodynamic load. An early direct run without the mass-memory model failed to restore the intended vehicle. A run with the model restored a post-landing development snapshot with anomalous ground motion, excluded from flight validation. The airborne STS-134 run8/cap7 snapshot instead yielded initial Mach 0.98781 and 71.186 psf, matching the independent rounded entry log (0.988 and 71.2). The scripted demonstration's isolated aerodynamic RMS is silent for the first second, −26.77 dBFS around second 16 and −31.69 dBFS from 20 to 21 s. Last second silent. No peak protection triggered. Linux Xvfb and silent integration checks exercised all seven sliders and reception before and after startup. No full mission or audio hardware test.
+
+## Version 0.8
+
+Replayed VEH and TRU1 excerpts from two STS-117 ECAL sessions with the current inventory. The 18:33 and 21:34 sessions showed 6.02 and 5.98 seconds in transit. No peak protection triggered. The integrated normal-speed synthetic approach differed from the approved preview by at most one 16-bit PCM count. Tests cover the six-second bound, early downlock, repeated words, restore, mute, command-light isolation and missing downlock. No live hardware playback test.

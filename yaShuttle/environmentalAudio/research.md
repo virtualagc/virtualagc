@@ -106,3 +106,7 @@ SUB1 field 19 (zero-based) follows simulated time from ignition. Gate on main th
 **buffet** — [STS-1 Orbiter Final Mission Report, printed 138, PDF 145](https://www.ibiblio.org/apollo/Shuttle/Reports/Mission%20Reports/STS-1%20Orbiter%20Final%20Mission%20Report.pdf#page=145) describes felt descent buffet from about Mach 2, peaking near 0.9 and gone by 0.7–0.6. The low-frequency sound is a proxy for vibration. The shape, pressure scaling, spectra and gain are estimates. The other, broader rush follows loading on both ascent and descent. The model makes no claim about a calibrated Shuttle interior air-noise level.
 
 TRU1 doubles 34–35 after the gear mask carry Mach and dynamic pressure in pounds per square foot from vehdyn_air_data. Above the model ceiling the producer sets both to zero. The renderer has no orbital-speed fallback. Declining lower main-wheel height is a proxy for descent. The model ignores changes within 2 ft/s to limit phase jitter. It cannot infer buffet until a second height sample.
+
+## Deployment vibration
+
+**gear** — [STS-4 crew report, A-37](https://www.ibiblio.org/apollo/Shuttle/Reports/Mission%20Reports/JSC-18553%20-%20STS-4%20-%20Orbiter%20Mission%20Report%20-%20Supplement.pdf#page=48) describes felt deployment without a distinct sound. The 80 and 140 Hz bands are a listening choice for desktop playback. [Evidence and timing](gear-deployment-evidence.md) include the STS-115 HUD and audio comparison.

@@ -534,7 +534,7 @@
     {
       "id": "gear",
       "source_location": "gear bays",
-      "listener": "forward flight deck",
+      "listener": "selected flight deck station",
       "configuration": "equipped Orbiter",
       "start": "gear leaves up lock",
       "stop": "down lock",
@@ -543,20 +543,21 @@
       "depends_on": [
         "lock state"
       ],
-      "method": "mechanism transient",
-      "envelope": null,
+      "method": "Modulated 80 and 140 Hz vibration proxy",
+      "envelope": "0.5 s onset, 0.65 s decay, six seconds maximum",
       "spectrum": null,
       "overall_dba": null,
-      "gain_db": null,
-      "enabled": false,
+      "gain_db": 0,
+      "enabled": true,
       "evidence": {
         "cue": "C"
       },
       "model_grade": "E",
       "refs": [
-        "sms"
+        "sms",
+        "gear"
       ],
-      "reason": "Lock state brackets movement. Require observed transition."
+      "reason": "STS-4 crew felt deployment. Use a subtle vibration proxy on the Landing channel."
     },
     {
       "id": "contact",

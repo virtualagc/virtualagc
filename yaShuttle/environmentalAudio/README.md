@@ -1,5 +1,7 @@
 # Shuttle environmental audio
 
+See [Viewer questions about missing or subtle sounds](sound-questions.md) for short explanations and links to crew reports.
+
 The Python 3 renderer can run standalone or with a simulator that includes the Stage 3 launcher patch. Start by generating the 15-second demonstration below. It begins forward, moves aft at 5 seconds, selects both stations at 9 seconds and returns forward at 13 seconds. Listen for the rise in cabin ventilation noise aft. The demonstration is scripted for comparison. Recorded flights use their own events.
 
 ## Getting started
@@ -91,3 +93,7 @@ The flight computer sends Mach and dynamic pressure in TRU1 fields 34 and 35 (ze
     python3 environmentalAudio.py render fixtures/airflow.jsonl --station fwd --wav airflow.wav
 
 This 31-second scripted demonstration compresses the transition from near vacuum to rollout. Listen for buffet around second 16. Only rushing air and cabin noise remain at second 20, followed by gear contacts at 24, 24.2 and 26. Add --airflow mute for comparison or --landing mute --cabin mute to isolate the aerodynamic sounds. The spectra and levels are estimates.
+
+## Landing gear extension
+
+Version 0.8 includes a subtle vibration on the Landing slider. A transition from all three gears uplocked to in transit on VEH channel 1 starts the effect. The click remains on Controls. The vibration lasts at most six playback seconds and fades early on downlock at accelerated rates. Starting with the gear already moving or down produces no deployment cue. Older recordings keep their embedded inventory, so their default playback remains unchanged.
