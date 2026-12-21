@@ -201,11 +201,11 @@ check(len(q) <= 60 and all(x in q for x in ("FOK", "NTU", "PSM", "FMH", "NKT")) 
 check(all(x in lst for x in ("Gabreski", "Oceana", "Pease", "Otis", "Cherry Point")) and all(len(l) < 60 for l in W.site_list(W.SCENARIOS["ecal"])),
       "and a separate list, a field a line, names them")
 check("ZZA" in W.site_question(W.SCENARIOS["tal"]) and "Zaragoza" in "\n".join(W.site_list(W.SCENARIOS["tal"])), "the TAL site question and list name Zaragoza")
-for site, mode in (("PSM", "1"), ("NKT", "2"), ("NTU", None), ("FOK", "1"), ("FMH", "1")):
+for site, mode in (("PSM", "1"), ("NKT", "2"), ("NTU", "2"), ("FOK", "1"), ("FMH", "1")):
     o = W.defaults_for(W.SCENARIOS["ecal"])
     o.update(layout="", site=site)
     env = W.build("ecal", dict(W.SCENARIOS["ecal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[1]
-    check(env.get("FLY_SPDBK_MODE") == mode, "ECAL %s: SPEC 50 ITEM 39 speedbrake mode %s (the ECAL LANDING table where it was verified; Cherry Point is ELS since #412, Oceana stays nominal)" % (site, mode))
+    check(env.get("FLY_SPDBK_MODE") == mode, "ECAL %s: SPEC 50 ITEM 39 speedbrake mode %s (the ECAL LANDING table where it was verified; Cherry Point and Oceana are ELS since #412)" % (site, mode))
 o = W.defaults_for(W.SCENARIOS["tal"])
 o.update(layout="")
 argv, env = W.build("tal", dict(W.SCENARIOS["tal"]), o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
