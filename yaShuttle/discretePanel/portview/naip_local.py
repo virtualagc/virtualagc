@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """A site's ring 0 and fine ring from locally downloaded NAIP quarter-quad GeoTIFFs (an older survey than the service's latest).
 
-    python3 portview/naip_local.py SITE DIR_WITH_THE_ZIPS_OR_TIFS [--zone 18] [--only n_34076] [--label naip-2006] [--no-levels] [--restore]
+    python3 portview/naip_local.py SITE DIR_WITH_THE_ZIPS_OR_TIFS [--only n_34076] [--label naip-2006] [--no-levels] [--restore]
 
 SITE is a key of cache/sites (nkt, ...).  The tiles come from USGS EarthExplorer (NAIP, "full resolution", n_<quad>_<ne|nw|se|sw>_<zone>_<res>_<date>);
-NAIP is a US government work, no restrictions.  They are UTM NAD83 GeoTIFFs (--zone, default 18).  Each ring pixel (lon, lat linear, as
+NAIP is a US government work, no restrictions.  They are UTM NAD83 GeoTIFFs; each tile's zone is the number in its name (a directory may mix zones 11, 18, 19), and the tiles used for SITE are
+picked by themselves: those that overlap its ring 0 box, of the NEWEST survey year among them (--only PREFIX restricts the names considered).  Each ring pixel (lon, lat linear, as
 portview's rings are) is projected to UTM and sampled bilinearly from every tile that covers it.  Where two tiles overlap (different flights,
 different colours) the western ones are matched in per-channel mean to the others over the overlap and the tiles are blended with a
 weight that falls to zero at each tile's edge, so no seam shows.
@@ -39,6 +40,26 @@ def utm_forward(lon_deg, lat_deg, zone):
         xs += a * np.sin(2 * j * xi) * np.cosh(2 * j * eta)
         es += a * np.cos(2 * j * xi) * np.sinh(2 * j * eta)
     return FE + K0 * A * es, K0 * A * xs
+
+
+def zone_of(name):
+    """The UTM zone in a NAIP tile name: n_<quad>_<corner>_<zone>_<res>_<date>."""
+    m = re.search(r"_(\d\d)_\d+_(\d{8})", name)
+    if not m:
+        sys.exit("naip_local: cannot read the UTM zone from %r" % name)
+    return int(m.group(1))
+
+
+def year_of(name):
+    return int(re.search(r"_(\d{8})\.", name).group(1)[:4])
+
+
+def header(path):
+    """(extent west, south, east, north in the tile's UTM, zone, year) without decoding the picture."""
+    im = Image.open(path)
+    tie, sc = im.tag_v2[33922], im.tag_v2[33550]
+    X0, Y0, w, h = tie[3], tie[4], im.size[0], im.size[1]
+    return (X0, Y0 - h * sc[1], X0 + w * sc[0], Y0), zone_of(os.path.basename(path)), year_of(os.path.basename(path))
 
 
 def load_tile(path):
@@ -78,27 +99,40 @@ def grid(bounds, size, r0, r1):
     return np.meshgrid(lon, lat)
 
 
-def match_gains(tiles, bounds, size, zone):
-    """Per tile (name order) a per-channel (gain, offset) that matches its overlaps with the others to the tile that is easternmost,
-    chained: each tile is matched to the next one east (by origin easting) over their common area, sampled on a coarse grid."""
+def match_gains(tiles, bounds, size, zone=None):
+    """Per tile a per-channel (gain 1, offset) that makes the tiles agree over their overlaps: for every overlapping pair the mean colour difference
+    over their common samples (a coarse grid over the ring) is one equation, offset_b - offset_a = difference, weighted by the number of samples; the
+    least-squares solution with the mean offset zero.  Offsets only: a gain fitted over an overlap that is mostly dark (forest, water) blows concrete out."""
     LON, LAT = grid(bounds, 1024, 0, 1024)
-    E, N = utm_forward(LON, LAT, zone)
-    samp = [sample(t[1], E, N) for t in tiles]
-    order = sorted(range(len(tiles)), key=lambda i: tiles[i][1][1][0])      # by origin easting, west to east
-    gains = {i: (np.ones(3, np.float32), np.zeros(3, np.float32)) for i in range(len(tiles))}
-    for a, b in zip(order[:-1], order[1:]):
-        both = (samp[a][1] > 0.05) & (samp[b][1] > 0.05)
-        if both.sum() < 5000:
-            print("  %s and %s barely overlap in the ring: not colour-matched" % (tiles[a][0], tiles[b][0]))
-            continue
-        ca = samp[a][0][both] * gains[a][0] + gains[a][1]                    # a as already adjusted
-        cb = samp[b][0][both]
-        g = np.ones(3, np.float32)         # offset only: a gain fitted over a mostly dark overlap (forest, water) blows concrete out
-        o = cb.mean(0) - ca.mean(0)
-        ga, oa = gains[a]
-        gains[a] = (ga * g, oa * g + o)
-        print("  %s matched to %s over %d samples: gain %s offset %s" % (tiles[a][0], tiles[b][0], both.sum(),
-                                                                       np.round(gains[a][0], 3), np.round(gains[a][1], 1)))
+    EN = {}
+    samp = []
+    for name, t in tiles:
+        z = zone_of(name)
+        if z not in EN:
+            EN[z] = utm_forward(LON, LAT, z)
+        samp.append(sample(t, *EN[z]))
+    n = len(tiles)
+    rows, rhs, wts = [], [], []
+    for a in range(n):
+        for b in range(a + 1, n):
+            both = (samp[a][1] > 0.05) & (samp[b][1] > 0.05)
+            k = int(both.sum())
+            if k < 5000:
+                continue
+            r = np.zeros(n); r[a], r[b] = -1.0, 1.0
+            rows.append(r); wts.append(math.sqrt(k))
+            rhs.append(samp[b][0][both].mean(0) - samp[a][0][both].mean(0))
+            print("  %s / %s overlap %d samples, mean difference %s" % (tiles[a][0][:22], tiles[b][0][:22], k, np.round(rhs[-1], 1)))
+    gains = {i: (np.ones(3, np.float32), np.zeros(3, np.float32)) for i in range(n)}
+    if rows:
+        A = np.array(rows) * np.array(wts)[:, None]
+        A = np.vstack([A, np.ones((1, n)) * 1e-3])                 # gauge: the offsets sum to zero
+        for c in range(3):
+            y = np.append(np.array([r[c] for r in rhs]) * np.array(wts), 0.0)
+            o = np.linalg.lstsq(A, y, rcond=None)[0]
+            for i in range(n):
+                gains[i][1][c] = -o[i]                              # a tile's picture is moved by minus its offset to reach the common level
+        print("  tile offsets applied:", {tiles[i][0][:22]: np.round(gains[i][1], 1).tolist() for i in range(n)})
     return gains
 
 
@@ -108,10 +142,13 @@ def render(tiles, bounds, size, zone, gains, band=256, fallback=None):
     for r0 in range(0, size, band):
         r1 = min(size, r0 + band)
         LON, LAT = grid(bounds, size, r0, r1)
-        E, N = utm_forward(LON, LAT, zone)
-        acc = np.zeros(E.shape + (3,), np.float32); wsum = np.zeros(E.shape, np.float32)
+        EN = {}
+        acc = np.zeros(LON.shape + (3,), np.float32); wsum = np.zeros(LON.shape, np.float32)
         for i, (name, t) in enumerate(tiles):
-            c, w = sample(t, E, N)
+            z = zone_of(name)
+            if z not in EN:
+                EN[z] = utm_forward(LON, LAT, z)
+            c, w = sample(t, *EN[z])
             c = c * gains[i][0] + gains[i][1]
             acc += c * w[..., None]; wsum += w
         ok = wsum > 0
@@ -144,7 +181,7 @@ def render(tiles, bounds, size, zone, gains, band=256, fallback=None):
 def main():
     argv = sys.argv[1:]
     flags = {}
-    for k in ("--zone", "--label", "--only"):
+    for k in ("--label", "--only"):
         if k in argv:
             i = argv.index(k); flags[k] = argv[i + 1]; del argv[i:i + 2]
     restore = "--restore" in argv
@@ -160,26 +197,52 @@ def main():
         return 0
     if len(args) < 2:
         print(__doc__); return 2
-    zone = int(flags.get("--zone", 18))
+    zone = None
     src = args[1]
     tmp = tempfile.mkdtemp(prefix="naip-")
     try:
-        only = flags.get("--only", "n_")           # a directory may hold other sites' tiles (Edwards': n_3411..., zone 11): name a prefix
-        tifs = sorted(glob.glob(os.path.join(src, only + "*.tif")))
-        for z in sorted(glob.glob(os.path.join(src, only + "*.ZIP")) + glob.glob(os.path.join(src, only + "*.zip"))):
-            with zipfile.ZipFile(z) as zf:
-                for m in zf.namelist():
-                    if m.lower().endswith(".tif"):
-                        zf.extract(m, tmp); tifs.append(os.path.join(tmp, m))
-        if not tifs:
-            print("no NAIP .tif or .ZIP files in", src); return 1
+        only = flags.get("--only", "n_")           # a directory may hold other sites' tiles: --only names a prefix
+        rj = json.load(open(site + "/ring.json"))
+        box = rj["rings"][0]["bounds"]                # west south east north: the tiles wanted are those that overlap it
+        cands = [(f, None) for f in sorted(glob.glob(os.path.join(src, only + "*.tif")))]
+        cands += [(z, m) for z in sorted(glob.glob(os.path.join(src, only + "*.ZIP")) + glob.glob(os.path.join(src, only + "*.zip")))
+                  for m in [None]]
+        found = []                                     # (path of a .tif, year), the overlapping ones only
+        for f, _ in cands:
+            if f.lower().endswith(".tif"):
+                paths = [f]
+            else:
+                with zipfile.ZipFile(f) as zf:
+                    mem = [m for m in zf.namelist() if m.lower().endswith(".tif")]
+                    if not mem or not re.search(r"_(\d\d)_\d+_(\d{8})", os.path.basename(f)):
+                        continue
+                    # judge by the name's quad and the extent in the header, which needs the .tif out of the zip: only for the right region
+                    zone = zone_of(os.path.basename(f))
+                    paths = []
+                    for m in mem:
+                        zf.extract(m, tmp); paths.append(os.path.join(tmp, m))
+            for t in paths:
+                ext, zone, year = header(t)
+                cx = [utm_forward(lo, la, zone) for lo in (box[0], box[2]) for la in (box[1], box[3])]
+                e0, e1 = min(c[0] for c in cx), max(c[0] for c in cx)
+                n0, n1 = min(c[1] for c in cx), max(c[1] for c in cx)
+                if ext[0] < e1 and ext[2] > e0 and ext[1] < n1 and ext[3] > n0:
+                    found.append((t, year))
+                elif t.startswith(tmp):
+                    os.remove(t)                      # not wanted: free the space
+        if not found:
+            print("no NAIP tile in %s overlaps %s's ring 0 box" % (src, args[0])); return 1
+        newest = max(y for _, y in found)
+        older = sorted(set(y for _, y in found) - {newest})
+        if older:
+            print("  tiles of %s also overlap; using the newest survey, %d (%d tile(s))" % (older, newest, sum(1 for _, y in found if y == newest)))
+        tifs = [t for t, y in found if y == newest]
         tiles = []
         for f in tifs:
             print("reading", os.path.basename(f), flush=True)
             tiles.append((os.path.basename(f), load_tile(f)))
         dates = sorted(set(re.search(r"_(\d{8})\.", n).group(1) for n, _ in tiles if re.search(r"_(\d{8})\.", n)))
         label = flags.get("--label") or ("naip-" + "+".join(d[:4] + "-" + d[4:6] + "-" + d[6:] for d in dates))
-        rj = json.load(open(site + "/ring.json"))
         levels = gains = None
         for name, bounds, size in (("ring0", rj["rings"][0]["bounds"], 8192), ("ringF", rj["fine"]["bounds"], 8192)):
             cur = "%s/%s.jpg" % (site, name)
