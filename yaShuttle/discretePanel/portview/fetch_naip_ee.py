@@ -260,6 +260,13 @@ def main():
                 if a.dry_run:
                     for s in sorted(ss, key=lambda s: s.get("displayId", "")):
                         print("      %s  %s" % (scene_date(s), s.get("displayId") or s.get("entityId")))
+            names = sorted(s.get("displayId") or s["entityId"] for s in chosen)
+            listing = os.path.join(a.dest, "naip-%s-chosen.txt" % site)
+            if os.path.isdir(a.dest) or not a.dry_run:
+                os.makedirs(a.dest, exist_ok=True)
+                with open(listing, "w") as f:
+                    f.write("\n".join(names) + "\n")
+                print("  the %d chosen scene names are in %s (to download them by hand in EarthExplorer)" % (len(names), listing))
             if not covered:
                 print("  WARNING: no single year's scenes cover the whole box; the newest year is chosen -- check the gaps")
             if not a.dry_run:
