@@ -373,10 +373,11 @@ def start_environmental_audio(launcher, python, env, base):
     path = os.path.join(launcher.logs, "environment-%d-%d.jsonl" % (base, time.time_ns()))
     env["NSTS_ENV_AUDIO"] = "1"
     argv = [python, script, "live", "--port-base", str(base), "--station", env["NSTS_STATION"],
-            "--record", path, "--parent-stdin"]
+            "--record", path, "--parent-stdin", "--wait-for-start"]
     try:
-        launcher.start("environmentalAudio", argv, HERE, env)
-        log("environmentalAudio: replay log %s" % path)
+        child = launcher.start("environmentalAudio", argv, HERE, env)
+        log("environmentalAudio: waiting for vehicle start, replay log %s" % path)
+        return child
     except OSError as exc:
         env.pop("NSTS_ENV_AUDIO", None)
         log("environmentalAudio unavailable: %s" % exc)
@@ -2541,8 +2542,19 @@ def main():
             except (OSError, subprocess.TimeoutExpired) as e:
                 log("portview: not started -- %s" % e)
 
-        if args.environmental_audio:
-            start_environmental_audio(L, py, env, args.port_base)
+        audio_waiting = (start_environmental_audio(L, py, env, args.port_base)
+                         if args.environmental_audio else None)
+
+        def release_audio():
+            # The same pipe carries EOF on shutdown. Never wait for audio here.
+            nonlocal audio_waiting
+            child, audio_waiting = audio_waiting, None
+            if child is not None:
+                try:
+                    child.stdin.write(b"G")
+                    child.stdin.flush()
+                except (OSError, ValueError) as exc:
+                    log("environmentalAudio unavailable: %s" % exc)
 
         PV_WAIT = {}        # the portview bring_up started, and how many views it opens
 
@@ -2780,6 +2792,8 @@ def main():
                             pass_fds=gpc_pass_fds, stdin_text=gpc_stdin)
                 for _fd in gpc_pass_fds:        # ours to close once it is inherited
                     os.close(_fd)
+                if hold:  # Enter or session go, after the windows have been placed
+                    release_audio()
                 time.sleep(3)
                 return g
             # HELD (--hold-start): the panel comes up now -- it seeds its
@@ -3089,6 +3103,8 @@ def main():
                       None if args.layout else
                       start_layout if start_layout and os.path.isfile(start_layout)
                       else None)
+        if not args.hold_start and gpc.poll() is None:
+            release_audio()
         threading.Thread(target=session_listener,
                          args=(args.port_base, stop_event), daemon=True).start()
 
@@ -3306,6 +3322,8 @@ def main():
                 place_windows(before,
                               snap_layout if args.snapshot_layout and os.path.isfile(snap_layout)
                               else None)
+                if gpc.poll() is None:
+                    release_audio()  # Restore can also end the initial hold.
                 crewscript.send_result("ok resume %s" % snapdir, args.port_base)
                 continue
             break

@@ -432,6 +432,8 @@ class Manager(object):
                 self._button(row, label, lambda c=command:
                              crewscript.environmental_event("monitor " + c, self.args.port_base))
 
+            self._button(row, "Levels", self._audio_levels)
+
         # THE VIEWS OUT OF THE WINDOWS (portview.py), which simulatePASS starts
         # with the vehicle dynamics; here to bring them back after closing
         # them, or to start them on a run begun without.
@@ -1058,6 +1060,56 @@ class Manager(object):
             "%s did not work, and nothing usable was written." % what,
             detail or "No reason given.",
             "The simulation is still running and has not been touched.")
+
+    def _audio_levels(self):
+        """Change this session's environmental mix inside the Manager window."""
+        defaults = (0, -15, 0, 0, 0, 0, 0)
+        names = ("Master", "Cabin", "Controls", "Ascent", "Landing", "Docking", "Airflow")
+        values = getattr(self, "_audio_values", defaults)
+        top = tk.Frame(self.root, bg=C_BG, highlightthickness=2, highlightbackground=C_NOTE)
+        top.place(x=0, y=0, relwidth=1, relheight=1)
+        top.lift()
+        tk.Label(top, text="ENVIRONMENT LEVELS", fg=C_NOTE, bg=C_BG).pack(pady=8)
+        tk.Label(top, text="This run only. Alarms are separate.", fg=C_FG, bg=C_BG).pack()
+        sliders = []
+        labels = []
+
+        def update(*_):
+            self._audio_values = tuple(v.get() for v in sliders)
+            words = ["mute" if v == -41 else str(v) for v in self._audio_values]
+            for label, value in zip(labels, words):
+                label.configure(text="Mute" if value == "mute" else value + " dB")
+            crewscript.environmental_event("levels " + " ".join(words), self.args.port_base)
+
+        for name, value in zip(names, values):
+            row = tk.Frame(top, bg=C_BG)
+            row.pack(fill="x", padx=10, pady=4)
+            tk.Label(row, text=name, width=8, anchor="w", fg=C_FG, bg=C_BG).pack(side="left")
+            label = tk.Label(row, width=7, anchor="e", fg=C_NOTE, bg=C_BG)
+            label.pack(side="right")
+            labels.append(label)
+            var = tk.IntVar(top, value)
+            sliders.append(var)
+            tk.Scale(row, variable=var, from_=-41, to=6, orient="horizontal",
+                     showvalue=False, bg=C_BG, troughcolor="#161616",
+                     activebackground=C_NOTE, highlightthickness=0,
+                     length=80).pack(side="left", fill="x", expand=True)
+        def reset():
+            for slider, value in zip(sliders, defaults):
+                slider.set(value)
+
+        def close():
+            update()
+            for slider, token in zip(sliders, traces):
+                slider.trace_remove("write", token)
+            top.destroy()
+
+        row = tk.Frame(top, bg=C_BG)
+        row.pack(pady=12)
+        self._button(row, "Defaults", reset)
+        self._button(row, "Done", close)
+        traces = [var.trace_add("write", update) for var in sliders]
+        update()
 
     def _dialog(self, title, lead, detail, footnote, confirm=None):
         """A question or a notice, drawn INSIDE the Manager's own window.
