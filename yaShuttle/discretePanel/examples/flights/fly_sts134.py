@@ -2122,8 +2122,15 @@ class Flight:
         stopped_since = None
         pace = [time.time(), self.truth()["t"], 1.0]
         mep_t = 0.0
+        page_t, page_n = 0.0, 0     # FLY_MSG_PAGE=SECONDS (dev): MSG RESET every so many sim seconds, to read the fault queue behind the first message
         while True:
             tr = self.truth()
+            if os.environ.get("FLY_FAULT_SUMM") and not page_n < 0 and tr["t"] >= float(os.environ["FLY_FAULT_SUMM"]):
+                page_n = -1     # FLY_FAULT_SUMM=T (dev): FAULT SUMM once at sim time T, to read every fault PASS has kept
+                self.play("+1     keys FAULT_SUMM\n", "fault-summ")
+            if os.environ.get("FLY_MSG_PAGE") and tr["t"] - page_t >= float(os.environ["FLY_MSG_PAGE"]):
+                page_t, page_n = tr["t"], page_n + 1
+                self.play("+1     keys MSG_RESET\n", "msg-page%d" % page_n)
             # THE PACE the simulation is running at now (the owner changes it from the Manager): a press takes about
             # two wall seconds to go in, which is eight sim seconds at 4x, so the gear commands are given from
             # that much higher up (a rate-4 run of 2026-10-28 pressed ARM at 1,692 ft and DN at 66 ft).  This

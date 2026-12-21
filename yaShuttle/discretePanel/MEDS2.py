@@ -3950,6 +3950,7 @@ def cellTracePath():
 SCREEN_OFFSET = 91
 SCREEN_REANNOUNCE_S = 1.0
 SCREEN_CLOCK = re.compile(r"(\d+/)?\d\d:\d\d:\d\d")
+FAULT_LINE = re.compile(r'^[A-Z].*\S\s+\d\d:\d\d:\d\d(\(\s*\d+\))?$')   # NAME ... hh:mm:ss( n)
 _screenSock = [None]
 
 
@@ -6230,6 +6231,23 @@ class Screen_DPS(MDUScreen):
                                       for kv in sorted(FORMAT_ADJ[fmt].items()))))
             self.d.dirty = True
 
+    def _logFaultLine(self, name, rows):
+        """Write down each new FAULT LINE (the message, its GMT, and the queue count ( n) of the messages waiting behind it) to this
+        display's log, in every run, so a fault a crew saw can be named afterwards (owner, 2026-12-21: FCS SAT PAUSE on a runway left
+        no trace).  The line is the one among the last three text rows shaped NAME ... hh:mm:ss, optionally ( n) after the time."""
+        try:
+            last = sorted(rows)[-3:]
+            for r in last:
+                cols = rows[r]
+                text = "".join(cols.get(c, ' ') for c in range(min(0, min(cols)), max(cols) + 1)).strip()
+                if FAULT_LINE.search(text) and text != getattr(self, '_faultSeen', None):
+                    self._faultSeen = text
+                    print("%s  %s: FAULT LINE %s" % (time.strftime("%H:%M:%S"), name or getattr(self, 'name', 'DPS'),
+                                                      " ".join(text.split())), flush=True)
+                    break
+        except (ValueError, TypeError, KeyError):
+            pass
+
     def _announceTopLines(self):
         """The top two text lines to crew scripts (see announceScreen)."""
         rows, self._frameRows = self._frameRows, None
@@ -6243,6 +6261,8 @@ class Screen_DPS(MDUScreen):
                                      for c in range(min(0, min(cols)),
                                                     max(cols) + 1)))
         name = getattr(self, 'mduName', None)
+        if rows:
+            self._logFaultLine(name, rows)
         if not name or rows is None:
             return
         # NSTS_ANNOUNCE_ROWS=all sends the WHOLE frame, not just the top two.

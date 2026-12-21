@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Write down every fault message the displays show, with the whole frame it appeared in.
 
-    python3 faultwatch.py <port-base> [--out FILE] [--words SAT,EDIT,FAULT]
+    python3 faultwatch.py <port-base> [--out FILE] [--words SAT,EDIT,FAULT] [--lastline] [--page "FAULT SUMM"]
+
+--lastline logs every distinct fault line whatever it says; --page logs every distinct frame holding a string.  Every run now also writes each new
+fault line to the displays' own logs (meds*.log, 'FAULT LINE'), so this tool is for the WHOLE frame around a fault.
 
 Run the simulation with NSTS_ANNOUNCE_ROWS=all (pilot_sts081_ben.py --faultwatch does both) and MEDS2 announces every frame of every display.  This joins that
 multicast (screenwatch.py's way) and, whenever a frame's text holds one of the words and the matching line is new, appends a time stamp, the display's name and the
 WHOLE frame to FILE (default faults.txt): the fault line alone does not say what the display showed, or the GMT beside it, when it happened.
 """
-import argparse, socket, struct, sys, time
+import argparse, re, socket, struct, sys, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument("port_base", type=int)
 ap.add_argument("--out", default="faults.txt")
+ap.add_argument("--lastline", action="store_true", help="watch only the display's last text line (the fault line): every distinct fault message, whatever it says")
+ap.add_argument("--page", help="log every distinct frame whose text holds this string (e.g. \"FAULT SUMM\")")
 ap.add_argument("--words", default="SAT,EDIT,FAULT,TAC,RESID")
 a = ap.parse_args()
 words = [w for w in a.words.split(",") if w]
@@ -29,7 +34,18 @@ while True:
     except socket.timeout:
         continue
     name, _, body = data.decode("utf-8", "replace").partition("\n")
-    new = [ln.strip() for ln in body.split("\n") if ln.strip() and any(w in ln for w in words) and ln.strip() not in seen]
+    if a.page:
+        if a.page not in body or body in seen:
+            continue
+        new = ["page " + a.page]
+        seen.add(body)
+        seen.discard(None)
+    elif a.lastline:
+        # any line shaped like a fault line: NAME ... hh:mm:ss, with the queue count ( n) after it when more are waiting behind it
+        rows = [ln.strip() for ln in body.split("\n") if re.search(r"\d\d:\d\d:\d\d(\(\s*\d+\))?$", ln.strip())]
+        new = [r for r in rows if r not in seen]
+    else:
+        new = [ln.strip() for ln in body.split("\n") if ln.strip() and any(w in ln for w in words) and ln.strip() not in seen]
     if not new:
         continue
     seen.update(new)
