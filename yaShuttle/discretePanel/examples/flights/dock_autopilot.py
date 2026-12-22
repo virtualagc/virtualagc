@@ -290,16 +290,34 @@ def _mismatch(vals, side, table):
     return bad
 
 
+def _spec20_page(self, kb, name):
+    """fly_rndz134's spec20_page on the keyboard and CRT given (kb): SPEC 20 keyed only when DAP CONFIG is not already on that CRT, and
+    the page read twice a few seconds apart, so one still being drawn is not taken for the values."""
+    scr = KB_SCREEN[kb]
+    if "DAP CONFIG" not in (self.ears.screen(scr) or ""):
+        self.play("+1     keys %s SPEC 2 0 PRO\nwait crt %s title /020/ timeout 120\n" % (kb, scr[3:]), name)
+        self.script_done(name, 180)
+    last = None
+    for _ in range(10):
+        self.wait_sim(4)
+        page = self.ears.screen(scr)
+        if "DAP CONFIG" in page and page == last:
+            break
+        last = page
+    return page
+
+
 def dap_load(self, label, n, table):
     """"Config DAP A,B to An,Bn" on SPEC 20, the page checked against the
     table, and any difference keyed into the stored configuration (DAP EDIT
     ITEM 3/4 + n, the edit column's 50 + row, LOAD ITEM 5) -- fly_rndz134's
     dap_config, for any n.  An option item (TAIL/ALL) cycles when keyed, so
     it is keyed once a round and read again."""
+    kb = _kb(self)
     nn = "%02d" % n
     nk = " ".join(str(n))
-    select = "+3     keys ITEM 1 + %s EXEC\n+3     keys ITEM 2 + %s EXEC\n" % (nk, nk)
-    page = self.spec20_page("dock-spec20-%s" % label)
+    select = "+3     keys %s ITEM 1 + %s EXEC\n+3     keys %s ITEM 2 + %s EXEC\n" % (kb, nk, kb, nk)
+    page = _spec20_page(self, kb, "dock-spec20-%s" % label)
     sel, vals = R.parse_spec20(page)
     self.dump_screen("SPEC 20 DAP CONFIG (%s), as found" % label)
     for rnd in range(4):
@@ -308,7 +326,7 @@ def dap_load(self, label, n, table):
             self.play("+1" + select[2:], name)
             self.script_done(name, 120)
             self.wait_sim(6)
-            sel, vals = R.parse_spec20(self.spec20_page(name + "-page"))
+            sel, vals = R.parse_spec20(_spec20_page(self, kb, name + "-page"))
             continue
         edits = ""
         for side, edit in (("A", 3), ("B", 4)):
@@ -319,28 +337,28 @@ def dap_load(self, label, n, table):
             self.say("DAP %s%d differs from p. 6-2: %s -- keyed (DAP EDIT, LOAD)"
                      % (side, n, "; ".join("%s (item %d) %s, 6-2 %s" % (R.DAP_ROWS[i - base], i, g, w)
                                            for i, (g, w) in sorted(bad.items()))))
-            edits += "+3     keys ITEM %d + %s EXEC\n" % (edit, nk)
+            edits += "+3     keys %s ITEM %d + %s EXEC\n" % (kb, edit, nk)
             for i, (got, want) in sorted(bad.items()):
                 row = i - base
                 if isinstance(want, str):
-                    edits += "+3     keys ITEM %s EXEC\n" % " ".join(str(50 + row))
+                    edits += "+3     keys %s ITEM %s EXEC\n" % (kb, " ".join(str(50 + row)))
                 else:
-                    edits += "+3     keys ITEM %s %s EXEC\n" % (" ".join(str(50 + row)),
+                    edits += "+3     keys %s ITEM %s %s EXEC\n" % (kb, " ".join(str(50 + row)),
                                                                R.keys_short(want, R.DAP_FMT[row]))
-            edits += "+3     keys ITEM 5 EXEC\n"
+            edits += "+3     keys %s ITEM 5 EXEC\n" % kb
         if not edits:
             break
         name = "dock-edit-%s-%d" % (label, rnd)
         self.play("+1" + (edits + select)[2:], name)
         self.script_done(name, 300)
         self.wait_sim(6)
-        sel, vals = R.parse_spec20(self.spec20_page(name + "-page"))
+        sel, vals = R.parse_spec20(_spec20_page(self, kb, name + "-page"))
     self.dump_screen("SPEC 20 DAP CONFIG (%s), A%d/B%d" % (label, n, n))
     bad = {s: _mismatch(vals, s, table) for s in ("A", "B")}
     self.say("DAP CONFIG (%s): SPEC 20 shows DAP A%s B%s, %s"
              % (label, sel.get("A"), sel.get("B"),
                 "every item as p. 6-2" if not (bad["A"] or bad["B"]) else "STILL DIFFERENT: %s" % bad))
-    self.play("+1     keys RESUME\n", "dock-resume-%s" % label)
+    self.play("+1     keys %s RESUME\n" % kb, "dock-resume-%s" % label)
     self.script_done("dock-resume-%s" % label, 60)
 
 
@@ -573,13 +591,14 @@ def orbit_pfd_on_crt2(self):
         # PASS in OPS 2 never loads one (#294), so the restore gives the
         # capture a loaded IDP 4 (fly_rndz134.seed_idp4) and its power switch
         # is already on; "idppower 4 on" is for a run where it is not.
-        self.play("+1     idppower 4 on\n"
-                  "+5     keys KB1 GPC/CRT 0 3 EXEC\n"
-                  "+3     keys KB1 GPC/CRT 1 4 EXEC\n"
+        kb = _kb(self)           # the PLT's keyboard assigns the displays; the aft keyboard (KB3) is for the aft crew's page
+        self.play(("+1     idppower 4 on\n"
+                  "+5     keys %s GPC/CRT 0 3 EXEC\n"
+                  "+3     keys %s GPC/CRT 1 4 EXEC\n"
                   "+15    edgekey afd1 1\n"         # UP: the main menu
                   "+2     edgekey afd1 2\n"         # FLT INST
                   "+2     edgekey afd1 3\n"         # ORBIT PFD
-                  "+5     keys KB3 SPEC 3 3 PRO\n",  # REL NAV on CRT 4
+                  "+5     keys KB3 SPEC 3 3 PRO\n") % (kb, kb),  # REL NAV on CRT 4
                   "dock-aft-displays")
         self.script_done("dock-aft-displays", 120)
         self.pfd_up = True
@@ -608,8 +627,8 @@ def dock30(self):
     self.man_start()
     aft_station(self)
     self._inst()
-    # THE SETUP IS KEYED AT THE AFT STATION WHILE THE RING KEEPS CLOSING, as the card has it (the crew arrives at 75 ft with A10/B10
-    # loaded; one flies, the other keys).  The keying is a thread of its own, on the aft keyboard (KB3, CRT 4) -- the panel plays one
+    # THE SETUP IS KEYED BY THE PLT AT THE FORWARD STATION WHILE THE RING KEEPS CLOSING, as the card has it (the crew arrives at 75 ft with A10/B10
+    # loaded; one flies, the other keys).  The keying is a thread of its own, on the PLT's keyboard (KB2, CRT 2) -- the panel plays one
     # script at a time, so the pulses go to the hand-controller window directly (_thc_direct) and never stop a keying script.
     # Before this the ring was stopped for the whole of it (about 3 min) because the one thread could not fly while it keyed.
     setup_done = threading.Event()
@@ -634,7 +653,8 @@ def dock30(self):
         # Lamps latched from before the capture -- rndz-hold-v2's IMU caution and B/U C&W, whose dilemma the RM-threshold seeding had
         # already cleared -- reset as the crew would: MSG RESET twice (a pending class-5 ILLEGAL ENTRY absorbs the first,
         # DMTERR.hal 766-788) and MASTER ALARM
-        self.play("+1     keys MSG_RESET\n+3     keys MSG_RESET\n+3     press master_alarm\n", "dock-msg-reset")
+        kb = _kb(self)
+        self.play("+1     keys %s MSG_RESET\n+3     keys %s MSG_RESET\n+3     press master_alarm\n" % (kb, kb), "dock-msg-reset")
         self.script_done("dock-msg-reset", 60)
 
     st = self.rel("ods")
@@ -786,9 +806,13 @@ def dock(self):
 
 
 def _kb(self):
-    """The keyboard the aft crew keys on: 3 (CRT 4) with the aft displays,
-    else 1 (CRT 1)."""
-    return "KB3" if getattr(self.a, "crts", 1) >= 4 else "KB1"
+    """The keyboard the setup is keyed on: the PLT's, 2 (CRT 2), at the forward station with three or four CRTs -- the CDR and the MS
+    are at the aft station for the approach and the PLT stays forward (the owner, 2026-12-22; the STS-117 checklists label the cue-card
+    steps by panel, not by person) -- and 1 (CRT 1) with fewer.  CRT 2 is the free second DPS display (fly_sts134.pfd_crt)."""
+    return "KB2" if getattr(self.a, "crts", 1) >= 3 else "KB1"
+
+
+KB_SCREEN = {"KB1": "crt1", "KB2": "crt2", "KB3": "crt4"}
 
 
 def _crt4_page(self, keys, spec, name):
@@ -799,7 +823,7 @@ def _crt4_page(self, keys, spec, name):
     self.script_done(name, 60)
     tag = "/%03d/" % spec
     for _ in range(20):
-        page = self.ears.screen("crt4" if kb == "KB3" else "crt1")
+        page = self.ears.screen(KB_SCREEN[kb])
         if tag in page.splitlines()[0] if page else False:
             return page
         self.wait_sim(1)

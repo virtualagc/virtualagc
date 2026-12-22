@@ -65,9 +65,11 @@ if [ -n "$(ls "$PFS/OI301700/CON80" 2>/dev/null)" ]; then
   cp -a "$PFS/OI301700/CON80" "$T/CON80" || die "copy CON80"
   echo "CON80: PFS/OI301700/CON80 ($(ls "$T/CON80" | wc -l) members)"
   # CFSYSIN: PFS's copy dropped the CRT formats OI-30.17 lacks, shifting the later slots up one, so SPEC 23 and SPEC 51 answer
-  # NO CFMT BKGD (ledger #374).  CFSYSIN_SLOT_FIX=1 takes the tool's CFSYSIN, which keeps each dropped slot as SPARE: the labels come
-  # back (b37), but ECAL Cherry Point then landed 1 of 4 against 5 of 5 on the shipped tape (b35), so it is OFF by default.
-  if [ -n "${CFSYSIN_SLOT_FIX:-}" ]; then
+  # NO CFMT BKGD (ledger #374).  The tool's CFSYSIN keeps each dropped slot as SPARE and the labels are right.  ON BY DEFAULT since
+  # 2026-12-22: the 2026-12-14 note that ECAL Cherry Point landed 1 of 4 on it (against 5 of 5) did not reproduce -- 6 runs on each
+  # tape, same snapshots, same load: b37 6 of 6, b35 5 of 6 (b35's one failure a low-energy entry, which both tapes show).
+  # CFSYSIN_SLOT_FIX=0 restores PFS's copy.
+  if [ "${CFSYSIN_SLOT_FIX:-1}" != "0" ]; then
     python3 "$TOOLS/oi30_con80.py" "$PFS/OI340600/CON80" "$WORK/con80-cfsysin" "$PFS/OI301700" > "$WORK/con80-derivation.log" 2>&1 \
       && cp "$WORK/con80-cfsysin/CFSYSIN" "$T/CON80/CFSYSIN" || die "CFSYSIN slot fix"
   fi
