@@ -75,6 +75,7 @@ import re
 import socket
 import struct
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -157,6 +158,33 @@ DAP_PANEL = "a6u"
 AFT_STICK = {"x": ("z", "-"), "y": ("y", "-"), "z": ("x", "-")}
 
 
+def _thc_direct(self, cmds):
+    """cmds: ['thc aft +x 0.30', ...] -- each sent to handcontrollers.py on its own, a second apart (vehicle time, as the script's
+    '+1.0' was), and each acknowledged ('ok <command>' on base + 87).  No acknowledgement stops the run, as panel.log's
+    'moved nothing' does for a played script."""
+    import crewscript
+    ack = crewscript.hc_ack_receiver(self.a.port_base)
+    ack.settimeout(0.2)
+    try:
+        for c in cmds:
+            time.sleep(1.0 / max(self.a.rate, 1.0))
+            crewscript.send_hc(c, self.a.port_base)
+            got = False
+            end = time.monotonic() + 2.0
+            while not got and time.monotonic() < end:
+                try:
+                    got = ack.recvfrom(4096)[0].decode("utf-8", "replace").strip() == "ok " + c
+                except socket.timeout:
+                    pass
+                except OSError:
+                    break
+            if not got:
+                self.say("DOCK30: '%s' was not acknowledged -- no hand-controller window is running; stopping rather than drifting" % c)
+                raise SystemExit(2)
+    finally:
+        ack.close()
+
+
 def thc_pulses_aft(self, dv_lvlh, axes, q, label, nmax=4):
     """rndz_manual's thc_pulses on the AFT THC in SENSE -Z: the same body-
     axis pulses, each deflected on the stick axis PASS maps to it
@@ -181,6 +209,12 @@ def thc_pulses_aft(self, dv_lvlh, axes, q, label, nmax=4):
         neg = "+" if pos == "-" else "-"
         stick = (pos if b[k] > 0 else neg) + st_ax
         lines += ["+1.0   thc aft %s 0.30" % stick] * npl
+    if lines and getattr(self, "_setup_busy", False):
+        # THE SETUP IS BEING KEYED (dock30): the panel plays one script at a time and a script played meanwhile stops the one
+        # running (panelO6 _stop_script), so a pulse script would cut the keying short.  The pulses go straight to the hand-controller
+        # window instead (base + 86, its acknowledgement on base + 87) -- the aft THC is a separate set of contacts from the keyboards.
+        _thc_direct(self, [l.split(None, 1)[1] for l in lines])
+        return flown
     if lines:
         name = "man-%s-%d" % (label, int(time.time() * 10) % 100000)
         self.play("\n".join(lines) + "\n", name)
@@ -573,53 +607,63 @@ def dock30(self):
     "A10/B10" at 75 ft is a selection the crew had prepared."""
     self.man_start()
     aft_station(self)
-    # STOP FIRST, then key: the setup below is minutes of panel work (see
-    # station_keep), and each step is followed by a pass of stationkeeping
     self._inst()
-    station_keep(self, "DOCK30 stop", 20.0, settle=True)
-    orbit_pfd_on_crt2(self)
-    station_keep(self, "DOCK30 keep", 10.0)
-    ku_for_comm(self)
-    station_keep(self, "DOCK30 keep", 10.0)
-    # Lamps latched from before the capture -- rndz-hold-v2's IMU caution and
-    # B/U C&W, whose dilemma the RM-threshold seeding had already cleared --
-    # reset as the crew would: MSG RESET twice (a pending class-5 ILLEGAL
-    # ENTRY absorbs the first, DMTERR.hal 766-788) and MASTER ALARM
-    self.play("+1     keys MSG_RESET\n+3     keys MSG_RESET\n+3     press master_alarm\n",
-              "dock-msg-reset")
-    self.script_done("dock-msg-reset", 60)
-    station_keep(self, "DOCK30 keep", 10.0)
-    dap_load(self, "dock", 10, DAP_DOCK)
-    station_keep(self, "DOCK30 keep", 10.0)
-    dap_modes(self, "A", low_z=True)
-    self._inst()
-    for ax in "xyz":
-        self.pulse_est[ax] = DAP_DOCK["A"][17]
-    station_keep(self, "DOCK30 keep", 10.0)
+    # THE SETUP IS KEYED AT THE AFT STATION WHILE THE RING KEEPS CLOSING, as the card has it (the crew arrives at 75 ft with A10/B10
+    # loaded; one flies, the other keys).  The keying is a thread of its own, on the aft keyboard (KB3, CRT 4) -- the panel plays one
+    # script at a time, so the pulses go to the hand-controller window directly (_thc_direct) and never stop a keying script.
+    # Before this the ring was stopped for the whole of it (about 3 min) because the one thread could not fly while it keyed.
+    setup_done = threading.Event()
+    failure = []
+
+    def setup():
+        try:
+            for step in (lambda: orbit_pfd_on_crt2(self), lambda: ku_for_comm(self), reset_lamps,
+                         lambda: dap_load(self, "dock", 10, DAP_DOCK),
+                         lambda: dap_modes(self, "A", low_z=True)):
+                with R.fly_sts134.PANEL_LOCK:
+                    step()
+            for ax in "xyz":
+                self.pulse_est[ax] = DAP_DOCK["A"][17]
+        except BaseException as e:        # SystemExit too: the main thread raises it
+            failure.append(e)
+        finally:
+            self._setup_busy = False
+            setup_done.set()
+
+    def reset_lamps():
+        # Lamps latched from before the capture -- rndz-hold-v2's IMU caution and B/U C&W, whose dilemma the RM-threshold seeding had
+        # already cleared -- reset as the crew would: MSG RESET twice (a pending class-5 ILLEGAL ENTRY absorbs the first,
+        # DMTERR.hal 766-788) and MASTER ALARM
+        self.play("+1     keys MSG_RESET\n+3     keys MSG_RESET\n+3     press master_alarm\n", "dock-msg-reset")
+        self.script_done("dock-msg-reset", 60)
+
     st = self.rel("ods")
     d0 = st["r"][0]
-    self.say("DOCK30: ODS ring %.1f ft from PMA-2's face, %.2f %.2f ft off the axis; %s"
+    self.say("DOCK30: ODS ring %.1f ft from PMA-2's face, %.2f %.2f ft off the axis; setup keyed while closing; %s"
              % (d0, st["r"][1], st["r"][2], self.readings()))
     goal = RangeSchedule(self, d0, [(NORM_Z_FT, APPROACH_FPS), (DOCK30_FT, CLOSE_FPS)])
+    goal.holding = False
+    self._setup_busy = True
+    self._setup_thread = threading.Thread(target=setup, name="dock30-setup", daemon=True)
+    self._setup_thread.start()
 
-    switched = {"b": d0 <= NORM_Z_FT}
-    if switched["b"]:
-        dap_modes(self, "B", low_z=False)
-        deselect_fwd_jets(self)
-        for ax in "xyz":
-            self.pulse_est[ax] = 0.02
+    switched = {"b": False}
     settled = settled_at(0.0)
 
     def done(t, s, err):
+        if failure:
+            raise failure[0]
+        # the schedule waits at 75 ft for the setup (A10/B10 loaded) if the keying has not finished by then
+        goal.holding = (goal.x <= NORM_Z_FT + 0.5 and not setup_done.is_set())
         # CC 9-8 at 75 ft: no LO Z, A10/B10, DAP B -- pressed on the move
-        if not switched["b"] and s["r"][0] <= NORM_Z_FT:
+        if not switched["b"] and setup_done.is_set() and s["r"][0] <= NORM_Z_FT:
             switched["b"] = True
             dap_modes(self, "B", low_z=False)
             for ax in "xyz":
                 self.pulse_est[ax] = 0.02     # B10's 0.01, as it comes out: learned from here
             self.say("DOCK30: 75 ft -- DAP B, NORM Z; %s" % self.readings())
             deselect_fwd_jets(self)
-        return goal.x <= DOCK30_FT + 1e-6 and settled(t, s, err)
+        return switched["b"] and goal.x <= DOCK30_FT + 1e-6 and settled(t, s, err)
 
     # tau 40 s, every 5 s: dock2 (tau 60, every 8, two pulses) let a sub-foot
     # lateral error stand and was slow to brake in LOW Z
@@ -976,6 +1020,18 @@ def stay(self):
 
 
 R.Rendezvous.thc_pulses = thc_pulses_aft
+_cw_ack_orig = R.Rendezvous.cw_ack
+
+
+def _cw_ack_guarded(self, why=""):
+    """While dock30's setup is being keyed, the flying loop does not play the alarm acknowledgement (it would wait on the panel lock
+    for the length of a keying step, and a script played meanwhile would stop the one running): the setup's own thread does it."""
+    if getattr(self, "_setup_busy", False) and threading.current_thread() is not getattr(self, "_setup_thread", None):
+        return
+    return _cw_ack_orig(self, why)
+
+
+R.Rendezvous.cw_ack = _cw_ack_guarded
 R.Rendezvous.dock30 = dock30
 R.Rendezvous.dock = dock
 R.Rendezvous.stay = stay

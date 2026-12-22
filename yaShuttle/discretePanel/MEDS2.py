@@ -2331,10 +2331,22 @@ class DEUUnit(object):
             if last is None or not self.ipled or self.iplRunning:
                 return
             gap = now - last
-            if self.LATE_POLL_S < gap < 5.0 and now - getattr(self, '_latePollLogged', -9.0) >= 1.0:
+            # A UNIT'S OWN CADENCE: the IDP host polls about every 480 ms, which is normal for it (the first version logged 3,746 of
+            # them in a half-hour run).  Late is 1.5 times the median of its recent gaps, and never under LATE_POLL_S.
+            recent = getattr(self, '_pollGaps', None)
+            if recent is None:
+                recent = self._pollGaps = []
+            limit = self.LATE_POLL_S
+            warm = len(recent) >= 10
+            if warm:
+                limit = max(limit, 1.5 * sorted(recent)[len(recent) // 2])
+            if gap < 5.0:
+                recent.append(gap)
+                del recent[:-30]
+            if warm and limit < gap < 5.0 and now - getattr(self, '_latePollLogged', -9.0) >= 1.0:
                 self._latePollLogged = now
                 print("%s  %s: LATE POLL %.0f ms since the previous poll (limit %.0f ms)"
-                      % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, self.LATE_POLL_S * 1000.0),
+                      % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, limit * 1000.0),
                       flush=True)
         except (TypeError, ValueError, AttributeError):
             pass
