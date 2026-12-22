@@ -2172,6 +2172,7 @@ class DEUUnit(object):
             self.xfer = {'func': f, 'left': c['count'], 'words': []}
         elif f == DEU.FUNC.POLL:
             self.stats['polls'] += 1
+            self._noteLatePoll()
             self.onPoll()
             if not self.ipled:
                 # A UNIT THAT NEEDS INITIALIZING ANSWERS WITH ONE WORD, and
@@ -2313,6 +2314,30 @@ class DEUUnit(object):
         out = [int(self.mem[(addr + i) & (DEU.DEU_MEMORY_WORDS - 1)]) for i in range(n)]
         self._reply(out)
         return {'kind': 'dump', 'addr': addr, 'count': n}
+
+    # A POLL THAT ARRIVED LATE, ALWAYS LOGGED.  PASS polls each display on a steady cadence and the
+    # IOP holds a poll for 200 ms; a longer gap is how an 'I/O ERROR CRTn' comes about on a busy machine
+    # (ledger #347).  Nothing recorded such gaps, so a fault could not be told from a stall (owner's
+    # rendezvous run 2026-12-21: five I/O ERROR CRT1 with no trace).  One line per late poll, at most one
+    # a second, in the display's own log with the wall clock the FAULT LINE entries carry; a gap over 5 s
+    # is a pause or a restore and is not reported.
+    LATE_POLL_S = float(os.environ.get('NSTS_LATE_POLL_S', '0.15'))
+
+    def _noteLatePoll(self):
+        try:
+            now = time.monotonic()
+            last = getattr(self, '_pollLast', None)
+            self._pollLast = now
+            if last is None or not self.ipled or self.iplRunning:
+                return
+            gap = now - last
+            if self.LATE_POLL_S < gap < 5.0 and now - getattr(self, '_latePollLogged', -9.0) >= 1.0:
+                self._latePollLogged = now
+                print("%s  %s: LATE POLL %.0f ms since the previous poll (limit %.0f ms)"
+                      % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, self.LATE_POLL_S * 1000.0),
+                      flush=True)
+        except (TypeError, ValueError, AttributeError):
+            pass
 
     def _reply(self, words):
         if len(words) == 0:
