@@ -36,7 +36,8 @@
  },
  "return": {
   "tff": 34.4,
-  "gamma_ei": -1.0, "max_crossrange": 900,
+  "gamma_ei": -1.0,
+  "max_crossrange": 900,
   "landing": "173/19:49:37",
   "runway_slot": 89,
   "runway": "22",
@@ -83,9 +84,9 @@
  "tacan": true,
  "tgt_sets_note": "EXPERIMENT (rr14): every set aims at T2 = Ti+72.1 = the flown MC3 TIG (Ti+62.13) + STS-134's 10 min DT, which is the Flight Plan's ESTABLISH RBAR at Ti+72 (pp. 47-49): TGT 10 DT 72.1, set 11 DT 49.9 (22.2+49.9), set 12 DT 19.7 (52.4+19.7), set 13 DT 10.  Before: T2 = Ti+76.9 (STS-134's), rr12/13.  rr18: the aim is now ON the R-bar, 1000 ft below (DX 0, DZ +1.0 kft): Flight Plan pp. 3-14 'RBAR ARRIVAL (DAP LOW Z 1000 ft)' at MET 1/17:15 = Ti+72, the tail-forward maneuver at 17:23 (Ti+80), 170 ft stationkeeping at 17:39 (Ti+96), 100 ft at 18:10 (Ti+127), 30 ft at 18:25 (Ti+142), contact 18:44 (Ti+161) (3 px/min on the page).  With that aim the Ti burn is 9.85 ft/s at best (Ti point -84 kft; flown 9.5).",
  "apds_waits": [
+  60,
   30,
-  10,
-  10
+  30
  ],
  "apds_waits_note": "STS-81 flew capture 03:54:50 -> docking complete 04:02:43 (7.9 min, Mission Report); the ISS-era cards' crew waits (90, 30, 30 s) gave 10.3 min with the mechanism's own 198 s ring-in and the hooks.  No STS-81 card is available: these shorter waits are a CALIBRATION to the flown duration, not sourced.",
  "ti_point": "-84.0,0,1.2",
@@ -94,7 +95,7 @@
   "r170": 96.0,
   "r100": 127.0
  },
- "final_fps": 0.033,
+ "final_fps": 0.07,
  "final_fps_note": "PACING: the 30 -> 10 ft closing slowed from 0.07 to 0.033 ft/s so that CAPTURE comes at the flown Ti+160.9 (rr21/dk24 at 0.04: aligned at 30 ft Ti+148.7, capture Ti+159.1; the plan puts NORM Z at ~Ti+151 and contact at 1/18:44 'SHK AOS +3 min').",
  "takeover_min": 5.0,
  "takeover_note": "Manual takeover 5 min after MC-3's TIG (Ti+67), when the Orbiter is about 2,800 ft below (JSC-63400 Fig 20.17: 'manual takeover about 2,800 ft below ... braking gates 2,000-1,200 ft'); before, the manual phase began at T2 (Ti+72.2) 878 ft out with 5 ft/s of closing, overshot to 632 ft and took 11 min to settle.",
@@ -103,5 +104,53 @@
  "orbiter_kg_note": "vehdyn's ORBITER_KG is the Orbiter with FULL OMS and RCS, from which the propellant used is then subtracted (OMS_USED_LB, RCS_USED_LB); it was given 105,600 (the mass at Ti), so the typed STS-134 OMS use (15.7 klb) was subtracted again and the sim's Orbiter weighed 97,284 kg at Ti (the Ti burn lasted 10.0 s against the flown 12.0 s).  Now: A-6's 242,178 lb at insertion = 109,847 kg, less the STS-81 burns' OMS propellant before Ti at 19.32 lb/s per engine (OMS-2, OMS-3, OMS-5, OMS-6 both engines 47.6+51.4+58.5+63.3 = 220.8 s, NC-2 right engine 10.0 s: L 4,266 lb, R 4,459 lb) and the typed RCS use: about 105,380 kg at Ti (the ascent's own 8 klb consumption is already in the 242,178).",
  "approach_note": "ISS approach: the driver's default (R-bar, RPM, TORVA, V-bar to the port), as STS-134; STS-81's 'rbar' key was Mir's approach from below with no RPM.",
  "return_oms_lb": "3836,3818",
- "return_oms_note": "OMS propellant at the start of the deorbit preparations (172-173), from the Mission Report JSC-63978: loaded 12,069 / 12,075 lb, less the burns before Ti and OMS-6 (left) at 19.32 lb/s -- left (404.78+12.2) s = 8,056 lb, right 404.78 s = 7,821 lb -- and the interconnect usage 177 / 436 lb (its timing within the flight is not given; all of it taken before the deorbit).  The deorbit burn (153.6 s, 2,967 lb) then leaves 869 / 851 lb against the report's 968 / 832.  make_return_start.py --oms-lb applies it to the return start (the undock snapshot carries the chain's own propellant, which started from STS-81's usage)."
+ "return_oms_note": "OMS propellant at the start of the deorbit preparations (172-173), from the Mission Report JSC-63978: loaded 12,069 / 12,075 lb, less the burns before Ti and OMS-6 (left) at 19.32 lb/s -- left (404.78+12.2) s = 8,056 lb, right 404.78 s = 7,821 lb -- and the interconnect usage 177 / 436 lb (its timing within the flight is not given; all of it taken before the deorbit).  The deorbit burn (153.6 s, 2,967 lb) then leaves 869 / 851 lb against the report's 968 / 832.  make_return_start.py --oms-lb applies it to the return start (the undock snapshot carries the chain's own propellant, which started from STS-81's usage).",
+ "through_100": true,
+ "card": {
+  "rbar_gates": [
+   [
+    2000,
+    3.0
+   ],
+   [
+    1700,
+    2.4
+   ],
+   [
+    1500,
+    2.1
+   ],
+   [
+    1000,
+    1.3
+   ],
+   [
+    900,
+    1.1
+   ],
+   [
+    800,
+    0.9
+   ],
+   [
+    700,
+    0.6
+   ],
+   [
+    650,
+    0.4
+   ],
+   [
+    620,
+    0.35
+   ],
+   [
+    600,
+    0.3
+   ]
+  ],
+  "rpm_start_ti_min": 94.2,
+  "hold30_s": 300.0
+ },
+ "card_note": "STS-117 Rendezvous Checklist JSC-48072-117 (ibiblio Shuttle/Rendezvous, No PCN and PCN-1 agree): APPROACH cue card CC 9-7 range-rate gates (rbar_gates: CG range ft, closing ft/s) and VBAR APPROACH CC 9-8 (30 +-5 ft, RDOT 0.0 from MC2 ET 1:38:00 to 1:43:00 = hold30_s 300; final approach -0.07 +-0.02 ft/s = final_fps 0.07); DOCKING SEQUENCE CC 9-11: petals still 60 s, then 30 s, then 30 s = apds_waits 60/30/30.  rpm_start_ti_min 94.2 = the Mission Report's R-bar pitch at 161/18:34:52 (Ti 17:00:37.3).  through_100: the card has no stop at 100 ft.  Ledger #414."
 }

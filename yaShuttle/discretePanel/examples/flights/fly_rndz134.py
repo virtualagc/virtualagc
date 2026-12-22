@@ -250,6 +250,8 @@ def apply_mission(a):
         g["TI_POINT"] = m["ti_point"]
     if "apds_waits" in m:
         g["APDS_WAITS"] = tuple(m["apds_waits"])
+    if "card" in m:
+        rndz_manual.CARD = m["card"]            # the mission's own cue-card gates (rndz_manual.CARD)
     if m.get("midcourse") == 3:
         # STS-81 flew MC-1..MC-3 only (Mission Report); the arrival is MC-3's T2 and there is no MC-4
         g["LAST_MC"] = 13

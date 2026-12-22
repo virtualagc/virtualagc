@@ -63,6 +63,8 @@ RBAR_MIR_FT = 1000.0             # STS-81's RBAR ARRIVAL (Flight Plan p. 49: "DA
 RBAR_MIR_VMAX = 10.0              # the R-bar leg from the MC-3 arrival point (-900 ft, +1800 ft) to the 1000 ft R-bar point
 MIR_CLOSE_FPS = 0.49             # the R-bar closing to 200 ft, tuned so CAPTURE comes at the Mission Report's Ti+160.9 min with the Ti+72.1 aim and the 66 kft Ti point: 0.50 -> Ti+159.2 (rr15), 0.49 -> 160.2 (rr17), 0.47 -> 165.5 (rr16; the response is not linear).  The 100 ft point comes at ~Ti+133.8 (Flight Plan +129)
 FP_PROFILE = None              # a mission file's "fp_profile" {"r170": Ti+min the ring is 170 ft out, "r100": Ti+min it is 100 ft out}: the R-bar approach flown to the Flight Plan's times (STS-81 pp. 3-14: 170 ft stationkeeping at MET 1/17:39 = Ti+96, 100 ft at 1/18:10 = Ti+127) instead of MIR_CLOSE_FPS
+CARD = None                      # a mission file's "card": the mission's own Rendezvous Checklist gates (STS-117: APPROACH cue card CC 9-7, "rbar_gates": [[range ft, closing ft/s], ...] and
+                                 # "rpm_start_ti_min": the Ti+ minute the R-bar pitch maneuver began as flown).  None keeps the STS-81/STS-134 pace below.
 TORVA_END_FT = 340.0             # the +V-bar point TORVA ends at (CG range; the card's arrival is "415-315 ft")
 # THE R-BAR LEG'S PACE.  The Mission Report has the RPM begin at 138/09:15:31,
 # ~5 min before the legs' old pace (0.3 ft/s, tau 150, 8 min and two more
@@ -608,13 +610,45 @@ class ManualPhase(object):
         if ins.APPROACH == "rbar":
             self.say("RBAR: the port's R-bar through X %+.1f Y %+.1f ft of the target's centre" % tuple(line))
         rb = RBAR_MIR_FT if ins.APPROACH == "rbar" else RBAR_FT
-        stats = self.fly("RBAR", lambda t: ([line[0], line[1], rb], [0.0, 0.0, 0.0]), done,
+        rgoal = lambda t: ([line[0], line[1], rb], [0.0, 0.0, 0.0])
+        rlimit = float(os.environ.get("NSTS_RBAR_LIMIT_S", "1800"))
+        if CARD and CARD.get("rbar_gates") and ins.APPROACH != "rbar":
+            # THE CARD'S CLOSING: the APPROACH cue card's range-rate gates (2,000 ft -3.0 ft/s ... 600 ft -0.3), not the 0.5 ft/s
+            # limit the Mir leg was tuned with (which took 25 min for the card's 7 from 1,500 to 800 ft); then stationkeep at
+            # 600 ft until the RPM window the flight used opens ("stationkeep at 600-620 ft until RPM window opens")
+            gates = sorted((float(r), float(v)) for r, v in CARD["rbar_gates"])
+            def rate(z):
+                if z <= gates[0][0]:
+                    return gates[0][1]
+                if z >= gates[-1][0]:
+                    return gates[-1][1]
+                for (z0, v0), (z1, v1) in zip(gates, gates[1:]):
+                    if z0 <= z <= z1:
+                        return v0 + (v1 - v0) * (z - z0) / (z1 - z0)
+            z0 = self.rel("cg")["r"][2]
+            prof, z, tt = [(0.0, z0, 0.0)], z0, 0.0
+            while z > rb and tt < 7200.0:
+                v = rate(z)
+                z = max(z - v, rb)
+                tt += 1.0
+                prof.append((tt, z, -v if z > rb else 0.0))
+            self.say("RBAR: the APPROACH card's closing from %.0f ft to %.0f ft in %.1f min" % (z0, rb, tt / 60.0))
+            def rgoal(t):
+                i = min(int(t), len(prof) - 1)
+                return [line[0], line[1], prof[i][1]], [0.0, 0.0, prof[i][2]]
+            if CARD.get("rpm_start_ti_min") is not None:
+                gate = float(CARD["rpm_start_ti_min"]) - 0.8        # the RPM routine's own set-up is ~47 s before the pitch begins
+                inner = done
+                def done(t, st, err):                              # noqa: F811
+                    return inner(t, st, err) and self.ti_min() >= gate
+                rlimit = max(rlimit, 3600.0)
+        stats = self.fly("RBAR", rgoal, done,
                          tau=RBAR_TAU, vmax=(RBAR_MIR_VMAX if ins.APPROACH == "rbar" else RBAR_VMAX), dead=0.08,
                          # Mir: the MC-3 arrival carries ~9 ft/s; braking it is a few seconds of THC holds, here a longer
                          # run of pulses per pass (nmax) at a shorter interval, the crew's NORM Z braking gates
                          every=(5.0 if ins.APPROACH == "rbar" else 10.0), nmax=(12 if ins.APPROACH == "rbar" else 4),
                          # NSTS_RBAR_LIMIT_S: a test may allow a longer leg (default 30 min)
-                         limit=float(os.environ.get("NSTS_RBAR_LIMIT_S", "1800")))
+                         limit=rlimit)
         rep = self.leg_report("RBAR (the last 3 min)", stats, 180.0)
         self.man_record("RBAR", report=rep, pulses=dict(self.pulses))
 

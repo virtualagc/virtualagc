@@ -648,6 +648,11 @@ def dock(self):
             self.pulse_est[ax] = 0.02
     phase = {"closing": False, "aligned": 0, "t10": None, "result": None}
     hist = []
+    # THE CARD'S 30 FT PAUSE (VBAR APPROACH, CC 9-8: 30 +-5 ft, RDOT 0.0 from 1:38:00 to 1:43:00 MC2 ET, "Report to MCC and ISS:
+    # Initiating final approach" at 30 ft): a mission file's card "hold30_s" is how long the crew stays at 30 ft, from this leg's start,
+    # before the final approach -- the STS-81/134 run started it as soon as the ring was aligned (1.5 min)
+    hold30_s = float((R.rndz_manual.CARD or {}).get("hold30_s", 0.0))
+    t_enter = self.rel("ods")["t"]
     d0 = tru_dock(self)
     contacts0 = d0[1] if d0 else None
     if d0 is None:
@@ -680,7 +685,7 @@ def dock(self):
             ok = (len(hist) == 6 and abs(m[0]) < ALIGN_FT and abs(m[1]) < ALIGN_FT
                   and max(abs(m[2]), abs(m[3])) < 0.01)
             phase["aligned"] = 6 if ok else 0
-            if phase["aligned"] >= 6:
+            if phase["aligned"] >= 6 and s["t"] - t_enter >= hold30_s:
                 phase["closing"] = True
                 goal.holding = False
                 cam = camera(self)
