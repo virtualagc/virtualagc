@@ -591,7 +591,7 @@ def orbit_pfd_on_crt2(self):
         # PASS in OPS 2 never loads one (#294), so the restore gives the
         # capture a loaded IDP 4 (fly_rndz134.seed_idp4) and its power switch
         # is already on; "idppower 4 on" is for a run where it is not.
-        kb = _kb(self)           # the PLT's keyboard assigns the displays; the aft keyboard (KB3) is for the aft crew's page
+        kb = _kb(self)           # the keying crewman's keyboard assigns the displays; the aft keyboard (KB3) is for the aft crew's page
         self.play(("+1     idppower 4 on\n"
                   "+5     keys %s GPC/CRT 0 3 EXEC\n"
                   "+3     keys %s GPC/CRT 1 4 EXEC\n"
@@ -627,8 +627,8 @@ def dock30(self):
     self.man_start()
     aft_station(self)
     self._inst()
-    # THE SETUP IS KEYED BY THE PLT AT THE FORWARD STATION WHILE THE RING KEEPS CLOSING, as the card has it (the crew arrives at 75 ft with A10/B10
-    # loaded; one flies, the other keys).  The keying is a thread of its own, on the PLT's keyboard (KB2, CRT 2) -- the panel plays one
+    # THE SETUP IS KEYED BY THE PLT AT THE CDR'S FORWARD STATION WHILE THE RING KEEPS CLOSING, as the card has it (the crew arrives at 75 ft with A10/B10
+    # loaded; one flies, the other keys).  The keying is a thread of its own, on keyboard 1 and CRT 1 (_kb) -- the panel plays one
     # script at a time, so the pulses go to the hand-controller window directly (_thc_direct) and never stop a keying script.
     # Before this the ring was stopped for the whole of it (about 3 min) because the one thread could not fly while it keyed.
     setup_done = threading.Event()
@@ -806,10 +806,11 @@ def dock(self):
 
 
 def _kb(self):
-    """The keyboard the setup is keyed on: the PLT's, 2 (CRT 2), at the forward station with three or four CRTs -- the CDR and the MS
-    are at the aft station for the approach and the PLT stays forward (the owner, 2026-12-22; the STS-117 checklists label the cue-card
-    steps by panel, not by person) -- and 1 (CRT 1) with fewer.  CRT 2 is the free second DPS display (fly_sts134.pfd_crt)."""
-    return "KB2" if getattr(self.a, "crts", 1) >= 3 else "KB1"
+    """The keyboard the setup is keyed on: 1 (CRT 1), the CDR's station at the forward flight deck.  The CDR and the MS are at the aft
+    station for the approach, flying the THC and working the docking mechanism's panel; the PLT moves over to the CDR's forward seat and
+    keys everything on the one keyboard and CRT (the owner, 2026-12-22; the STS-117 checklists label the cue-card steps by panel, not by
+    person).  So one crewman, one keyboard, one CRT, as every earlier leg of the rendezvous has it."""
+    return "KB1"
 
 
 KB_SCREEN = {"KB1": "crt1", "KB2": "crt2", "KB3": "crt4"}
