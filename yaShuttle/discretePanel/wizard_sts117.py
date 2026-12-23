@@ -104,7 +104,7 @@ COMBOS = [
                            "title": "Rendezvous with the ISS (STS-117, flight day 3) and docking, from the ground uplink to the hard mate"},
             "undock": {"args": ["--mission", MISSION, "--from", "SEPCFG", "--targets", TARGETS_UNDOCK], "snap": "ST3-undock-S117/sts134r-start",
                        "capture": "sts134r-start", "env": dict(OI30_ENV, RNDZ_KU_CNTL="PNL"),
-                       "title": "Undocking and fly-around, from the hatch closed to the separation burn SEP3"},
+                       "title": "Undocking and fly-around, from the hatch closed to the second separation burn"},
             "return": None,       # the days on orbit after the undocking are not flown: the landing day starts from make_return_start.py's state
             "landing": {"args": ["--mission", MISSION, "--from", "DEORBIT", "--targets", TARGETS_UNDOCK], "snap": LAND + "pre-ops301",
                         "capture": "sts134r-pre-ops301", "also": [(LAND + "orbit", "sts134r-orbit")], "opts": None,

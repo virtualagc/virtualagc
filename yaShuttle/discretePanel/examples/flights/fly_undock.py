@@ -77,7 +77,7 @@ def apply_mission_undock(path):
     drift) and the attitude UNIV PTG holds, replaced by another flight's.  "hook", "undock", "free" are
     'DDD/HH:MM:SS' GMTs; "att" is [tgt, bv, p, om] (the ISS's V-bar attitude: 2, 5, 180, 0; Mir's R-bar docking
     attitude: 2, 5, 270, 180); "sepx" the separation burn [GMT, dv ft/s along the Orbiter's +X]."""
-    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX, FLY81, ISS_FA, ISS_SEP1_S
+    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX, FLY81, ISS_FA, ISS_SEP1_S, ISS_SEP2_S
     u = json.load(open(path)).get("undock")
     if not u:
         return
@@ -99,6 +99,7 @@ def apply_mission_undock(path):
         # V-bar its transfer to that point crossed the station (STS-117, 2026-12-23: range 58.6 ft from the ISS origin, 25 ft under the modules).
         ISS_FA = True
         ISS_SEP1_S = float(u["iss_flyaround"].get("sep1_s", 6.48))
+        ISS_SEP2_S = float(u["iss_flyaround"].get("sep2_s", 4.0))
         for k, ph in (("fa", "FA"), ("sep1", "SEP1"), ("sep2", "SEP2")):
             if k in u["iss_flyaround"]:
                 RR.T[ph] = g(u["iss_flyaround"][k])
@@ -109,6 +110,7 @@ FA_P_STEP = float(os.environ.get("UNDOCK_FA_P_STEP", "0"))     # deg: >0 command
 FA_P_LEAD_S = float(os.environ.get("UNDOCK_FA_P_LEAD_S", "115"))   # STS-81 fly-around: seconds the pitch step is sent ahead of its crossing -- the turn's start delay (keying, the DAP's start) at the DAP's 0.130 deg/s; the angle used is the ACTUAL one plus the actual rate over this time
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
+ISS_SEP2_S = 4.0                                               # s of -X (down) firing of the ISS flight's second separation burn (cue card: 4 s, 1.0 ft/s)
 ISS_SEP1_S = 6.48                                              # s of +X firing of SEP1 (STS-134's 6.48; STS-117's Mission Report 5.2)
 ISS_FA = False                                                 # the mission file's "iss_flyaround": the ISS-style fly-around (flyaround(), _circle) with the flight's own times, then SEPX
 FLY81 = None                                                  # the mission's "flyaround" block (STS-81's twice-orbital-rate fly-around): rho_min, rho_max (ft), revs, legs_per_rev, end_lead (s)
@@ -431,9 +433,8 @@ class Undock(R.Rendezvous):
         bx = ins.to_m50(ins.qmat(q), [1.0, 0.0, 0.0])
         d = [dv * ins.dot(bx, e) for e in axes]
         if ISS_FA:
-            # the ISS's SEP1 [8C]: the Mission Report's +X pulse (STS-117 5.2 s; STS-134's 6.48 s was 1.672 up and 0.295 ahead), radially up from the +V-bar
-            k_ = ISS_SEP1_S / 6.48
-            d = [0.295 * k_, 0.0, -1.672 * k_]
+            # the ISS's SEP BURNS [8B] (JSC-48072-117 p 2-8): the radial burn is +X (up) 1.5 ft/s in 6 s, i.e. 0.25 ft/s per s; flown 5.2 s on STS-117
+            d = [0.0, 0.0, -0.25 * ISS_SEP1_S]
         elif FLY81:
             # the Flight Plan's final burn: "+X RETRO" from the +R-bar (attitude LVLH R 180 P 180 Y 0, +X toward -V) -- the burn is flown
             # retrograde along the V-bar from the attitude the fly-around leaves (the Flight Plan's final LVLH maneuver is not keyed here)
@@ -446,6 +447,19 @@ class Undock(R.Rendezvous):
         self.wait_sim(120)
         s = self.lvlh_state()
         self.say("SEPX done: range %.0f ft, x %.0f y %.0f z %.0f, GMT %.0f; dv got %s"
+                 % (float(np.linalg.norm(s[:3])), s[0], s[1], s[2], self.truth()["gmt"], [round(float(x), 2) for x in got]))
+
+    def sep2x(self):
+        """The ISS flight's final separation burn (cue card [8B] 3: -X (down) 4 s, 1.0 ft/s, 28 min after the radial burn; STS-117 flew 3.9 s)."""
+        tig = RR.T["SEP2"]
+        d = [0.0, 0.0, 0.25 * ISS_SEP2_S]
+        self.say("SEP2X: %.2f ft/s radially down, LVLH %+.2f %+.2f %+.2f, TIG GMT %.0f (now %.0f)" % (-d[2], *d, tig, self.truth()["gmt"]))
+        if self.truth()["gmt"] < tig - 90.0:
+            self.wait_gmt(tig - 90.0)
+        got = self.thc_burn(tuple(d), "sep2x", tig=tig)
+        self.wait_sim(120)
+        s = self.lvlh_state()
+        self.say("SEP2X done: range %.0f ft, x %.0f y %.0f z %.0f, GMT %.0f; dv got %s"
                  % (float(np.linalg.norm(s[:3])), s[0], s[1], s[2], self.truth()["gmt"], [round(float(x), 2) for x in got]))
 
     def lvlh_state(self):
@@ -1402,7 +1416,9 @@ def main():
         apply_mission_undock(sys.argv[sys.argv.index("--mission") + 1])
     # STS-81 (a fly-around, then the +X separation, no re-rendezvous): the fly-around comes BEFORE the separation burn
     order = ["SEPX", "FLYAROUND"] if not (FLY81 or ISS_FA) else ["FLYAROUND", "SEPX"]
-    R.PHASES.extend(["START", "SEPCFG", "UNDOCK", *order, "SEP1", "SEP2", "NH2", "MC5", "NSR", "TPI", "TDA", "SEP3"])      # after dock_autopilot's DOCK30, DOCK, STAY
+    # the ISS flight without a re-rendezvous (STS-117): the two separation burns end it (SEPX = the radial burn, SEP2X = the final one)
+    after = ["SEP2X"] if ISS_FA else ["SEP1", "SEP2", "NH2", "MC5", "NSR", "TPI", "TDA", "SEP3"]
+    R.PHASES.extend(["START", "SEPCFG", "UNDOCK", *order, *after])      # after dock_autopilot's DOCK30, DOCK, STAY
     for a, v in (("--rhc", "both"), ("--station", "all"), ("--input", "virtual")):
         if a not in sys.argv:
             sys.argv += [a, v]
