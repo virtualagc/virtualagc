@@ -454,6 +454,66 @@ def nap(flight, sim_s):
     time.sleep(sim_s / max(float(getattr(getattr(flight, "a", None), "rate", 1.0) or 1.0), 1.0))
 
 
+def strays_on_base(base):
+    """(pid, command) of every process started with this run's --port-base and no other: the windows and servers of a simulation.  A
+    simulatePASS in the list is a live run; without one, whatever is listed is left over (ledger #420: a first launch that gave up
+    before its windows were up left portview and four more on the base for 90 minutes, 12 cores, and slowed the owner's next run to
+    1.5x).  Empty where ps is not available (Windows)."""
+    import subprocess
+    try:
+        out = subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    pat = re.compile(r"--port-base[ =]%d(\s|$)" % int(base))
+    # NEVER this process or anything above it: the wizard, the shell that launched it and portbase.py all carry the same --port-base
+    parents = {}
+    rows = []
+    try:
+        pp = subprocess.run(["ps", "-eo", "pid,ppid"], capture_output=True, text=True, timeout=10).stdout
+        for line in pp.splitlines()[1:]:
+            f = line.split()
+            if len(f) >= 2 and f[0].isdigit() and f[1].isdigit():
+                parents[int(f[0])] = int(f[1])
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    mine = set()
+    q = os.getpid()
+    while q and q not in mine:
+        mine.add(q)
+        q = parents.get(q, 0)
+    found = []
+    for line in out.splitlines()[1:]:
+        pid, _, args = line.strip().partition(" ")
+        if (pid.isdigit() and int(pid) not in mine and pat.search(args)
+                and not re.search(r"flightwizard|examples/flights|portbase|fly_\w+\.py|rndz_manual", args)):
+            found.append((int(pid), args.strip()))
+    return found
+
+
+def sweep_base(base, say=print, grace=15.0):
+    """End what is left on this base when no simulatePASS owns it: a polite TERM, then KILL after `grace` s.  Only processes carrying
+    exactly this --port-base are touched."""
+    left = strays_on_base(base)
+    if not left or any("simulatePASS" in a for _, a in left):
+        return 0
+    say("fly: %d process(es) left on port base %d by an earlier run (%s) -- ending them"
+        % (len(left), base, ", ".join(next((w.rsplit("/", 1)[-1] for w in a.split() if w.endswith(".py")), a.split()[0]) for _, a in left[:6])))
+    for pid, _ in left:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    end = time.time() + grace
+    while time.time() < end and strays_on_base(base):
+        time.sleep(0.5)
+    for pid, _ in strays_on_base(base):
+        try:
+            os.kill(pid, 9)
+        except OSError:
+            pass
+    return len(left)
+
+
 class Flight:
     @property
     def played_at(self):
@@ -533,6 +593,7 @@ class Flight:
         if os.path.exists(outp):
             os.replace(outp, outp + ".%d" % int(time.time()))
         self.out = open(outp, "w", encoding="utf-8")
+        sweep_base(self.base, self.say)         # windows left by an earlier run that died at its start
         self.proc = subprocess.Popen(cmd, env=env, stdout=self.out, stderr=subprocess.STDOUT,
                                      stdin=subprocess.DEVNULL, cwd=PANEL)
         self.leave_nothing_running()
@@ -571,6 +632,12 @@ class Flight:
                     crewscript.send_session("quit", self.base)
                     print("fly: the simulation was still running; asked it to quit", flush=True)
                 except OSError:
+                    pass
+                try:                            # its windows still starting when it quit can outlive it
+                    p.wait(timeout=60)
+                    time.sleep(5)
+                    sweep_base(self.base, lambda m: print(m, flush=True))
+                except Exception:
                     pass
 
         atexit.register(quit_sim)
