@@ -1572,7 +1572,7 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
         self.proc = subprocess.Popen(cmd, env=env, stdout=self.out, stderr=subprocess.STDOUT,
                                      stdin=subprocess.DEVNULL, cwd=PANEL)
         self.leave_nothing_running()
-        self.wait_file(outp, "session commands on port", 180)
+        self.wait_file(outp, "session commands on port", 420)      # as fly_sts134: portview without a GPU takes ~220 s to open its views (2026-12-23: 180 s gave up first)
         if auto_hold:
             self.wait_file(outp, "HELD:", 300)
             fly_sts134.crewscript.send_session("go", self.base)
