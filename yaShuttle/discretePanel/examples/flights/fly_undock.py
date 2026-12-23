@@ -193,7 +193,13 @@ class Undock(R.Rendezvous):
 
     def start(self, resume=None):
         # the start capture is the undock_start.py one: restore it as it is
-        return super().start(resume)
+        r = super().start(resume)
+        # ... but with the DAP in FREE DRIFT (the Mission Report: docked, the DAP was moded to Free Drift).  The capture's DAP is in AUTO tracking a UNIV PTG
+        # attitude that is not the card's and a relative navigation state from the docking day: the DAP error was +75 deg, then -60 until sepcfg keyed the
+        # card's UNIV PTG, and the jets fired for those ~5 simulated minutes against a stack that does not move (vehdyn: jets fired while docked move
+        # nothing).  sepcfg puts the DAP back in A/AUTO/VERN once UNIV PTG is the card's (ledger #425).
+        self.do("start-free", "+1     dap c3 free\n", 3)
+        return r
 
     # --- phases ---------------------------------------------------------------
     def sepcfg(self):
@@ -210,8 +216,6 @@ class Undock(R.Rendezvous):
         # CONFIGURE FOR SEPARATION [5A]: DAP config A12, B12
         self.do("sep-dapcfg", "+1     keys SPEC 2 0 PRO\nwait crt 1 title /020/ timeout 120\n"
                               "+3     keys ITEM 1 + 1 2 EXEC\n+3     keys ITEM 2 + 1 2 EXEC\n", 10, "SPEC 20 DAP CONFIG")
-        # DAP: A/AUTO/VERN, LO Z (the DAP panel, C3)
-        D.dap_modes(self, "a", True)
         # [GNC_23_RCS]: RCS F - ITEM 1 EXEC (*), the forward jets that plume the ISS off
         # The book's step is "JET DES F1L ... F2U - ITEMs 9-21 EXEC (no *)": the mated attitude control's deselected jets
         # (the same page, "(*)") are put back, so the forward jets are AVAILABLE at the undock.  The start capture has them
@@ -231,6 +235,10 @@ class Undock(R.Rendezvous):
                                "+3     keys ITEM 1 9 EXEC\n"
                                % (sp(UNDOCK_ATT[0]), sp(UNDOCK_ATT[1]), sp(UNDOCK_ATT[2]), sp(UNDOCK_ATT[3])),
                                15, "UNIV PTG")
+        # DAP: A/AUTO/VERN, LO Z (the DAP panel, C3): the card's [5A] setting, now that UNIV PTG commands the attitude the stack is in (it was keyed before
+        # UNIV PTG, with the capture's own attitude command still in force: ledger #425)
+        D.dap_modes(self, "a", True)
+        self.wait_sim(5)
         c = self.compare() or {}
         self.say("SEPCFG: DAP attitude error %s, PASS attitude vs the truth %s" % (c.get("dap_att_err"), c.get("pass_att_err_deg")))
         # ORBIT MNVR EXEC [5A]: TIG = the undock, any non-zero delta-V, the Orbiter's weight
