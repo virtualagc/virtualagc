@@ -81,6 +81,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fly_rndz134 as R  # noqa: E402
+nap = R.nap
 import rndz_instruments as ins  # noqa: E402
 import discretes as D    # noqa: E402  (fly_rndz134 put the panel directory on the path)
 
@@ -167,7 +168,7 @@ def _thc_direct(self, cmds):
     ack.settimeout(0.2)
     try:
         for c in cmds:
-            time.sleep(1.0 / max(self.a.rate, 1.0))
+            nap(self, 1.0)
             crewscript.send_hc(c, self.a.port_base)
             got = False
             end = time.monotonic() + 2.0

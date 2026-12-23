@@ -445,6 +445,15 @@ def site_has_mls(slots, navaids=None):
     return False
 
 
+def nap(flight, sim_s):
+    """flight.nap(sim_s): sleep that many VEHICLE seconds at the rate the simulator runs now
+    (a stand-in object without a truth feed falls back to the launch rate)."""
+    f = getattr(flight, "nap", None)
+    if f is not None:
+        return f(sim_s)
+    time.sleep(sim_s / max(float(getattr(getattr(flight, "a", None), "rate", 1.0) or 1.0), 1.0))
+
+
 class Flight:
     @property
     def played_at(self):
@@ -722,6 +731,20 @@ class Flight:
         t0 = self.truth()["t"]
         while self.truth()["t"] < t0 + dt:
             time.sleep(min(30.0, max(0.5, dt / 20.0)))
+
+    def nap(self, sim_s):
+        """Sleep SIM_S VEHICLE seconds at the rate the simulator is running NOW.
+
+        The control loops used to sleep sim_s / a.rate wall seconds, and a.rate is the
+        rate the run was LAUNCHED at: a run started at 1 and sped up from the manager
+        (the owner's 3.5x, 2026-12-22) slept 10 wall seconds = 35 vehicle seconds
+        between decisions, braked late on the R-bar, closed to 231 ft and drifted back
+        to 600, 25 min late (ledger #416).  A paused simulation waits; the wall time of
+        one nap is capped so that a loop can still look at its own limits."""
+        t0 = self.truth()["t"]
+        wall0 = time.monotonic()
+        while self.truth()["t"] < t0 + sim_s and time.monotonic() - wall0 < max(120.0, 10.0 * sim_s):
+            time.sleep(min(0.25, max(0.02, sim_s / 40.0)))
 
     def snapshot(self, name):
         target = os.path.join(self.a.logs, FL["name"] + "-" + name)

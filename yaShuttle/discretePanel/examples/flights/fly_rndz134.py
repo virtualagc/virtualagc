@@ -139,6 +139,7 @@ sys.path.insert(0, PANEL)
 sys.path.insert(0, HERE)
 import downlist      # noqa: E402
 import fly_sts134    # noqa: E402
+nap = fly_sts134.nap
 import pilotmode      # noqa: E402
 import oi30_addr      # noqa: E402
 import groundstation  # noqa: E402
@@ -3025,7 +3026,7 @@ wait crt 1 title {year}/ timeout 600
     def log_rel_until(self, stop_gmt, what, every=30.0):
         last = None
         while self.truth()["gmt"] < stop_gmt:
-            time.sleep(every / max(self.a.rate, 1.0))
+            nap(self, every)
             tru, tgt, _ = self.ears.snap()
             if tru and tgt:
                 last = self.rel_now(tru, tgt, what)
@@ -3414,7 +3415,7 @@ wait crt 1 title {year}/ timeout 600
                  % (first[1], first[2], (deadline_gmt - self.ti_gmt) / 60.0))
         cur = first
         while self.truth()["gmt"] < deadline_gmt:
-            time.sleep(4.0 / max(self.a.rate, 1.0))
+            nap(self, 4.0)
             cur = pass_y() or cur
             if (cur[1] > 0) != sign0:
                 break

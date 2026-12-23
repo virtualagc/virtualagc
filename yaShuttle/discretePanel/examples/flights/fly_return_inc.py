@@ -39,6 +39,7 @@ import time
 
 import entry_iloads
 import fly_sts134
+nap = fly_sts134.nap
 import fly_undock as U
 import fly_rndz134 as R
 
@@ -113,7 +114,7 @@ class Return(U.Undock):
         still = 0
         err = None
         while self.truth()["t"] - t0 < 5400.0:
-            time.sleep(10.0 / max(self.a.rate, 1.0))
+            nap(self, 10.0)
             tru = self.ears.snap()[0]
             if not tru:
                 continue

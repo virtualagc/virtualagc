@@ -54,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import rndz_instruments as ins  # noqa: E402
 import fly_sts134  # noqa: E402 -- PANEL_LOCK
+nap = fly_sts134.nap
 import pilotmode  # noqa: E402 -- who flies: the app or a person (--pilot-mode)
 
 FT = 0.3048
@@ -466,7 +467,7 @@ class ManualPhase(object):
                 flown = self.thc_pulses(dv, st["axes"], st["tru"]["q"], label.lower(), nmax)
                 if any(flown):
                     fired = (dv, list(truth["v"]), flown, st["axes"], st["tru"]["q"])
-            time.sleep(every / max(self.a.rate, 1.0))
+            nap(self, every)
 
     def leg_report(self, label, stats, tail_s=None):
         """The truth's errors over a leg (or its last tail_s seconds)."""
@@ -551,7 +552,7 @@ class ManualPhase(object):
                             "" if e < tol else (" -- stopped there (PASS's own target)" if still >= 3
                                                 else " -- NOT THERE")))
                 return e, t
-            time.sleep(5.0 / max(self.a.rate, 1.0))
+            nap(self, 5.0)
 
     def spec20_rates(self, name, pri, vern):
         """SPEC 20: the selected DAP A's PRI ROT RATE (ITEM 10) and VERN ROT
@@ -781,7 +782,7 @@ class ManualPhase(object):
             if t - t0 > 1800.0:
                 self.say("RPM: not finished after 30 min (theta %.0f deg) -- going on" % th)
                 break
-            time.sleep(2.0 / max(self.a.rate, 1.0))
+            nap(self, 2.0)
         self.play("+1     dap c3 vern\n", "rpm-vern")
         self.script_done("rpm-vern", 60)
         mark("end, VERN")
