@@ -2323,6 +2323,31 @@ class DEUUnit(object):
     # is a pause or a restore and is not reported.
     LATE_POLL_S = float(os.environ.get('NSTS_LATE_POLL_S', '0.15'))
 
+    # WHO STALLED: THIS PROCESS, OR THE COMPUTER THAT POLLS IT (ledger #419).  Every unit in the IDP host logged the same 0.4-1.5 s
+    # gap at the same instant (owner's run 2026-12-23: 11 stalls, 10 I/O ERROR CRT1), which a late poll alone cannot place: the host
+    # may have been starved of the CPU, or the GPC side may have sent nothing.  A 20 ms ticker thread in each process records its own
+    # worst lateness since the last report, so a LATE POLL line says 'host late by X ms' (this process was not running: CPU or the
+    # GIL) or 'host on time' (the polls did not come), with the load average and this process's own CPU use over the gap.
+    _tickWorst = 0.0
+    _tickStarted = False
+
+    @classmethod
+    def _startTicker(cls):
+        if cls._tickStarted:
+            return
+        cls._tickStarted = True
+
+        def run():
+            nxt = time.monotonic() + 0.02
+            while True:
+                time.sleep(0.02)
+                now = time.monotonic()
+                late = now - nxt
+                if late > cls._tickWorst:
+                    cls._tickWorst = late
+                nxt = now + 0.02
+        threading.Thread(target=run, name="late-poll-ticker", daemon=True).start()
+
     def _noteLatePoll(self):
         try:
             now = time.monotonic()
@@ -2343,11 +2368,19 @@ class DEUUnit(object):
             if gap < 5.0:
                 recent.append(gap)
                 del recent[:-30]
+            DEUUnit._startTicker()
+            cpu = time.process_time()
             if warm and limit < gap < 5.0 and now - getattr(self, '_latePollLogged', -9.0) >= 1.0:
                 self._latePollLogged = now
-                print("%s  %s: LATE POLL %.0f ms since the previous poll (limit %.0f ms)"
-                      % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, limit * 1000.0),
+                print("%s  %s: LATE POLL %.0f ms since the previous poll (limit %.0f ms); this process late by up to %.0f ms, "
+                      "%.0f ms of its CPU in the gap, load %.1f"
+                      % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, limit * 1000.0,
+                         DEUUnit._tickWorst * 1000.0, (cpu - getattr(self, '_pollCpu', cpu)) * 1000.0, os.getloadavg()[0]),
                       flush=True)
+            if now - getattr(self, '_tickReset', 0.0) >= 1.0:
+                self._tickReset = now
+                DEUUnit._tickWorst = 0.0
+            self._pollCpu = cpu
         except (TypeError, ValueError, AttributeError):
             pass
 
