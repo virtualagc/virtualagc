@@ -77,7 +77,7 @@ def apply_mission_undock(path):
     drift) and the attitude UNIV PTG holds, replaced by another flight's.  "hook", "undock", "free" are
     'DDD/HH:MM:SS' GMTs; "att" is [tgt, bv, p, om] (the ISS's V-bar attitude: 2, 5, 180, 0; Mir's R-bar docking
     attitude: 2, 5, 270, 180); "sepx" the separation burn [GMT, dv ft/s along the Orbiter's +X]."""
-    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX, FLY81
+    global HOOK_GMT, UNDOCK_GMT, FREE_GMT, UNDOCK_ATT, SEPX, FLY81, ISS_FA, ISS_SEP1_S
     u = json.load(open(path)).get("undock")
     if not u:
         return
@@ -93,6 +93,15 @@ def apply_mission_undock(path):
         SEPX = (g(u["sepx"][0]), float(u["sepx"][1]))
     if "flyaround" in u:
         FLY81 = dict(u["flyaround"])
+    if "iss_flyaround" in u:
+        # THE ISS'S FLY-AROUND, NOT STS-81's (ledger #422): the +V-bar departure and the one lap of 650 ft about the station that STS-134 flew ([9A], _circle),
+        # with this flight's times (Mission Report: the +X pulse that starts it, SEP1, SEP2).  STS-81's circle starts on the R-bar below Mir; from the ISS's
+        # V-bar its transfer to that point crossed the station (STS-117, 2026-12-23: range 58.6 ft from the ISS origin, 25 ft under the modules).
+        ISS_FA = True
+        ISS_SEP1_S = float(u["iss_flyaround"].get("sep1_s", 6.48))
+        for k, ph in (("fa", "FA"), ("sep1", "SEP1"), ("sep2", "SEP2")):
+            if k in u["iss_flyaround"]:
+                RR.T[ph] = g(u["iss_flyaround"][k])
 
 
 FA_RHC = float(os.environ.get("UNDOCK_FA_RHC", "0"))           # deg: >0 flies the STS-81 fly-around's pitch with RHC bursts (DAP INRTL, pitch DISC RATE) whenever Mir is more than this far off the -Z axis
@@ -100,6 +109,8 @@ FA_P_STEP = float(os.environ.get("UNDOCK_FA_P_STEP", "0"))     # deg: >0 command
 FA_P_LEAD_S = float(os.environ.get("UNDOCK_FA_P_LEAD_S", "115"))   # STS-81 fly-around: seconds the pitch step is sent ahead of its crossing -- the turn's start delay (keying, the DAP's start) at the DAP's 0.130 deg/s; the angle used is the ACTUAL one plus the actual rate over this time
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
+ISS_SEP1_S = 6.48                                              # s of +X firing of SEP1 (STS-134's 6.48; STS-117's Mission Report 5.2)
+ISS_FA = False                                                 # the mission file's "iss_flyaround": the ISS-style fly-around (flyaround(), _circle) with the flight's own times, then SEPX
 FLY81 = None                                                  # the mission's "flyaround" block (STS-81's twice-orbital-rate fly-around): rho_min, rho_max (ft), revs, legs_per_rev, end_lead (s)
 
 
@@ -419,7 +430,11 @@ class Undock(R.Rendezvous):
         axes, q = self.body_axes_lvlh()
         bx = ins.to_m50(ins.qmat(q), [1.0, 0.0, 0.0])
         d = [dv * ins.dot(bx, e) for e in axes]
-        if FLY81:
+        if ISS_FA:
+            # the ISS's SEP1 [8C]: the Mission Report's +X pulse (STS-117 5.2 s; STS-134's 6.48 s was 1.672 up and 0.295 ahead), radially up from the +V-bar
+            k_ = ISS_SEP1_S / 6.48
+            d = [0.295 * k_, 0.0, -1.672 * k_]
+        elif FLY81:
             # the Flight Plan's final burn: "+X RETRO" from the +R-bar (attitude LVLH R 180 P 180 Y 0, +X toward -V) -- the burn is flown
             # retrograde along the V-bar from the attitude the fly-around leaves (the Flight Plan's final LVLH maneuver is not keyed here)
             d = [-dv, 0.0, 0.0]
@@ -1386,7 +1401,7 @@ def main():
     if "--mission" in sys.argv:
         apply_mission_undock(sys.argv[sys.argv.index("--mission") + 1])
     # STS-81 (a fly-around, then the +X separation, no re-rendezvous): the fly-around comes BEFORE the separation burn
-    order = ["SEPX", "FLYAROUND"] if not FLY81 else ["FLYAROUND", "SEPX"]
+    order = ["SEPX", "FLYAROUND"] if not (FLY81 or ISS_FA) else ["FLYAROUND", "SEPX"]
     R.PHASES.extend(["START", "SEPCFG", "UNDOCK", *order, "SEP1", "SEP2", "NH2", "MC5", "NSR", "TPI", "TDA", "SEP3"])      # after dock_autopilot's DOCK30, DOCK, STAY
     for a, v in (("--rhc", "both"), ("--station", "all"), ("--input", "virtual")):
         if a not in sys.argv:
