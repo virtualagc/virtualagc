@@ -2331,6 +2331,19 @@ class DEUUnit(object):
     _tickWorst = 0.0
     _tickStarted = False
 
+    @staticmethod
+    def _psi():
+        """(io, cpu) 'some' stall totals in microseconds from /proc/pressure (Linux): how long any task has waited for the disk or a CPU,
+        so a late poll can be put down to the disk (ledger #419: the owner's runs and his screen recorder share one spinning drive)."""
+        out = []
+        for name in ("io", "cpu"):
+            try:
+                with open("/proc/pressure/" + name) as fh:
+                    out.append(float(fh.readline().rsplit("total=", 1)[1]))
+            except (OSError, ValueError, IndexError):
+                out.append(0.0)
+        return tuple(out)
+
     @classmethod
     def _startTicker(cls):
         if cls._tickStarted:
@@ -2370,17 +2383,21 @@ class DEUUnit(object):
                 del recent[:-30]
             DEUUnit._startTicker()
             cpu = time.process_time()
+            psi = DEUUnit._psi()
             if warm and limit < gap < 5.0 and now - getattr(self, '_latePollLogged', -9.0) >= 1.0:
                 self._latePollLogged = now
+                p0 = getattr(self, '_pollPsi', psi)
                 print("%s  %s: LATE POLL %.0f ms since the previous poll (limit %.0f ms); this process late by up to %.0f ms, "
-                      "%.0f ms of its CPU in the gap, load %.1f"
+                      "%.0f ms of its CPU in the gap, load %.1f; some task waited %.0f ms for the disk and %.0f ms for a CPU in the gap"
                       % (time.strftime("%H:%M:%S"), getattr(self, 'name', 'DPS'), gap * 1000.0, limit * 1000.0,
-                         DEUUnit._tickWorst * 1000.0, (cpu - getattr(self, '_pollCpu', cpu)) * 1000.0, os.getloadavg()[0]),
+                         DEUUnit._tickWorst * 1000.0, (cpu - getattr(self, '_pollCpu', cpu)) * 1000.0, os.getloadavg()[0],
+                         (psi[0] - p0[0]) / 1000.0, (psi[1] - p0[1]) / 1000.0),
                       flush=True)
             if now - getattr(self, '_tickReset', 0.0) >= 1.0:
                 self._tickReset = now
                 DEUUnit._tickWorst = 0.0
             self._pollCpu = cpu
+            self._pollPsi = psi
         except (TypeError, ValueError, AttributeError):
             pass
 
