@@ -446,9 +446,12 @@ def main():
             sys.argv += [a, v]
     # THROUGH 100 FT, as the card flies it (dock_autopilot.py does this for its own runs): a mission file with "through_100" has the
     # V-bar closing go on through 100 ft without the stop and the 1-minute-plus HOLD the STS-81/134 runs made there
-    if "--mission" in sys.argv and "--through-100" not in sys.argv and "--stop-at-100" not in sys.argv:
+    if "--through-100" not in sys.argv and "--stop-at-100" not in sys.argv:
         _to = sys.argv[sys.argv.index("--to") + 1] if "--to" in sys.argv[:-1] else None
-        if json.load(open(sys.argv[sys.argv.index("--mission") + 1])).get("through_100") and _to in (None, "DOCK30", "DOCK", "STAY"):
+        # no --mission is STS-134 (STS134_CARD in fly_rndz134.py: the same card, no stop at 100 ft)
+        _thru = (json.load(open(sys.argv[sys.argv.index("--mission") + 1])).get("through_100")
+                 if "--mission" in sys.argv else True)
+        if _thru and _to in (None, "DOCK30", "DOCK", "STAY"):
             sys.argv += ["--through-100"]
     R.main()
 

@@ -285,6 +285,22 @@ def apply_mission(a):
                                                    "approach": m.get("approach", "vbar")})   # for RPOP, started by the manager
 
 
+# STS-134's OWN CARD BLOCK (ledger #421).  With no --mission file the STS-134 run flew the STS-81 pace: a slow R-bar, the RPM 4 min late, a stop and
+# hold at 100 ft, the 90/30/30 docking waits and no 5-min 30 ft hold -- capture 10:29-10:42 against the Mission Report's initial contact 138/10:13:52
+# (JSC-48072-134 FIN A p.305-306 are the same cards as STS-117's: APPROACH CC 9-7 gates, VBAR APPROACH CC 9-8 30 ft at MC2 ET 1:38:00-1:43:00, DOCKING
+# SEQUENCE CC 9-11 60/30/30).  RPM began 138/09:15:31 (Mission Report), Ti 138/07:38:13.0: Ti+97.3 min.
+STS134_CARD = {
+    "rbar_gates": [[2000, 3.0], [1700, 2.4], [1500, 2.1], [1000, 1.3], [900, 1.1], [800, 0.9], [700, 0.6], [650, 0.4], [620, 0.35], [600, 0.3]],
+    "rpm_start_ti_min": 97.3,
+    "hold30_s": 300.0,
+}
+
+
+def apply_sts134_card():
+    rndz_manual.CARD = STS134_CARD
+    globals()["APDS_WAITS"] = (60, 30, 30)
+
+
 DOCK_FINAL_FPS = None               # ft/s, the 30 -> 10 ft closing (dock_autopilot FINAL_FPS 0.07); a mission file's "final_fps" replaces it
 TAKEOVER_MIN = None                 # minutes after the last MC TIG that the manual phase takes over (STS-81: 5, about 2,800 ft below); a mission file's "takeover_min"
 OMS_USED_LB = ""                    # "L,R" lb of OMS propellant used before the start (default STS-134's typed 7820.7,7898.0); a mission file's "oms_used_lb"
@@ -3704,6 +3720,8 @@ def main():
                  % (spec, BASE_VOLUME, a.tape)))
     if a.mission:
         apply_mission(a)
+    else:
+        apply_sts134_card()
     if a.start_utc:
         globals()["EPOCH"] = a.start_utc
     a.attach = a.attach_running
