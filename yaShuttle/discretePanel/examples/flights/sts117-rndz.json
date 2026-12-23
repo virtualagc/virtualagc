@@ -9,7 +9,7 @@
  ],
  "norad": 25544,
  "targets": "sts117-targets.txt",
- "notes": "Ti = OMS-6 161/17:00:37.3 (Mission Report JSC-63978); epoch = Ti - 68 min (15:52:37), ten minutes before NCC (161/16:02:58 RCS).  Target line: Space-Track's NORAD 25544 set of 2007-06-10T15:37:33 SGP4'd to the epoch (/mnt/STORAGE/forClaude/orbital-elements/), lvlh attitude, the docking port as STS-134's PMA-2 (15.655 0 5.562: a MODEL value; in 2007 PMA-2 sat on Destiny's forward port, ISS config differs).  Every tuning below (tgt_sets, ti_point, final_fps, takeover, fp_profile, apds_waits) is STS-81's, to be retuned by flight.",
+ "notes": "Ti = OMS-6 161/17:00:37.3 (Mission Report JSC-63978); epoch = Ti - 68 min (15:52:37), ten minutes before NCC (161/16:02:58 RCS).  Target line: Space-Track's NORAD 25544 set of 2007-06-10T15:37:33 SGP4'd to the epoch (/mnt/STORAGE/forClaude/orbital-elements/), lvlh attitude, the docking port as STS-134's PMA-2 (15.655 0 5.562: a MODEL value; in 2007 PMA-2 sat on Destiny's forward port, ISS config differs).  The targeting sets are the STS-117 cue card's (tgt_sets_note); the closing and docking values are the card's (card_note).",
  "undock": {
   "free": "170/14:39:07",
   "hook": "170/14:39:47",
@@ -44,60 +44,67 @@
   "note": "Mission Report: deorbit TIG 173/18:43:46.6 (295.6 ft/s, 153.6 s), post-burn 193.8 x 23.4 nmi, EI 19:18:13, TAEM 19:43:24, main gear 19:49:37 on Edwards 22 (slot 89 of the tape's table).  TIG to EI 34.4 min.  gamma_ei -1.0 (2026-12-17): the value that gives the flown 295.6 ft/s (296.2) on the orbit with the flown orbit adjust (172/20:46:05, +14.8 ft/s); the earlier -1.2 (STS-134's implied value) gave 361 ft/s and 193 s, 760 lb of OMS per engine too much.  max_crossrange 900: the flown first Edwards opportunity is a +809 n.mi. pass on this orbit (the planner's default 550 skipped it for the pass one orbit later)."
  },
  "no_gps": false,
- "midcourse": 3,
  "tgt_sets": {
-  "11": {
-   "T1": 22.2,
-   "EL": 0.0,
-   "DT": 49.9,
-   "DX": 0.0,
-   "DY": 0.0,
-   "DZ": 1.0
-  },
-  "12": {
-   "T1": 52.4,
-   "EL": 0.0,
-   "DT": 19.7,
-   "DX": 0.0,
-   "DY": 0.0,
-   "DZ": 1.0
-  },
-  "13": {
-   "T1": 9.73,
-   "EL": 0.0,
-   "DT": 10.0,
-   "DX": 0.0,
-   "DY": 0.0,
-   "DZ": 1.0
-  },
   "10": {
    "T1": 0.0,
    "EL": 0.0,
-   "DT": 72.1,
+   "DT": 76.3,
+   "DX": -0.9,
+   "DY": 0.0,
+   "DZ": 1.8
+  },
+  "11": {
+   "T1": 20.0,
+   "EL": 0.0,
+   "DT": 56.3,
+   "DX": -0.9,
+   "DY": 0.0,
+   "DZ": 1.8
+  },
+  "12": {
+   "T1": 49.3,
+   "EL": 28.85,
+   "DT": 27.0,
+   "DX": -0.9,
+   "DY": 0.0,
+   "DZ": 1.8
+  },
+  "13": {
+   "T1": 17.0,
+   "EL": 0.0,
+   "DT": 10.0,
+   "DX": -0.9,
+   "DY": 0.0,
+   "DZ": 1.8
+  },
+  "14": {
+   "T1": 27.0,
+   "EL": 0.0,
+   "DT": 13.0,
    "DX": 0.0,
    "DY": 0.0,
-   "DZ": 1.0
+   "DZ": 0.6
+  },
+  "19": {
+   "T1": 0.0,
+   "EL": 0.0,
+   "DT": 27.0,
+   "DX": -0.9,
+   "DY": 0.0,
+   "DZ": 1.8
   }
  },
  "orbiter_kg": 122704,
  "tacan": true,
- "tgt_sets_note": "EXPERIMENT (rr14): every set aims at T2 = Ti+72.1 = the flown MC3 TIG (Ti+62.13) + STS-134's 10 min DT, which is the Flight Plan's ESTABLISH RBAR at Ti+72 (pp. 47-49): TGT 10 DT 72.1, set 11 DT 49.9 (22.2+49.9), set 12 DT 19.7 (52.4+19.7), set 13 DT 10.  Before: T2 = Ti+76.9 (STS-134's), rr12/13.  rr18: the aim is now ON the R-bar, 1000 ft below (DX 0, DZ +1.0 kft): Flight Plan pp. 3-14 'RBAR ARRIVAL (DAP LOW Z 1000 ft)' at MET 1/17:15 = Ti+72, the tail-forward maneuver at 17:23 (Ti+80), 170 ft stationkeeping at 17:39 (Ti+96), 100 ft at 18:10 (Ti+127), 30 ft at 18:25 (Ti+142), contact 18:44 (Ti+161) (3 px/min on the page).  With that aim the Ti burn is 9.85 ft/s at best (Ti point -84 kft; flown 9.5).",
+ "tgt_sets_note": "Targeting sets from the STS-117 cue card JSC-48072-117 p 6-4 (TARGETING DATA), the TGT ALTITUDE 190 nmi row (the ISS was about 185 nmi; the report does not say which row the crew used): Ti DT 76.3, MC1 DT 56.3, MC2 T1 +49:18 EL 28.85 DT 27.0, MC3 (base MC2 TIG) T1 +17:00 DT 10.0, MC4 T1 +27:00 DT 13.0 aim 0/+0.6 kft; aim -0.9/+1.8 kft otherwise.  NCC aims -48.6/+1.2 kft (the driver's default Ti point).  These replace STS-81's three-midcourse 'EXPERIMENT' sets, ti_point -84 and takeover_min 5 (ledger #423).  MC1 was Not Required and MC2/MC3/MC4 flew at 17:50:41, 18:07:39, 18:17:54 (Mission Report).",
  "apds_waits": [
   60,
   30,
   30
  ],
- "apds_waits_note": "STS-81 flew capture 03:54:50 -> docking complete 04:02:43 (7.9 min, Mission Report); the ISS-era cards' crew waits (90, 30, 30 s) gave 10.3 min with the mechanism's own 198 s ring-in and the hooks.  No STS-81 card is available: these shorter waits are a CALIBRATION to the flown duration, not sourced.",
- "ti_point": "-84.0,0,1.2",
- "ti_point_note": "CALIBRATION: with every set aimed at T2 = Ti+72.1 (the Flight Plan's ESTABLISH RBAR at Ti+72) STS-134's Ti point (-48.6 kft, 1.2 kft below) gives a 10.58 ft/s Ti burn in PASS (rndz_start's Lambert: 10.44); the flown OMS-7 was 9.5 ft/s.  -66.04 kft behind gives 9.50 in the Lambert scan (tools/rndz_start.py functions, DT 72.1, aim -0.9,0,1.8 kft).  No source gives STS-81's Ti point.",
- "fp_profile": {
-  "r170": 96.0,
-  "r100": 127.0
- },
+ "apds_waits_note": "Cue card DOCKING SEQUENCE CC 9-11: petals still 60 s, then 30 s, then 30 s (card_note).",
  "final_fps": 0.07,
- "final_fps_note": "PACING: the 30 -> 10 ft closing slowed from 0.07 to 0.033 ft/s so that CAPTURE comes at the flown Ti+160.9 (rr21/dk24 at 0.04: aligned at 30 ft Ti+148.7, capture Ti+159.1; the plan puts NORM Z at ~Ti+151 and contact at 1/18:44 'SHK AOS +3 min').",
- "takeover_min": 5.0,
- "takeover_note": "Manual takeover 5 min after MC-3's TIG (Ti+67), when the Orbiter is about 2,800 ft below (JSC-63400 Fig 20.17: 'manual takeover about 2,800 ft below ... braking gates 2,000-1,200 ft'); before, the manual phase began at T2 (Ti+72.2) 878 ft out with 5 ft/s of closing, overshot to 632 ft and took 11 min to settle.",
+ "final_fps_note": "Cue card VBAR APPROACH CC 9-8: final approach -0.07 +-0.02 ft/s (card_note).",
  "oms_used_lb": "7820.7,7820.7",
  "oms_used_note": "STS-117 Mission Report JSC-63978 OMS table, burns BEFORE Ti, all dual-engine: OMS assist 170.4 s, OMS-2 63.6, OMS-3 (NC2) 26.1, OMS-4 (NC3) 93.1, OMS-5 (NC4) 51.6 = 404.8 s x 19.32 lb/s = 7,820.7 lb per engine (Ti, OMS-6, is flown by the simulation).  This line used to read 4266.0,4459.0, which are STS-81's pre-Ti burns (220.8 s; see orbiter_kg_note) and left about 3,550 lb per pod too much propellant for the whole return: at EI the pods held 4,140 lb each against the flown post-deorbit residuals of 968 / 832 lb (Mission Report OMS PROPELLANT DATA, burn-time integration), the c.g. was Xo 1113.8 against about 1104, and PASS ran the elevons to +14 deg (limit +12) as q-bar built at 276 kft: FCS SAT POS (ledger #401).",
  "orbiter_kg_note": "vehdyn's ORBITER_KG is the Orbiter with FULL OMS and RCS, from which the propellant used is then subtracted (OMS_USED_LB, RCS_USED_LB); it was given 105,600 (the mass at Ti), so the typed STS-134 OMS use (15.7 klb) was subtracted again and the sim's Orbiter weighed 97,284 kg at Ti (the Ti burn lasted 10.0 s against the flown 12.0 s).  Now: A-6's 242,178 lb at insertion = 109,847 kg, less the STS-81 burns' OMS propellant before Ti at 19.32 lb/s per engine (OMS-2, OMS-3, OMS-5, OMS-6 both engines 47.6+51.4+58.5+63.3 = 220.8 s, NC-2 right engine 10.0 s: L 4,266 lb, R 4,459 lb) and the typed RCS use: about 105,380 kg at Ti (the ascent's own 8 klb consumption is already in the 242,178).",
@@ -151,5 +158,6 @@
   "rpm_start_ti_min": 94.2,
   "hold30_s": 300.0
  },
- "card_note": "STS-117 Rendezvous Checklist JSC-48072-117 (ibiblio Shuttle/Rendezvous, No PCN and PCN-1 agree): APPROACH cue card CC 9-7 range-rate gates (rbar_gates: CG range ft, closing ft/s) and VBAR APPROACH CC 9-8 (30 +-5 ft, RDOT 0.0 from MC2 ET 1:38:00 to 1:43:00 = hold30_s 300; final approach -0.07 +-0.02 ft/s = final_fps 0.07); DOCKING SEQUENCE CC 9-11: petals still 60 s, then 30 s, then 30 s = apds_waits 60/30/30.  rpm_start_ti_min 94.2 = the Mission Report's R-bar pitch at 161/18:34:52 (Ti 17:00:37.3).  through_100: the card has no stop at 100 ft.  Ledger #414."
+ "card_note": "STS-117 Rendezvous Checklist JSC-48072-117 (ibiblio Shuttle/Rendezvous, No PCN and PCN-1 agree): APPROACH cue card CC 9-7 range-rate gates (rbar_gates: CG range ft, closing ft/s) and VBAR APPROACH CC 9-8 (30 +-5 ft, RDOT 0.0 from MC2 ET 1:38:00 to 1:43:00 = hold30_s 300; final approach -0.07 +-0.02 ft/s = final_fps 0.07); DOCKING SEQUENCE CC 9-11: petals still 60 s, then 30 s, then 30 s = apds_waits 60/30/30.  rpm_start_ti_min 94.2 = the Mission Report's R-bar pitch at 161/18:34:52 (Ti 17:00:37.3).  through_100: the card has no stop at 100 ft.  Ledger #414.",
+ "mc2_nominal_min": 49.3
 }

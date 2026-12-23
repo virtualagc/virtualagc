@@ -239,6 +239,10 @@ def apply_mission(a):
         g["NORAD_ISS"] = m["norad"]
     for k, v in m.get("tgt_sets", {}).items():
         TGT_SETS[int(k)] = v
+        if int(k) == 10:
+            TGT10.update(v)                    # the Ti set is also read as TGT10 (the Ti burn's T2)
+    if "mc2_nominal_min" in m:
+        g["MC2_TIG_NOMINAL_MIN"] = m["mc2_nominal_min"]      # Ti + this = the TGT 12 row's T1 (the MC2 slip is measured from it)
     if "fp_profile" in m:
         rndz_manual.FP_PROFILE = m["fp_profile"]
     if "final_fps" in m:
