@@ -108,6 +108,8 @@ def apply_mission_undock(path):
 FA_RHC = float(os.environ.get("UNDOCK_FA_RHC", "0"))           # deg: >0 flies the STS-81 fly-around's pitch with RHC bursts (DAP INRTL, pitch DISC RATE) whenever Mir is more than this far off the -Z axis
 FA_P_STEP = float(os.environ.get("UNDOCK_FA_P_STEP", "0"))     # deg: >0 commands the fly-around's pitch in steps this small (TD165 p. 4-22: a continuous pitch), 0 the quarter turns
 FA_P_LEAD_S = float(os.environ.get("UNDOCK_FA_P_LEAD_S", "115"))   # STS-81 fly-around: seconds the pitch step is sent ahead of its crossing -- the turn's start delay (keying, the DAP's start) at the DAP's 0.130 deg/s; the angle used is the ACTUAL one plus the actual rate over this time
+ISS_P_STEP = float(os.environ.get("UNDOCK_ISS_P_STEP", "5"))     # deg: the ISS fly-around's pitch follows the ISS's bearing in steps this small (TD 165 pp 4-22..4-23: a continuous pitch at the lap rate plus the orbit rate keeps the target centred in the COAS); 0 = the quarter turns
+ISS_P_LEAD_S = float(os.environ.get("UNDOCK_ISS_P_LEAD_S", "30"))   # s: each step is the bearing this far ahead (keying ~8 s, the DAP's start and its 2 deg deadband)
 UNDOCK_ATT = (2, 5, 180, 0)                                  # UNIV PTG TGT ID, BODY VECT, P, OM at the separation configuration
 SEPX = None                                                   # (GMT, ft/s along the Orbiter's +X): the Mir flight's separation burn
 ISS_SEP2_S = 4.0                                               # s of -X (down) firing of the ISS flight's second separation burn (cue card: 4 s, 1.0 ft/s)
@@ -562,6 +564,16 @@ class Undock(R.Rendezvous):
         if current is not None and current in want and dist(current) <= dist(best) + 2.0:
             return current
         return best
+
+    def p_cont(self, s, p_now):
+        """The ISS fly-around's UNIV PTG P as a continuous pitch (TD 165 p 4-22), in ISS_P_STEP-degree steps: P is the direction of the ISS from the Orbiter in the
+        LVLH x-z plane (180 ISS behind, 90 below, 0 ahead, 270 above, as p_for's quadrants), predicted ISS_P_LEAD_S ahead from the state's own rates."""
+        if getattr(self, "_p90_at_done", False):
+            return 90
+        x, z, vx, vz = float(s[0]), float(s[2]), float(s[3]), float(s[5])
+        r2 = max(x * x + z * z, 1.0e4)
+        ang = math.degrees(math.atan2(-z, -x)) + math.degrees((x * vz - z * vx) / r2) * ISS_P_LEAD_S
+        return int(round(ang / ISS_P_STEP) * ISS_P_STEP) % 360
 
     def p90_at(self, p_now):
         """UNDOCK_P90_T=s: the final quarter turn (P 90, -RBAR) commanded exactly s seconds before SEP1's TIG ([9A] 6 'prior to +Vbar crossing'; [8C] burns +X up in the P 90 attitude),
@@ -1026,7 +1038,7 @@ class Undock(R.Rendezvous):
         dl = tf / legs
         p0 = float(os.environ.get("UNDOCK_FA_P0_T", "90"))      # s before 04:20:00 that the first quarter turn is commanded: the turns run at the DAP's 0.130 deg/s (6-2) back to back, so the lap's
         p_now = 180                                             # last turn (the +Vbar attitude of [8C]) is only done at TIG +70 s if the first one starts at 04:20:00; 0 = the old behaviour
-        if p0 > 0:
+        if p0 > 0 and ISS_P_STEP <= 0.0:
             self.wait_gmt(t_fa - p0)
             self.set_p(90, "fa-p90-0")
             p_now = 90
@@ -1050,11 +1062,12 @@ class Undock(R.Rendezvous):
             while self.truth()["gmt"] < t_end - (75.0 if k == legs - 1 else 25.0):      # the last leg: SEP1's keying (~25 s) is done by TIG
                 s = self.lvlh_state()
                 p_now = self.p90_at(p_now)
-                p = self.p_for(s[0], s[2], p_now)
+                p = self.p_cont(s, p_now) if ISS_P_STEP > 0.0 else self.p_for(s[0], s[2], p_now)
                 if p != p_now:
+                    off = self.mir_pitch_err()
                     self.set_p(p, "fa-p%d-%d" % (p, k + 1))
                     p_now = p
-                    self.say("FLYAROUND: x %.0f z %.0f ft (range %.0f), P %d" % (s[0], s[2], math.sqrt(s[0] ** 2 + s[2] ** 2), p))
+                    self.say("FLYAROUND: x %.0f z %.0f ft (range %.0f), P %d; the ISS was %+.1f deg off -Z in pitch (+ toward the nose)" % (s[0], s[2], math.sqrt(s[0] ** 2 + s[2] ** 2), p, off))
                 self.wait_sim(15)
         s = self.lvlh_state()
         self.say("FLYAROUND done: x %.0f z %.0f ft, xdot %+.2f zdot %+.2f, range %.0f ft"
