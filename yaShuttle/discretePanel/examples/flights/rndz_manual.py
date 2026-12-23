@@ -66,6 +66,7 @@ MIR_CLOSE_FPS = 0.49             # the R-bar closing to 200 ft, tuned so CAPTURE
 FP_PROFILE = None              # a mission file's "fp_profile" {"r170": Ti+min the ring is 170 ft out, "r100": Ti+min it is 100 ft out}: the R-bar approach flown to the Flight Plan's times (STS-81 pp. 3-14: 170 ft stationkeeping at MET 1/17:39 = Ti+96, 100 ft at 1/18:10 = Ti+127) instead of MIR_CLOSE_FPS
 CARD = None                      # a mission file's "card": the mission's own Rendezvous Checklist gates (STS-117: APPROACH cue card CC 9-7, "rbar_gates": [[range ft, closing ft/s], ...] and
                                  # "rpm_start_ti_min": the Ti+ minute the R-bar pitch maneuver began as flown).  None keeps the STS-81/STS-134 pace below.
+TORVA_RAMP_S = 150.0             # the arc's speed falls to 0 over this long at its end (ledger #418)
 TORVA_END_FT = 340.0             # the +V-bar point TORVA ends at (CG range; the card's arrival is "415-315 ft")
 # THE R-BAR LEG'S PACE.  The Mission Report has the RPM begin at 138/09:15:31,
 # ~5 min before the legs' old pace (0.3 ft/s, tau 150, 8 min and two more
@@ -990,13 +991,31 @@ class ManualPhase(object):
         # held: dy, dz below.
         dy, dz = self.torva_end_offset(tru, tgt)
 
+        # THE ARC'S LAST MINUTES ARE FLOWN DOWN, NOT STOPPED (ledger #418).  The arc ran at 1.0-1.2 ft/s to its end and the goal's velocity
+        # then dropped to 0 in one step; the DAP's 0.1 ft/s pulses every 10 s took 3-4 min to remove it, the CG undershot the V-bar point by
+        # 12-28 ft and came back, and the leg ended 12.4-13.3 min after it began against the arc's 9.9-10.3 (2026-12-22: 1.8 min between two
+        # runs at 3.5x, the same code).  The arc's speed now falls linearly to 0 over the last TORVA_RAMP_S, the arc taking half that
+        # longer, so the Orbiter arrives at the V-bar point at rest -- as a crew brakes to it.
+        ramp = min(TORVA_RAMP_S, 0.5 * T)
+        T_end = T + 0.5 * ramp
+
+        def phase(t):
+            """(p, dp/dt): the arc parameter u (0..T) and its rate, at leg time t."""
+            ts = T_end - ramp
+            if t <= ts:
+                return max(t, 0.0), 1.0
+            if t >= T_end:
+                return T, 0.0
+            x = t - ts
+            return ts + x - x * x / (2.0 * ramp), 1.0 - x / ramp
+
         def goal(t):
-            u = min(max(t, 0.0), T)
+            u, k = phase(t)
             th = th0 + w * u
             rr = r0 + (TORVA_END_FT - r0) * (u / T)
-            drr = (TORVA_END_FT - r0) / T if t < T else 0.0
-            dth = w if t < T else 0.0
-            f, df = u / T, (1.0 / T if t < T else 0.0)
+            drr = (TORVA_END_FT - r0) / T * k
+            dth = w * k
+            f, df = u / T, k / T
             pos = [rr * math.sin(th), dy * f, rr * math.cos(th) + dz * f]
             vel = [drr * math.sin(th) + rr * math.cos(th) * dth, dy * df,
                    drr * math.cos(th) - rr * math.sin(th) * dth + dz * df]
@@ -1008,11 +1027,11 @@ class ManualPhase(object):
 
         def done(t, s, err):
             ok = abs(err[0]) < 20 and abs(err[2]) < 20 and abs(err[1]) < 20 and max(abs(x) for x in s["v"]) < 0.12
-            settled["n"] = settled["n"] + 1 if (t > T and ok) else 0
+            settled["n"] = settled["n"] + 1 if (t > T_end and ok) else 0
             return settled["n"] >= 4
 
         m0, p0 = self.orbiter_kg(), dict(self.pulses)
-        stats = self.fly("TORVA", goal, done, tau=60.0, vmax=0.6, dead=0.08, every=10.0, limit=T + 900.0)
+        stats = self.fly("TORVA", goal, done, tau=60.0, vmax=0.6, dead=0.08, every=10.0, limit=T_end + 900.0)
         rep = self.leg_report("TORVA (whole)", stats)
         m1 = self.orbiter_kg()
         n_p = sum(self.pulses[k] - p0.get(k, 0) for k in self.pulses)
