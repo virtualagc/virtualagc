@@ -96,7 +96,7 @@
  },
  "orbiter_kg": 122704,
  "tacan": true,
- "tgt_sets_note": "Targeting sets from the STS-117 cue card JSC-48072-117 p 6-4 (TARGETING DATA), the TGT ALTITUDE 190 nmi row (the ISS was about 185 nmi; the report does not say which row the crew used): Ti DT 76.3, MC1 DT 56.3, MC2 T1 +49:18 EL 28.85 DT 27.0, MC3 (base MC2 TIG) T1 +17:00 DT 10.0, MC4 T1 +27:00 DT 13.0 aim 0/+0.6 kft; aim -0.9/+1.8 kft otherwise.  NCC aims -48.6/+1.2 kft (the driver's default Ti point).  These replace STS-81's three-midcourse 'EXPERIMENT' sets, ti_point -84 and takeover_min 5 (ledger #423).  MC1 was Not Required and MC2/MC3/MC4 flew at 17:50:41, 18:07:39, 18:17:54 (Mission Report).",
+ "tgt_sets_note": "Targeting sets from the STS-117 cue card JSC-48072-117 p 6-4 (TARGETING DATA), the TGT ALTITUDE 190 nmi row (the ISS was about 185 nmi; the report does not say which row the crew used): Ti DT 76.3, MC1 DT 56.3, MC2 T1 +49:18 EL 28.85 DT 27.0, MC3 (base MC2 TIG) T1 +17:00 DT 10.0, MC4 T1 +27:00 DT 13.0 aim 0/+0.6 kft; aim -0.9/+1.8 kft otherwise.  NCC aims -48.6/+1.2 kft (the driver's default Ti point).  These replace STS-81's three-midcourse 'EXPERIMENT' sets, ti_point -84 and takeover_min 5 (ledger #423).  MC1 was Not Required and MC2/MC3/MC4 flew at 17:50:41, 18:07:39, 18:17:54 (Mission Report).  MC2 is flown ON TIME (mc2_on_time, TGT 19, BASE TIME = Ti + 50.07 min = the flown 161/17:50:41): the elevation search put it anywhere from Ti+48.5 to Ti+53.1 min from run to run (the Ti burn's size moves it ~4 min per 0.1 ft/s), and MC3 and MC4 follow it at +17 and +27 min as flown (18:07:39, 18:17:54).",
  "apds_waits": [
   60,
   30,
@@ -159,5 +159,6 @@
   "hold30_s": 300.0
  },
  "card_note": "STS-117 Rendezvous Checklist JSC-48072-117 (ibiblio Shuttle/Rendezvous, No PCN and PCN-1 agree): APPROACH cue card CC 9-7 range-rate gates (rbar_gates: CG range ft, closing ft/s) and VBAR APPROACH CC 9-8 (30 +-5 ft, RDOT 0.0 from MC2 ET 1:38:00 to 1:43:00 = hold30_s 300; final approach -0.07 +-0.02 ft/s = final_fps 0.07); DOCKING SEQUENCE CC 9-11: petals still 60 s, then 30 s, then 30 s = apds_waits 60/30/30.  rpm_start_ti_min 94.2 = the Mission Report's R-bar pitch at 161/18:34:52 (Ti 17:00:37.3).  through_100: the card has no stop at 100 ft.  Ledger #414.",
- "mc2_nominal_min": 49.3
+ "mc2_nominal_min": 50.07,
+ "mc2_on_time": true
 }

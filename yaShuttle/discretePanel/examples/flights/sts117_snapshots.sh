@@ -52,9 +52,10 @@ want ipl && stage ipl $FLY/fly_sts134.py --flight examples/flights/sts117-flight
 want pre && stage pre $FLY/fly_sts134.py --flight examples/flights/sts117-flight.json --logs "$WORK/pre" --tape "$TIERS/S117-whole.mmv" \
     --to COUNT --port-base {PB} --rate 3 --input virtual --crts 1 --size 384
 if want rz; then
-  stage rz bash -c "$FLY/fly_rndz134.py --mission examples/flights/sts117-rndz.json --logs '$WORK/rz' --tape '$TIERS/S117-no136.mmv' --to HOLD \
-      --port-base {PB} --rate 3 --input virtual --crts 1 && $FLY/dock_autopilot.py --mission examples/flights/sts117-rndz.json \
-      --logs '$WORK/rz' --tape '$TIERS/S117-no136.mmv' --from DOCK30 --to DOCK --port-base {PB} --rate 3 --input virtual --crts 1"
+  # ONE dock_autopilot run, as the wizard flies it (it adds --through-100: the card has no stop at 100 ft, ledger #414).  The old two-run form (fly_rndz134
+  # --to HOLD, then dock_autopilot --from DOCK30) stopped at 100 ft and added ~12 min.
+  stage rz $FLY/dock_autopilot.py --mission examples/flights/sts117-rndz.json --logs "$WORK/rz" --tape "$TIERS/S117-no136.mmv" --to DOCK \
+      --port-base {PB} --rate 3 --input virtual --crts 1
 fi
 want base && stage base $FLY/fly_rndz134.py --mission examples/flights/sts117-undockday-rndz.json --logs "$WORK/base" --tape "$TIERS/S117-no136.mmv" \
     --to UPLINK --port-base {PB} --rate 3 --input virtual --crts 1

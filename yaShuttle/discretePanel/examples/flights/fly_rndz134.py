@@ -241,6 +241,8 @@ def apply_mission(a):
         TGT_SETS[int(k)] = v
         if int(k) == 10:
             TGT10.update(v)                    # the Ti set is also read as TGT10 (the Ti burn's T2)
+    if m.get("mc2_on_time"):
+        g["MC2_ON_TIME"] = True
     if "mc2_nominal_min" in m:
         g["MC2_TIG_NOMINAL_MIN"] = m["mc2_nominal_min"]      # Ti + this = the TGT 12 row's T1 (the MC2 slip is measured from it)
     if "fp_profile" in m:
@@ -336,6 +338,7 @@ MC_DISPERSIONS = {11: ((-0.1, 0.6), (-0.1, 0.7), (0.5, 1.2)),
                   12: ((0.0, 0.4), (0.0, 0.2), (0.9, 2.5)),
                   13: ((0.9, 1.3), (0.0, 0.5), (1.1, 2.6)),
                   14: ((1.3, 1.3), (-0.1, 0.6), (0.9, 2.2))}
+MC2_ON_TIME = False                 # a mission file's "mc2_on_time": MC2 is flown at MC2_TIG_NOMINAL_MIN exactly (TGT 19, BASE TIME = that), not at the elevation search's TIG
 MC2_TIG_NOMINAL_MIN = 49.9          # Ti + 0:49:54, the TGT 12 row's T1
 
 # THE RENDEZVOUS DAP, A7 and B7: JSC-48072-134 p. 6-2, ISS RNDZ OPS DAP
@@ -3128,7 +3131,7 @@ wait crt 1 title {year}/ timeout 600
         TGT 19 then flies); the elevation search can land a revolution or
         more away (mc-run3: Ti + 466.6 min)."""
         nominal = self.ti_gmt + MC2_TIG_NOMINAL_MIN * 60.0
-        if not sol:
+        if not sol or MC2_ON_TIME:
             return nominal
         slip = (sol["T1_TIG_GMT"] - nominal) / 60.0
         if -3.0 <= slip <= 7.0:
@@ -3178,10 +3181,13 @@ wait crt 1 title {year}/ timeout 600
         # goes straight to TGT 19 rather than through TGT 12 first
         last = self.burns.get("MC2 intermediate") or self.burns.get("MC2 preliminary")
         nominal = self.ti_gmt + MC2_TIG_NOMINAL_MIN * 60.0
-        if last and not -3.0 <= (last["T1_TIG_GMT"] - nominal) / 60.0 <= 7.0:
-            k = -3.0 if last["T1_TIG_GMT"] < nominal else 7.0
-            self.say("MC2: the last solution's TIG change %+.2f min is outside -3/+7 -- [18B] with BASE TIME = "
-                     "nominal %+d min and TGT 19" % ((last["T1_TIG_GMT"] - nominal) / 60.0, k))
+        if MC2_ON_TIME or (last and not -3.0 <= (last["T1_TIG_GMT"] - nominal) / 60.0 <= 7.0):
+            k = 0.0 if MC2_ON_TIME else (-3.0 if last["T1_TIG_GMT"] < nominal else 7.0)
+            if MC2_ON_TIME:
+                self.say("MC2 ON TIME: [18B] with BASE TIME = Ti + %.2f min (the flown TIG) and TGT 19" % MC2_TIG_NOMINAL_MIN)
+            else:
+                self.say("MC2: the last solution's TIG change %+.2f min is outside -3/+7 -- [18B] with BASE TIME = "
+                         "nominal %+d min and TGT 19" % ((last["T1_TIG_GMT"] - nominal) / 60.0, k))
             sol = self.rcs_burn(19, "MC2", nominal + k * 60.0, before_burn=before_burn,
                                 base_met=round(nominal + k * 60.0 - gmt_of_unix(MET_ZERO_UNIX)))
         else:

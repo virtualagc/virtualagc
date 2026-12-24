@@ -96,7 +96,7 @@
  },
  "orbiter_kg": 122704,
  "tacan": true,
- "tgt_sets_note": "Targeting sets from the STS-117 cue card JSC-48072-117 p 6-4 (TARGETING DATA), the TGT ALTITUDE 190 nmi row (the ISS was about 185 nmi; the report does not say which row the crew used): Ti DT 76.3, MC1 DT 56.3, MC2 T1 +49:18 EL 28.85 DT 27.0, MC3 (base MC2 TIG) T1 +17:00 DT 10.0, MC4 T1 +27:00 DT 13.0 aim 0/+0.6 kft; aim -0.9/+1.8 kft otherwise.  NCC aims -48.6/+1.2 kft (the driver's default Ti point).  These replace STS-81's three-midcourse 'EXPERIMENT' sets, ti_point -84 and takeover_min 5 (ledger #423).  MC1 was Not Required and MC2/MC3/MC4 flew at 17:50:41, 18:07:39, 18:17:54 (Mission Report).",
+ "tgt_sets_note": "Targeting sets from the STS-117 cue card JSC-48072-117 p 6-4 (TARGETING DATA), the TGT ALTITUDE 190 nmi row (the ISS was about 185 nmi; the report does not say which row the crew used): Ti DT 76.3, MC1 DT 56.3, MC2 T1 +49:18 EL 28.85 DT 27.0, MC3 (base MC2 TIG) T1 +17:00 DT 10.0, MC4 T1 +27:00 DT 13.0 aim 0/+0.6 kft; aim -0.9/+1.8 kft otherwise.  NCC aims -48.6/+1.2 kft (the driver's default Ti point).  These replace STS-81's three-midcourse 'EXPERIMENT' sets, ti_point -84 and takeover_min 5 (ledger #423).  MC1 was Not Required and MC2/MC3/MC4 flew at 17:50:41, 18:07:39, 18:17:54 (Mission Report).  MC2 is flown ON TIME (mc2_on_time, TGT 19, BASE TIME = Ti + 50.07 min = the flown 161/17:50:41): the elevation search put it anywhere from Ti+48.5 to Ti+53.1 min from run to run (the Ti burn's size moves it ~4 min per 0.1 ft/s), and MC3 and MC4 follow it at +17 and +27 min as flown (18:07:39, 18:17:54).",
  "apds_waits": [
   30,
   10,
@@ -108,5 +108,6 @@
  "oms_used_lb": "4266.0,4459.0",
  "orbiter_kg_note": "vehdyn's ORBITER_KG is the Orbiter with FULL OMS and RCS, from which the propellant used is then subtracted (OMS_USED_LB, RCS_USED_LB); it was given 105,600 (the mass at Ti), so the typed STS-134 OMS use (15.7 klb) was subtracted again and the sim's Orbiter weighed 97,284 kg at Ti (the Ti burn lasted 10.0 s against the flown 12.0 s).  Now: A-6's 242,178 lb at insertion = 109,847 kg, less the STS-81 burns' OMS propellant before Ti at 19.32 lb/s per engine (OMS-2, OMS-3, OMS-5, OMS-6 both engines 47.6+51.4+58.5+63.3 = 220.8 s, NC-2 right engine 10.0 s: L 4,266 lb, R 4,459 lb) and the typed RCS use: about 105,380 kg at Ti (the ascent's own 8 klb consumption is already in the 242,178).",
  "approach_note": "ISS approach: the driver's default (R-bar, RPM, TORVA, V-bar to the port), as STS-134; STS-81's 'rbar' key was Mir's approach from below with no RPM.",
- "mc2_nominal_min": 49.3
+ "mc2_nominal_min": 50.07,
+ "mc2_on_time": true
 }
