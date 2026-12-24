@@ -15,7 +15,7 @@
 #                                                       -> WORK/rz       set ST4-rndz-dock-S117  (sts134r-uplink ... sts134r-dock30, sts134r-dock)
 #   base  a fresh PASS boot at the undock date          -> WORK/base
 #   un    undocking and the fly-around to the final separation
-#                                                       -> WORK/un       set ST3-undock-S117     (sts134r-start ... sts134r-sepx)
+#                                                       -> WORK/un       set ST3-undock-S117     (sts134r-start ... sts134r-sep2x)
 #   ret   the return state at the landing day, then the deorbit preparations, stopping at the OPS 301 request (RETURN_STOP_AT_OPS301)
 #                                                       -> WORK/rt       set ST5-deorbit-prep-S117 (sts134r-orbit, sts134r-pre-ops301)
 #
@@ -63,7 +63,7 @@ if want un; then
   stage un bash -c "mkdir -p '$WORK/un' && python3 '$T/undock_start.py' '$WORK/rz/sts134r-dock' '$WORK/un/sts134r-start' --base '$WORK/base/sts134r-uplink' \
       --gmt 2007-06-19T14:05:00 --targets '$F/sts117-targets-undock.txt' --keep-props --dry-kg 88750 && cd '$F' && python3 -u fly_undock.py \
       --mission sts117-rndz.json --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/un' --port-base {PB} \
-      --rate 3 --from SEPCFG --to SEPX"
+      --rate 3 --from SEPCFG --to SEP2X"
 fi
 if want ret; then
   MASS3=88750
@@ -72,8 +72,8 @@ if want ret; then
   # per engine too much at entry (ledger #401).  Impulsive at mid-burn (20:46:32 = 14935592 s of the year); RCS propellant m*(1-exp(-dv/Ve)),
   # 90 t, Isp 280 s: 326 lb from the aft tanks.
   OA_BURN=14935592,14.8,0,326
-  [ -e "$WORK/un/sts134r-sepx/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sepx/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4-147.9)")
-  stage ret bash -c "cd '$F' && python3 -u make_return_start.py --sep3 '$WORK/un/sts134r-sepx' --out '$WORK/rt' --tape '$TIERS/S117-no136.mmv' \
+  [ -e "$WORK/un/sts134r-sep2x/vehdyn.json" ] && MASS3=$(python3 -c "import json;v=json.load(open('$WORK/un/sts134r-sep2x/vehdyn.json'))['vehdyn'];print(88750+sum(v[16:21])-450.4-147.9)")
+  stage ret bash -c "cd '$F' && python3 -u make_return_start.py --sep3 '$WORK/un/sts134r-sep2x' --out '$WORK/rt' --tape '$TIERS/S117-no136.mmv' \
       --targets '$F/sts117-targets-undock.txt' --utc 2007-06-22T14:40:00 --year 2007 --norad 25544 --mission sts117-rndz.json --sim-props --mass-kg $MASS3 --burn $OA_BURN --oms-lb $(python3 -c "import json;print(json.load(open('$F/sts117-rndz.json'))['return_oms_lb'])") \
       --port-base {PB} --rate 3 && FLY_DURATION=60000 RETURN_LAND_TIME=7200 FLY_LANDING_SITE=edw RETURN_STOP_AT_OPS301=1 python3 -u fly_return.py --mission ./sts117-rndz.json \
       --targets '$F/sts117-targets-undock.txt' --tape '$TIERS/S117-no136.mmv' --logs '$WORK/rt' --port-base {PB} --rate 3 --crts 1 \
