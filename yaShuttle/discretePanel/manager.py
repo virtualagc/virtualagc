@@ -904,6 +904,12 @@ class Manager(object):
             self.say("Placed %d window(s)%s%s" % (
                 placed, ", %d not running" % missing if missing else "",
                 ", %d not exactly" % inexact if inexact else ""))
+            try:                      # where the picture is: every window the layout shows at some time (minimised ones, this manager and the Portview Controls left out)
+                b = windowLayout.layout_bounds(path)
+                if b:
+                    self.say("Layout: " + windowLayout.bounds_text(b))
+            except (OSError, ValueError):
+                pass
         self._window_work(work, done)
 
     def _window_work(self, work, done):

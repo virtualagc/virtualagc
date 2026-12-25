@@ -1526,7 +1526,48 @@ def restore_layout(path, with_sizes=True, verbose=False, log=print, only_ids=Non
     log("placed %d window(s)%s%s" % (done,
                                      ", %d not running" % missing if missing else "",
                                      ", %d inexact" % failed if failed else ""))
+    b = layout_bounds(layout)
+    if b:
+        log(bounds_text(b))
     return done, missing, failed
+
+
+# WINDOWS LEFT OUT OF A LAYOUT'S BOUNDING BOX: the manager and the Portview Controls window are tools, not part of the picture a recording or a
+# screen capture wants (owner, 2026-12-25).
+BOUNDS_SKIP_ROLES = ("manager",)
+BOUNDS_SKIP_TITLES = re.compile(r"^Portview Controls\b", re.I)
+
+
+def layout_bounds(layout):
+    """The rectangle, in screen coordinates, that holds every window a layout (a file's path or its loaded dict) would show at some time in a
+    simulation: every entry with a place that is not saved minimised, less the manager and the Portview Controls window.  Windows that are not up
+    yet (an ECAL view, an aft station) count, being in the file.  Returns (x0, y0, x1, y1, n) with x1, y1 the far edge (x + w), or None when the file
+    holds no such window."""
+    if not isinstance(layout, dict):
+        with open(layout) as fh:
+            layout = json.load(fh)
+    x0 = y0 = x1 = y1 = None
+    n = 0
+    for w in layout.get("windows", ()):
+        if (w.get("min") or "x" not in w or w.get("role") in BOUNDS_SKIP_ROLES
+                or BOUNDS_SKIP_TITLES.match(w.get("title", "") or "") or "control" in (w.get("role") or "")):
+            continue
+        a, b = w["x"], w["y"]
+        c, d = a + (w.get("w") or 0), b + (w.get("h") or 0)
+        x0, y0 = (a, b) if x0 is None else (min(x0, a), min(y0, b))
+        x1, y1 = (c, d) if x1 is None else (max(x1, c), max(y1, d))
+        n += 1
+    return None if n == 0 else (x0, y0, x1, y1, n)
+
+
+def bounds_text(b):
+    return "windows span x %d..%d, y %d..%d (%d x %d, %d window(s))" % (b[0], b[2], b[1], b[3], b[2] - b[0], b[3] - b[1], b[4])
+
+
+def cmd_bounds(args):
+    b = layout_bounds(args.file)
+    print(bounds_text(b) if b else "no window with a place in %s" % args.file)
+    return 0 if b else 1
 
 
 def cmd_restore(args):
@@ -1573,6 +1614,10 @@ def main(argv=None):
     r.add_argument("--port-base", type=int, default=None,
                    help="only that simulation's windows (required when more than one is up)")
     r.set_defaults(func=cmd_restore)
+    bnd = sub.add_parser("bounds", help="the screen rectangle holding every window a layout file shows (not minimised, not the manager or "
+                                         "the Portview Controls)")
+    bnd.add_argument("file")
+    bnd.set_defaults(func=cmd_bounds)
     h = sub.add_parser("show", help="what is on screen now, or what a file holds")
     h.add_argument("file", nargs="?")
     h.add_argument("--all", action="store_true", help="unrecognised windows too")
@@ -1581,7 +1626,7 @@ def main(argv=None):
     if not args.what:
         ap.print_help()
         return 1
-    for tool in (("osascript",) if MAC else () if WIN else ("wmctrl", "xdotool")):
+    for tool in (() if args.what == "bounds" else ("osascript",) if MAC else () if WIN else ("wmctrl", "xdotool")):
         if not any(os.access(os.path.join(p, tool), os.X_OK)
                    for p in os.environ.get("PATH", "").split(":")):
             sys.exit("windowLayout: %s is not installed" % tool)
