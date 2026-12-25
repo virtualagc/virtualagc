@@ -183,7 +183,7 @@ def main():
         lat0, lon0, hdg = P.lit_table(tal)[a.runway]
         h0 = tal.height
         if a.utc == "2011-06-01T06:30:00":
-            a.utc = "2007-06-08T20:25:00"                  # STS-117's TAL, a half hour after sunset at Zaragoza
+            a.utc = "2007-06-09T00:14:00"                  # STS-117's TAL at Zaragoza: liftoff 2007-06-08 23:38:04 UTC, landing at MET 36 min, solar midnight (Sun 25 degrees down)
     else:
         lat0, lon0, h0, hdg = navaid("KSC" + a.runway)
     import calendar
