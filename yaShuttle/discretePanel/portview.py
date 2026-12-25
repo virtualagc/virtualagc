@@ -3358,8 +3358,9 @@ void main() {
         // The runway floodlights (8 xenon lamps at the head of the lit runway, aimed along it): each lamp's
         // candela falls off as a power of the cosine of the angle off its aim, onto the ground by Lambert's law.
         vec3 flood = vec3(0.0);
-        if (uFloodOn == 1 && uSiteOn == 1) {
+        if (uFloodOn == 1 && uSiteOn >= 1) {
             vec3 pe = uCamEnu + uEfToEnu * rel;
+            if (uSiteOn == 2) pe.z = 0.0;      // a bare site's ground is the flat plane at its runway's height (measured: the drawn ground stands 8-14 m off the frame's plane there)
             float fe = 0.0;
             for (int i = 0; i < 8; i++) {
                 vec3 tl = uFloodPos[i] - pe;
@@ -3432,8 +3433,10 @@ def gmst_matrix(unix):
 # two 150 ft, nothing else known.
 PAVEMENT = {
     'ben': (0.56036454439163208, -0.13747072219848633, 0.56099367141723633, -0.13752233982086182, 30.48, 7.62, 304.8),
-    'mrn': (0.6490897536277771, -0.09789806604385376, 0.64855778217315674, -0.098137855529785156, 22.86, 0.0, 0.0),
-    'zza': (0.72716414928436279, -0.018216226249933243, 0.72745633125305176, -0.018890902400016785, 22.86, 0.0, 0.0),
+    # (NASA Facts "Space Shuttle Transoceanic Abort Landing Sites", 2006: Moron 200 ft wide, 50-ft shoulders, 1,000-ft overruns; Zaragoza's shuttle
+    # runway 30L 197 ft wide, 1,000-ft overruns, shoulders not given)
+    'mrn': (0.6490897536277771, -0.09789806604385376, 0.64855778217315674, -0.098137855529785156, 30.48, 15.24, 304.8),
+    'zza': (0.72716414928436279, -0.018216226249933243, 0.72745633125305176, -0.018890902400016785, 30.02, 0.0, 304.8),
     # Edwards, the main runway 04/22 (today's 05R/23L), 300 ft wide, concrete: only its paint is drawn, over the photograph (the
     # photograph's 1.3-m pixels blur the bars and numerals once the eye is low).  The thresholds are tools/sites/edw.json's (EDW 04 first),
     # the designators as the 2007 imagery reads them: 04L and 22L.  The last three: concrete, designator at the first end, at the second.
@@ -3490,6 +3493,7 @@ class BareSite(object):
     bare = True
 
     def __init__(self, code):
+        self.code = code
         self.name, lat, lon, alt_ft = BARE_SITES[code]
         self.path = None
         self.height = alt_ft * 0.3048
@@ -3523,6 +3527,7 @@ class Site(object):
         if len(meta['rings']) != 4:
             raise ValueError("expected four rings in %s" % path)
         self.name = meta['name']
+        self.code = meta.get('site')
         self.height = meta['alt_ft'] * 0.3048
         # PASS's sea level above (or below) its ellipsoid at this site (delh_ft in fetch_assets): the heights are drawn from it, so the sea
         # and the sphere under the terrain must be too.  At Gabreski it is -206 ft with the runway at -148: a sphere left at the ellipsoid's
@@ -3975,6 +3980,46 @@ class EarthLayer(object):
 SLF_THRESHOLDS = {'15': (0.49973583221435547, -1.4085865020751953, 2.6178817749023438),     # lat, lon (rad), landing azimuth
                   '33': (0.49911224842071533, -1.4081783294677734, 5.7594738006591797)}
 RUNWAY_LIGHTS = {'on': True, 'runway': '15'}
+# THE TAL SITES' NIGHT LIGHTING (NASA Facts "Space Shuttle Transoceanic Abort Landing Sites" 2006, p. 4-5 and its figure "Generic Runway Landing
+# Aids"; GAO/NSIAD-89-22 App. II, fig. II.7): the runway side lights (the SLF's, as the owner asked), threshold and end lamps, three xenon floods on
+# a truck each side at 1,300 ft before the threshold and 230 ft off the centreline (1 billion candela each, shining down the runway), portable
+# approach lights (Istres and Zaragoza: no installed approach lighting) in a pattern on the underrun and along a 3,000-ft extension of the centreline,
+# a dual PAPI at 6,500 and 7,500 ft with night strobes at the ends of the 7,500-ft bar, and the ball light (1,700 ft) and bar light (2,200 ft) on
+# the commander's side.  The documents give no spacings, candelas or heights: those are judgements here, like the SLF's.
+TAL_LIT = ('zza', 'mrn', 'ben')
+FT = 0.3048
+TAL_XENON_BACK_M, TAL_XENON_LAT_M = 1300.0 * FT, 70.0
+TAL_XENON_HEIGHT_M = 8.0                            # "raised platform trucks": no height is given
+TAL_PAPI_BACK_M = (6500.0 * FT, 7500.0 * FT)        # high wind, nominal
+TAL_PAPI_SPACING_M, TAL_PAPI_CD = 12.0, 20000.0
+TAL_PAPI_GLIDE_DEG = (16.7, 17.2, 17.5, 17.8)       # the angle each of the four lights turns from red to white: 3 red 1 white on the 17-degree slope
+TAL_PAPI_ELEV_DEG, TAL_PAPI_N = 17.0, 40.0
+TAL_STROBE_CD, TAL_STROBE_PERIOD_S, TAL_STROBE_ON_S = 80000.0, 1.0, 0.2
+TAL_FLASH_CD = 1500.0
+TAL_BALL_BAR_LAT_M = 43.0                           # beyond the left edge lamps
+TAL_BALL_BAR_CD = 2000.0
+TAL_TOUCHDOWN_FT, TAL_BALL_FT, TAL_BAR_FT = 2500.0, 1700.0, 2200.0
+
+
+def is_tal(site):
+    return getattr(site, 'code', None) in TAL_LIT
+
+
+def lit_table(site):
+    """The lit runway's two ends at SITE: name -> (lat, lon (rad), landing azimuth (rad)).  The SLF's two, or a TAL site's two thresholds (PASS's,
+    PAVEMENT's first four numbers), named '1' (landing toward the second) and '2'."""
+    if not is_tal(site):
+        return SLF_THRESHOLDS
+    la, lo, lb, ob = PAVEMENT[site.code][:4]
+    def bearing(a, o, b, p):
+        d = p - o
+        return math.atan2(math.sin(d) * math.cos(b), math.cos(a) * math.sin(b) - math.sin(a) * math.cos(b) * math.cos(d)) % (2.0 * math.pi)
+    return {'1': (la, lo, bearing(la, lo, lb, ob)), '2': (lb, ob, bearing(lb, ob, la, lo))}
+
+
+def lit_name(site):
+    """The runway of SITE now lit (a TAL site's is kept by site code)."""
+    return RUNWAY_LIGHTS.setdefault('tal', {}).get(site.code, '1') if is_tal(site) else RUNWAY_LIGHTS['runway']
 # REDUCED NIGHT LIGHTING, for a GPU that a night launch or landing holds flat out (a Raspberry Pi 5: the pad
 # structure's lamps tripled the cost of a frame on the pad, owner 2026-12-08).  Two choices, set in the Controls
 # window while the views run (and remembered, see CONTROLS_FILE), or by --pad-lighting / --runway-lighting:
@@ -4132,17 +4177,18 @@ def eye_adaptation_gain(sin_el, alt_m):
     return 1.0 + (g - 1.0) * w
 
 
-def pick_lit_runway(o_ef, height, current):
+def pick_lit_runway(o_ef, height, current, table=None):
     """The runway being landed on, for --lit-runway auto.  Choosing the threshold nearer the eye flipped the choice at the
     middle of the rollout (2026-12-18, an RTLS to runway 15: the eye passed the midpoint, 33 was taken, and the floodlights
     at the head of the lit runway jumped to the far end, the one the Orbiter was rolling toward).  Instead: keep the current
     runway while the eye is on it or its approach (from 30 km before the threshold to 3 km past the far end); otherwise take
     the nearer threshold of the runways the eye is on the approach side of (not yet past their threshold, 0.5 km of slack),
     and failing that the nearer threshold."""
-    ef = {r: geodetic_ef(SLF_THRESHOLDS[r][0], SLF_THRESHOLDS[r][1], height) for r in SLF_THRESHOLDS}
+    table = table or SLF_THRESHOLDS
+    ef = {r: geodetic_ef(table[r][0], table[r][1], height) for r in table}
     along, dist = {}, {}
-    for r in SLF_THRESHOLDS:
-        other = '33' if r == '15' else '15'
+    for r in table:
+        other = next(k for k in table if k != r)
         u = ef[other] - ef[r]
         length = float(np.linalg.norm(u))
         along[r] = (float(np.dot(o_ef - ef[r], u / length)), length)         # metres past the threshold, runway length
@@ -4160,8 +4206,10 @@ class SlfLights(object):
     candela, aim and beam exponent (negative: both ways along the aim, as a runway edge lamp)."""
 
     def __init__(self, site, runway):
-        lat, lon, hdg = SLF_THRESHOLDS[runway]
-        other = SLF_THRESHOLDS['33' if runway == '15' else '15']
+        table = lit_table(site)
+        tal = is_tal(site)
+        lat, lon, hdg = table[runway]
+        other = table[next(k for k in table if k != runway)]
         to_enu = lambda la, lo: site.ef_to_enu @ (geodetic_ef(la, lo, site.height) - site.ef)
         t = to_enu(lat, lon)
         length = float(np.linalg.norm(to_enu(other[0], other[1]) - t))
@@ -4169,8 +4217,9 @@ class SlfLights(object):
         u = np.array([math.sin(hdg), math.cos(hdg), 0.0])               # down the runway
         v = np.array([math.cos(hdg), -math.sin(hdg), 0.0])              # to the pilot's right
         up = np.array([0.0, 0.0, 1.0])
-        half = RUNWAY_WIDTH_M / 2.0
+        half = PAVEMENT[site.code][4] if tal else RUNWAY_WIDTH_M / 2.0
         L = []                                                           # (pos, colour, candela, aim, n)
+        X = []                                                           # the same, then (PAPI turn angle or nan, strobe): the lamps that change with the eye or the clock
         white, warm, green, red, amber = ((1.0, 0.95, 0.85), (1.0, 0.85, 0.6), (0.15, 1.0, 0.3), (1.0, 0.1, 0.05),
                                            (1.0, 0.6, 0.18))
         def lamp(pos, col, cd, aim, n, spill):                           # a beam, and what leaks every way
@@ -4186,7 +4235,7 @@ class SlfLights(object):
             s += HIRL_SPACING_M * (2.0 if LIGHTING['runway_reduced'] else 1.0)
         cc, sc = el(CENTER_ELEV_DEG)
         s = CENTERLINE_SPACING_M / 2.0
-        while s < length:                                                # centreline, in the pavement
+        while s < length and not tal:                                    # centreline, in the pavement (the TAL runways have side lights only)
             lamp(t + s * u + 0.05 * up, warm, 400.0, -u * cc + up * sc, CENTER_N, CENTER_SPILL)
             s += CENTERLINE_SPACING_M
         for k in range(4):                                               # threshold (green) and runway end (red)
@@ -4198,7 +4247,7 @@ class SlfLights(object):
         ca, sa = el(APPROACH_ELEV_DEG)
         aim = -u * ca + up * sa
         s = 30.5
-        while s <= APPROACH_LENGTH_M:                                    # the approach rows, lamp pairs
+        while s <= APPROACH_LENGTH_M and not tal:                        # the approach rows, lamp pairs
             for r in rows:
                 for pair in (-0.6, 0.6):
                     lamp(t - s * u + (r + pair) * v + 0.4 * up, amber, 3000.0, aim, APPROACH_N, APPROACH_SPILL)
@@ -4206,18 +4255,31 @@ class SlfLights(object):
         # eight xenon lamps at the head, two clusters of four 3 m apart, each aimed at the centreline FLOOD_AIM_M
         # down the runway (so the near ground is out of the beam, and the touchdown zone is in it)
         fl, aims = [], []
+        back, lat_c, n_per = (TAL_XENON_BACK_M, TAL_XENON_LAT_M, 3) if tal else (FLOOD_BACK_M, FLOOD_LAT_M, 4)
         for side in (-1.0, 1.0):
-            for k in range(4):
-                lat_off = side * FLOOD_LAT_M + 3.0 * (k - 1.5)
-                fl.append(t - FLOOD_BACK_M * u + lat_off * v + FLOOD_HEIGHT_M * up)
-                a = (FLOOD_AIM_M + FLOOD_BACK_M) * u - lat_off * v - (FLOOD_AIM_M + FLOOD_BACK_M) * math.tan(math.radians(FLOOD_TILT_DEG)) * up
+            for k in range(n_per):
+                lat_off = side * lat_c + 3.0 * (k - (n_per - 1) / 2.0)
+                fl.append(t - back * u + lat_off * v + (TAL_XENON_HEIGHT_M if tal else FLOOD_HEIGHT_M) * up)
+                a = (FLOOD_AIM_M + back) * u - lat_off * v - (FLOOD_AIM_M + back) * math.tan(math.radians(FLOOD_TILT_DEG)) * up
                 aims.append(a / np.linalg.norm(a))
+        n_real = len(fl)
+        while len(fl) < 8:                               # the shader's eight: spares far overhead, pointing away, light nothing
+            fl.append(t + 1.0e6 * up)
+            aims.append(up.copy())
         self.flood_pos = np.array(fl)
         self.flood_aim = np.array(aims)
+        if tal:
+            self._tal_extras(L, X, t, u, v, up, half, length)
         if FLOOD_VISIBLE:                                # the lamps themselves, seen in the beam and, faintly, from any side
-            for p_, a_ in zip(self.flood_pos, self.flood_aim):
+            for p_, a_ in zip(self.flood_pos[:n_real], self.flood_aim[:n_real]):
                 L.append((p_, (0.9, 0.95, 1.0), FLOOD_CD, a_, FLOOD_EXP))
                 L.append((p_, (0.9, 0.95, 1.0), FLOOD_CD * FLOOD_SPILL, a_, 0.0))
+        self.papi = np.full(len(L), np.nan)
+        self.strobe = np.zeros(len(L), bool)
+        for x in X:
+            L.append(x[:5])
+            self.papi = np.append(self.papi, x[5])
+            self.strobe = np.append(self.strobe, x[6])
         self.pos = np.array([l[0] for l in L])
         self.col = np.array([l[1] for l in L], float)
         self.cd = np.array([l[2] for l in L], float)
@@ -4225,6 +4287,45 @@ class SlfLights(object):
         self.n = np.array([l[4] for l in L], float)
         self.pos_ef = site.ef + self.pos @ site.ef_to_enu
         self.aim_ef = self.aim @ site.ef_to_enu
+
+    def _tal_extras(self, L, X, t, u, v, up, half, length):
+        """The TAL runway's own lamps beyond the SLF's kinds: portable approach lights, the dual PAPI and its strobes, the ball and bar lights.
+        X gets (pos, colour, candela, aim, n, PAPI turn angle (nan: none), strobe)."""
+        white, red = (1.0, 0.95, 0.85), (1.0, 0.1, 0.05)
+        el = lambda deg: (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+        ca, sa = el(APPROACH_ELEV_DEG)
+        up_aim = -u * ca + up * sa
+        # portable approach lights: a centreline row every 100 ft from the threshold out 3,000 ft (the underrun and its extension), and a bar of five
+        # across it every 500 ft from 1,500 ft (the figure's crossbars)
+        s = 30.5
+        while s <= 3000.0 * FT + 1e-6:
+            X.append((t - s * u + 0.3 * up, white, TAL_FLASH_CD, up_aim, APPROACH_N, np.nan, False))
+            s += 100.0 * FT
+        for k in range(1500, 3001, 500):
+            for j in range(-2, 3):
+                if j:
+                    X.append((t - k * FT * u + j * 7.5 * v + 0.3 * up, white, TAL_FLASH_CD, up_aim, APPROACH_N, np.nan, False))
+        # the dual PAPI: four lights across the extended centreline at each of the two distances, facing the approach, 17 degrees up
+        pe, pse = el(TAL_PAPI_ELEV_DEG)
+        papi_aim = -u * pe + up * pse
+        for back in TAL_PAPI_BACK_M:
+            for i, ang in enumerate(TAL_PAPI_GLIDE_DEG):
+                X.append((t - back * u + (i - 1.5) * TAL_PAPI_SPACING_M * v + 0.8 * up, white, TAL_PAPI_CD, papi_aim, TAL_PAPI_N, ang, False))
+        se, sse = el(5.0)
+        for side in (-1.0, 1.0):                                         # the nominal bar's night strobes, a little beyond its ends
+            X.append((t - TAL_PAPI_BACK_M[1] * u + side * (2.0 * TAL_PAPI_SPACING_M + 6.0) * v + 0.8 * up, white, TAL_STROBE_CD,
+                      -u * se + up * sse, 8.0, np.nan, True))
+        # ball (red, a row of three level with the ground) at 1,700 ft and bar (white, a stack) at 2,200 ft, on the left, set at the heights of the
+        # 1.5-degree path that touches down at 2,500 ft: a pilot on it sees the ball superimposed on the bar lamp for 1.5 degrees
+        left = -v * (half + TAL_BALL_BAR_LAT_M)
+        ba, bsa = el(3.0)
+        aim = -u * ba + up * bsa
+        h_ball = (TAL_TOUCHDOWN_FT - TAL_BALL_FT) * FT * math.tan(math.radians(1.5))
+        for j in (-1.0, 0.0, 1.0):
+            X.append((t + TAL_BALL_FT * FT * u + left + j * 1.0 * u + h_ball * up, red, TAL_BALL_BAR_CD, aim, 12.0, np.nan, False))
+        for glide in (1.0, 1.25, 1.5, 1.75, 2.0):
+            h_bar = (TAL_TOUCHDOWN_FT - TAL_BAR_FT) * FT * math.tan(math.radians(glide))
+            X.append((t + TAL_BAR_FT * FT * u + left + h_bar * up, white, TAL_BALL_BAR_CD, aim, 12.0, np.nan, False))
 
 
 LIGHTS_FILE = os.environ.get("NSTS_LIGHTS_FILE")
@@ -4237,7 +4338,10 @@ LIGHT_KNOBS = {'flood_gain': 'FLOOD_GAIN', 'flood_exp': 'FLOOD_EXP', 'flood_aim_
                'night_alt_lo_km': 'NIGHT_ALT_LO_KM', 'night_alt_hi_km': 'NIGHT_ALT_HI_KM',
                'edge_elev_deg': 'EDGE_ELEV_DEG', 'edge_n': 'EDGE_N', 'edge_spill': 'EDGE_SPILL',
                'center_elev_deg': 'CENTER_ELEV_DEG', 'center_n': 'CENTER_N', 'center_spill': 'CENTER_SPILL',
-               'approach_elev_deg': 'APPROACH_ELEV_DEG', 'approach_n': 'APPROACH_N', 'approach_spill': 'APPROACH_SPILL'}
+               'approach_elev_deg': 'APPROACH_ELEV_DEG', 'approach_n': 'APPROACH_N', 'approach_spill': 'APPROACH_SPILL',
+               'tal_xenon_height_m': 'TAL_XENON_HEIGHT_M', 'tal_xenon_back_m': 'TAL_XENON_BACK_M', 'tal_xenon_lat_m': 'TAL_XENON_LAT_M',
+               'tal_papi_cd': 'TAL_PAPI_CD', 'tal_strobe_cd': 'TAL_STROBE_CD', 'tal_flash_cd': 'TAL_FLASH_CD',
+               'tal_ball_bar_cd': 'TAL_BALL_BAR_CD', 'tal_papi_spacing_m': 'TAL_PAPI_SPACING_M'}
 
 
 def light_tweaks(site):
@@ -4272,9 +4376,9 @@ def light_tweaks(site):
 def slf_lights(site):
     light_tweaks(site)
     lights = getattr(site, '_slf', None)
-    key = (RUNWAY_LIGHTS['runway'], LIGHTING['runway_reduced'])      # the lamps are rebuilt when either changes
+    key = (lit_name(site), LIGHTING['runway_reduced'])               # the lamps are rebuilt when either changes
     if lights is None or lights[0] != key:
-        lights = site._slf = (key, SlfLights(site, RUNWAY_LIGHTS['runway']))
+        lights = site._slf = (key, SlfLights(site, key[0]))
     return lights[1]
 
 
@@ -4300,7 +4404,9 @@ class LampLayer(PointLayer):
         o_ef = m @ view_eye(view, fs)
         if np.linalg.norm(o_ef - site.ef) > 80e3:
             return
-        if RUNWAY_LIGHTS.get('auto'):                        # the runway being landed on
+        if is_tal(site):                                     # a TAL site's runway being landed on (always: there is no --lit-runway for them)
+            RUNWAY_LIGHTS['tal'][site.code] = pick_lit_runway(o_ef, site.height, lit_name(site), lit_table(site))
+        elif RUNWAY_LIGHTS.get('auto'):                      # the runway being landed on
             RUNWAY_LIGHTS['runway'] = pick_lit_runway(o_ef, site.height, RUNWAY_LIGHTS['runway'])
         lamps = slf_lights(site)
         rel = lamps.pos_ef - o_ef
@@ -4314,14 +4420,26 @@ class LampLayer(PointLayer):
             mus = float(np.dot(site.ef / np.linalg.norm(site.ef), sun))
             t = min(max((mus + 0.1) / 0.15, 0.0), 1.0)
             fade = 1.0 - t * t * (3.0 - 2.0 * t)                        # lamps in daylight: off (they are lit for night landings only)
-        lux = lamps.cd * factor * LAMP_GAIN * fade / (d * d)
+        col = lamps.col
+        cd = lamps.cd
+        if np.any(np.isfinite(lamps.papi)) or np.any(lamps.strobe):
+            col = col.copy()
+            enu = site.ef_to_enu @ (o_ef - site.ef)                    # the eye in the site's frame, to see each PAPI light from the angle it turns at
+            rel_e = lamps.pos - enu
+            ang = np.degrees(np.arctan2(-rel_e[:, 2], np.hypot(rel_e[:, 0], rel_e[:, 1])))
+            isp = np.isfinite(lamps.papi)
+            white = np.clip((ang - lamps.papi) / 0.1 + 0.5, 0.0, 1.0)  # over a tenth of a degree
+            col[isp] = (white[isp, None] * np.array([1.0, 0.95, 0.85]) + (1.0 - white[isp, None]) * np.array([1.0, 0.1, 0.05]))
+            if np.any(lamps.strobe) and (time.monotonic() % TAL_STROBE_PERIOD_S) >= TAL_STROBE_ON_S:
+                cd = np.where(lamps.strobe, 0.0, cd)
+        lux = cd * factor * LAMP_GAIN * fade / (d * d)
         keep = lux > 1e-12
         if not np.any(keep):
             return
         data = np.empty((int(np.count_nonzero(keep)), 7), np.float32)
         data[:, 0:3] = (w[keep] @ m) @ J2000_TO_M50                    # J2000, as the star program wants
         data[:, 3] = -2.5 * np.log10(lux[keep] / LUX_MAG0)
-        data[:, 4:7] = lamps.col[keep]
+        data[:, 4:7] = col[keep]
         if getattr(res, 'lampVbo', None) is None:
             res.lampVbo = GL.glGenBuffers(1)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, res.lampVbo)

@@ -164,6 +164,9 @@ def main():
     ap.add_argument("--views", default="front")
     ap.add_argument("--utc", default="2011-06-01T06:30:00")
     ap.add_argument("--runway", default="15", choices=("15", "33"))
+    ap.add_argument("--site", default=None, choices=P.TAL_LIT,
+                    help="a TAL site (zza, mrn, ben) instead of KSC: its runway as PASS has it, lit as portview lights it; --runway is then 1 "
+                         "(landing toward the second of PASS's thresholds) or 2, default 1")
     ap.add_argument("--dist-nmi", type=float, default=6.0)
     ap.add_argument("--alt-ft", type=float, default=None)
     ap.add_argument("--hold", action="store_true")
@@ -174,7 +177,15 @@ def main():
     a, extra = ap.parse_known_args()
     extra = [x for x in extra if x != "--"]
 
-    lat0, lon0, h0, hdg = navaid("KSC" + a.runway)
+    if a.site:
+        tal = P.BareSite(a.site)
+        a.runway = a.runway if a.runway in ("1", "2") else "1"
+        lat0, lon0, hdg = P.lit_table(tal)[a.runway]
+        h0 = tal.height
+        if a.utc == "2011-06-01T06:30:00":
+            a.utc = "2007-06-08T20:25:00"                  # STS-117's TAL, a half hour after sunset at Zaragoza
+    else:
+        lat0, lon0, h0, hdg = navaid("KSC" + a.runway)
     import calendar
     t_utc = calendar.timegm(time.strptime(a.utc, "%Y-%m-%dT%H:%M:%S"))
     knobs = {"night_terrain": a.night_terrain}
@@ -184,7 +195,7 @@ def main():
     lights_file = os.path.join(tempfile.gettempdir(), "night_preview-%d.json" % os.getpid())
     env = dict(os.environ, NSTS_LIGHTS_FILE=lights_file)
     cmd = [sys.executable, os.path.join(HERE, "portview.py"), "--views", a.views, "--port-base", str(a.port_base),
-           "--lit-runway", a.runway, "--night-terrain", str(a.night_terrain)] + extra
+           "--night-terrain", str(a.night_terrain)] + (["--site", a.site] if a.site else ["--lit-runway", a.runway]) + extra
     proc = subprocess.Popen(cmd, env=env)
     threading.Thread(target=controls, args=(knobs, lights_file), daemon=True).start()
 
@@ -199,8 +210,8 @@ def main():
     wall0 = time.monotonic()
     veh_t = 0.0
     dt = 0.05
-    print("night_preview: portview starting (about a minute to load); landing at KSC%s, %s UTC.  Type a knob and a value "
-          "to change the lights (see --help); 'show' lists them" % (a.runway, a.utc), flush=True)
+    print("night_preview: portview starting (about a minute to load); landing at %s, %s UTC.  Type a knob and a value "
+          "to change the lights (see --help); 'show' lists them" % (a.site.upper() + " runway " + a.runway if a.site else "KSC" + a.runway, a.utc), flush=True)
     try:
         while proc.poll() is None:
             if a.hold:
