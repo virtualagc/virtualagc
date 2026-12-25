@@ -3,10 +3,9 @@
 
     tools/make_sts117_traj_reconfig.py TAPE -o SPEC.json
 
-fly_sts134.py's traj_corridor writes the calibrated corridor (CGZV_VECTOR_SEG_BEG/END, the -RTLS/-GO label rows, CGZV_R2_Y_BIAS_PASS) into
-memory after OPS 1 has loaded, then keys SPEC 6 PRO / RESUME so the page is redrawn.  That is a patch of the loaded overlay; the page's first
-draw (on entering OPS 101, or OPS 601 after an abort) still shows the source defaults.  This writes the same cells as a mission_reconfig.py spec, to be
-applied to the VOLUME, so the overlay loads with them and the first draw is right.  The numbers are fly_sts134's (TRAJ_A, TRAJ_B, TRAJ_SYM_DY,
+The page's first draw (on entering OPS 101, or OPS 601 after an abort) must show the calibrated corridor, so its cells are written into the VOLUME as a mission_reconfig.py
+spec and the overlay loads with them.  (Until 2026-12-24 fly_sts134.py wrote them into running memory ~40 s after OPS 101 and a crew step, SPEC 6 PRO / RESUME, redrew the page: removed.)
+The numbers are fly_sts134's (TRAJ_A, TRAJ_B, TRAJ_SYM_DY,
 TRAJ_BEG/END, TRAJ_BIAS_*), imported, not copied.  Cells are G16 halfword addresses (the OPS 1/6 memory of the OI-30.17 build).
 The positions are BUILD-SPECIFIC, so the spec is made for one tape: each region (the corridor's BEG array, the symbol bias) is found on the tape by its source-default
 contents, which must occur exactly once, and its load block is verified by checksum.  Then:  mission_reconfig.py SPEC.json TAPE --out NEW.mmv   (every cell carries its flat position; a different tape is refused).
@@ -43,6 +42,19 @@ def locate(F, words, addr, hw=512, limit=40000):
     sys.exit("%05X: no verifiable load block" % addr)
 
 
+# THE CORRIDOR OF STS-134'S OWN FLOWN I-LOAD (OI-34, DASS dump pure-G16.fcm; ledger #404, 2026-12-24).  OI-30.17's source defaults for CGZV_VECTOR_SEG_BEG/END draw nothing like
+# the page of any release (a long diagonal across the screen; the owner: RTLS TRAJ looks the same in every document before and after OI-30), while OI-34's RTLS TRAJ 2
+# I-load is the classic drawing (the V = 0 line, the descending lines on the left, the rising curve on the right).  tools/oi30_iloads.py never carried it because OI-34
+# declares 16 segments and OI-30 15.  OI-34's flown array has two empty segments, so its 14 real segments fit; the 15th slot is parked off the screen like OI-34's own
+# defaults.  Found by locating OI-34's source defaults in G16.fcm and reading the same cells of pure-G16.fcm.  The flown symbol bias CGZV_R2_Y_BIAS_PASS is -424.5
+# (default -491.5); X_BIAS -50, X_SC_FACT 0.0548, Y_SC_FACT 0.001325 and V_MAX 10000 are unchanged in the flown I-load.
+# Slots: 3 of the rising curve, 7 of the lower left curve, 3 of the upper line, the vertical V = 0 line, one parked.
+OI34_BEG = [(154, -213), (219, -116), (289, -39), (115, -173), (147, -51), (67, -82), (-50, -146), (-160, -185), (-241, -194), (-303, -184),
+            (224, 56), (149, 29), (39, -47), (-50, -199), (400, 400)]
+OI34_END = [(219, -116), (289, -39), (356, 9), (147, -51), (67, -82), (-50, -146), (-160, -185), (-241, -194), (-303, -184), (-400, -149),
+            (149, 29), (39, -47), (-50, -116), (-50, -13), (400, 400)]
+Y_BIAS_FLOWN = -424.5
+
 FLAT_DELTA = BIAS_DELTA = 0
 BLOCK = BIAS_BLOCK = None
 
@@ -64,12 +76,15 @@ def cells():
         # the position is the halfword address + the block's delta (mission_reconfig checks "was" against the volume and the block's checksum)
         c.update(flat=addr + (FLAT_DELTA if flat else BIAS_DELTA), block=BLOCK if flat else BIAS_BLOCK)
         out.append(c)
-    for nm, base, arr in (("CGZV_VECTOR_SEG_BEG", 0xF05C, C.TRAJ_BEG), ("CGZV_VECTOR_SEG_END", 0xF098, C.TRAJ_END)):
-        for i in range(1, len(arr), 2):
-            cell("%s(%d).Y" % (nm, i // 2 + 1), base + 2 * i, float(arr[i]), float(round(C.TRAJ_A * arr[i] + C.TRAJ_B)))
+    for nm, base, arr, new in (("CGZV_VECTOR_SEG_BEG", 0xF05C, C.TRAJ_BEG, OI34_BEG), ("CGZV_VECTOR_SEG_END", 0xF098, C.TRAJ_END, OI34_END)):
+        for k in range(len(new)):
+            for c, axis in ((0, "X"), (1, "Y")):
+                i = 2 * k + c
+                if float(arr[i]) != float(new[k][c]):
+                    cell("%s(%d).%s" % (nm, k + 1, axis), base + 2 * i, float(arr[i]), float(new[k][c]))
     for idx, y in ((5, 147), (7, 61)):
         cell("CGZV_TRAJ_CHAR_VEC(%d).Y" % idx, 0xF0DE + 2 * idx, float(y), float(round(C.TRAJ_A * y + C.TRAJ_B)))
-    cell("CGZV_R2_Y_BIAS_PASS", C.TRAJ_BIAS_ADDR, C.TRAJ_BIAS_WAS, C.TRAJ_BIAS_WAS + C.TRAJ_SYM_DY, flat=False)   # a different block
+    cell("CGZV_R2_Y_BIAS_PASS", C.TRAJ_BIAS_ADDR, C.TRAJ_BIAS_WAS, Y_BIAS_FLOWN, flat=False)   # a different block
     return out
 
 
@@ -88,8 +103,8 @@ def main():
     bias = C.ibm_float(C.TRAJ_BIAS_WAS)
     BIAS_DELTA, BIAS_BLOCK = locate(F, [bias >> 16, bias & 0xFFFF], C.TRAJ_BIAS_ADDR)
     spec = {"flight": "STS-117, Atlantis (OI-30.17)",
-            "notes": ["The TRAJ page's corridor and symbol bias (ledger #404), as fly_sts134.traj_corridor writes them live; made by tools/make_sts117_traj_reconfig.py.",
-                      "Calibrated to the simulated trajectory and the OI-27/28 figures, not STS-117's flown I-load (not in our sources)."],
+            "notes": ["The TRAJ page's corridor (CGZV_VECTOR_SEG_BEG/END) and symbol bias (CGZV_R2_Y_BIAS_PASS), ledger #404: STS-134's flown OI-34 I-load carried by variable name (OI34_BEG/END, Y_BIAS_FLOWN); made by tools/make_sts117_traj_reconfig.py.",
+                      "The -RTLS and -GO labels keep the earlier calibration (Y' = TRAJ_A Y + TRAJ_B).  STS-117's own I-load is not in our sources."],
             "cells": cells()}
     json.dump(spec, open(a.o, "w"), indent=1)
     print("wrote", a.o, len(spec["cells"]), "cells")

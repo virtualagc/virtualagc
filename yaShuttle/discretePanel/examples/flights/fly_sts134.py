@@ -895,6 +895,11 @@ class Flight:
         self.wait_sim(10)
 
     def imu(self):
+        if FL.get("timer_in_imu"):
+            self.crt_timer_and_met()
+            # the timer steps end on the major mode's own display; the IMU items below are keyed on SPEC 104 (IMU ALIGN), where IPL_OPS9 left the CRT
+            self.play("+1     keys SPEC 1 0 4 PRO\n", "imu-spec104")
+            self.script_done("imu-spec104", 60)
         self.play(IMU_OPER, "imu-oper")
         while self.log_text().count("IN OPERATE") < 3:
             time.sleep(5)
@@ -905,25 +910,10 @@ class Flight:
         self.wait_sim(3000)                 # two positions, each ~3 min to stabilize + 10 min data
         self.say("gyrocompass alignment: the time it took on the ground (47 min) has passed")
 
-    def count(self):
-        if self.a.reuplink:
-            # the day-of-launch I-loads again, in OPS 9, before OPS 101: a
-            # revised DOLILU onto an already-aligned vehicle.  ONLY THE
-            # MESSAGES THAT CHANGED since the snapshots were captured (the
-            # flight's "reuplink_ops"; FLY_REUPLINK_ONLY overrides), at the
-            # run's rate, with a short wait: OPS 1's IMU alignment leaves the
-            # count only ~25 s of slack before OPS 101 PRO (it is at about
-            # T-1089 s; by T-1053 the platforms are not torqued out by
-            # liftoff), PASS takes these tables only in OPS 9 (GMESTA; OPS 1's
-            # GTCUPL has no opcode 12-14, 39, 40), and a full ten-message
-            # uplink put an RTLS landing 22 kft off the runway (ledger #369,
-            # #370: 2 messages +18 s landed on the centreline, 7 +36 s did not)
-            ops = os.environ.get("FLY_REUPLINK_ONLY") or FL.get("reuplink_ops", "13,14")
-            subprocess.run([sys.executable, os.path.join(PANEL, "groundstation.py"), "--port-base",
-                            str(self.base), "dolilu", os.path.join(HERE, FL["dolilu"]),
-                            "--rate", "%g" % self.a.rate, "--only", ops],
-                           check=True)
-            self.wait_sim(3)
+    def crt_timer_and_met(self):
+        """THE CRT COUNTDOWN TIMER AND THE MET ADJUST (SPEC 2 on the OPS 9 TIME display).  The ground does these hours before the count (the T-3:00 hold's
+        CRT Countdown Timer Setup), so a flight with \"timer_in_imu\" does them at the start of the IMU phase, in the prelaunch scenarios, and its
+        launch scenario finds them done; the others (STS-134, STS-81) do them in COUNT, as before."""
         # LEDGER #377 (corrected 2026-12-17): the CRT timer was left out on OI-30 because every ascent restored from the COUNT capture with it
         # ended with ~200 arcsec of platform misalignment.  The timer was innocent: its steps (and the MET adjust) cost 20-35 s, and on this
         # tape OPS 101 PRO has to be keyed before about T-1161 s -- a no-timer run keyed 0.2 s later gave the same error (0.06 deg against 0.02 at
@@ -977,6 +967,28 @@ class Flight:
                     self.play("+1     keys RESUME\n", "crt-timer-end")
                     self.script_done("crt-timer-end", 60)
             self.say("ground: CRT countdown timer set, SPEC 2 ITEM 17 + %02d + %02d + %02d" % (gl // 3600, gl % 3600 // 60, gl % 60))
+
+    def count(self):
+        if self.a.reuplink:
+            # the day-of-launch I-loads again, in OPS 9, before OPS 101: a
+            # revised DOLILU onto an already-aligned vehicle.  ONLY THE
+            # MESSAGES THAT CHANGED since the snapshots were captured (the
+            # flight's "reuplink_ops"; FLY_REUPLINK_ONLY overrides), at the
+            # run's rate, with a short wait: OPS 1's IMU alignment leaves the
+            # count only ~25 s of slack before OPS 101 PRO (it is at about
+            # T-1089 s; by T-1053 the platforms are not torqued out by
+            # liftoff), PASS takes these tables only in OPS 9 (GMESTA; OPS 1's
+            # GTCUPL has no opcode 12-14, 39, 40), and a full ten-message
+            # uplink put an RTLS landing 22 kft off the runway (ledger #369,
+            # #370: 2 messages +18 s landed on the centreline, 7 +36 s did not)
+            ops = os.environ.get("FLY_REUPLINK_ONLY") or FL.get("reuplink_ops", "13,14")
+            subprocess.run([sys.executable, os.path.join(PANEL, "groundstation.py"), "--port-base",
+                            str(self.base), "dolilu", os.path.join(HERE, FL["dolilu"]),
+                            "--rate", "%g" % self.a.rate, "--only", ops],
+                           check=True)
+            self.wait_sim(3)
+        if not FL.get("timer_in_imu"):
+            self.crt_timer_and_met()
         latest = float(FL.get("ops101_latest_s", 1065))     # STS-134: measured 2026-12-07, T-1071 good, T-1053 bad (ledger #370); STS-117: T-1161 (ledger #377)
         if self.truth()["gmt"] > T0 - latest:
             self.say("WARNING: OPS 101 PRO this late (after T-%.0f s; this is T-%.0f s) misses OPS 1's IMU alignment; the navigation will be off (ledger #369, #377)"
@@ -986,7 +998,6 @@ class Flight:
         self.play("+1     keys OPS 1 0 1 PRO\n", "ops101")
         self.wait_sim(40)
         self.sys_summ_crt2()
-        self.traj_corridor()
         if os.environ.get("FLY_CRT1_CHECK"):
             for _ in range(3):
                 self.wait_sim(20)
@@ -1132,8 +1143,7 @@ class Flight:
                     self.say("crew: %s seen; ABORT MODE %s, ABORT pb" % (m.group(0), getattr(self.a, "abort", None)))
                     aborted = True
                     if getattr(self.a, "abort", None) in ("RTLS", "ECAL"):
-                        self.wait_sim(20)               # OPS 6 loads (an RTLS/ECAL goes to MM 601): the corridor again, if it was reloaded
-                        self.traj_corridor()
+                        self.wait_sim(20)               # OPS 6 loads (an RTLS/ECAL goes to MM 601)
                         self.sys_summ_crt2()
                     if getattr(self.a, "abort", None) == "RTLS" and getattr(self.a, "rtls_runway", "15") == "33":
                         self.script_done("abort", 60)
@@ -1690,7 +1700,8 @@ class Flight:
         self.say("crew: V = 7K, ADTA PROBES DEPLOY; ADTA H to AUT and ADTA to G&C AUT (SPEC 50 ITEMS 25 and 28)")
         self.wait_gmt(t["ei"] + 25 * 60.0)
 
-    # OI-30's XXXXXX TRAJ page (1011, MM 101-103 and 601) draws its corridor from CGZV_VECTOR_SEG_BEG/END, which the source (CGZ1DI.hal:96-103)
+    # THE CORRIDOR IS NOW IN THE TAPE (tools/make_sts117_traj_reconfig.py + package_mission.py tiers, 2026-12-24): the page's first draw is right and no crew
+    # step redraws it; these constants are what that tool imports.  OI-30's XXXXXX TRAJ page (1011, MM 101-103 and 601) draws its corridor from CGZV_VECTOR_SEG_BEG/END, which the source (CGZ1DI.hal:96-103)
     # labels ILOAD.  The OI-30.17 source defaults are about 1.8 times too tall: the OI-20, OI-27 and OI-28 figures of the page show the same
     # drawing squatter, the lines spanning rows 7.5-17.7 below the top axis (ours 4.5-21.4) and clear of the text block, and the simulated
     # symbol ran far below and to the right of the lines.  The flown values are not in our sources.  Y' = TRAJ_A * Y + TRAJ_B puts the lines
@@ -1724,34 +1735,6 @@ class Flight:
             m >>= 4
             e += 1
         return sign | ((e + 64) << 24) | m
-
-    def traj_corridor(self):
-        if not oi30_addr.is_oi30() or os.environ.get("FLY_NO_TRAJ_CORRIDOR"):
-            return
-        lines = []
-        for base, arr in ((0xF05C, self.TRAJ_BEG), (0xF098, self.TRAJ_END)):
-            for i in range(1, len(arr), 2):                    # the Y of each (X, Y) pair
-                old, new = self.ibm_float(arr[i]), self.ibm_float(round(self.TRAJ_A * arr[i] + self.TRAJ_B))
-                a = base + 2 * i
-                lines.append("%05X %04X %04X\n" % (a, old >> 16, new >> 16))
-                lines.append("%05X %04X %04X\n" % (a + 1, old & 0xFFFF, new & 0xFFFF))
-        # the labels that sit beside the lines move with them: CGZV_TRAJ_CHAR_VEC entries 3 ("-RTLS", (359,147)) and 4 ("-GO", (275,61)), by their
-        # Y (halfword address 0xF0DE + 2 x element index); left where they were, "-RTLS" printed over the trailing "2" of the "2 E/O" row
-        for idx, y in ((5, 147), (7, 61)):
-            old, new = self.ibm_float(y), self.ibm_float(round(self.TRAJ_A * y + self.TRAJ_B))
-            lines.append("%05X %04X %04X\n" % (0xF0DE + 2 * idx, old >> 16, new >> 16))
-            lines.append("%05X %04X %04X\n" % (0xF0DE + 2 * idx + 1, old & 0xFFFF, new & 0xFFFF))
-        old, new = self.ibm_float(self.TRAJ_BIAS_WAS), self.ibm_float(self.TRAJ_BIAS_WAS + self.TRAJ_SYM_DY)
-        lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR, old >> 16, new >> 16))
-        lines.append("%05X %04X %04X\n" % (self.TRAJ_BIAS_ADDR + 1, old & 0xFFFF, new & 0xFFFF))
-        res = self.patch_memory("".join(lines), "TRAJ corridor and symbol bias (CGZV_VECTOR_SEG, CGZV_R2_Y_BIAS_PASS, ledger #404)")
-        if res and res[0] and not os.environ.get("FLY_NO_TRAJ_REFRESH"):
-            # the page was drawn from the defaults when the OPS loaded, and its lines are sent only on a demand update (CG1011's DMDUPD).  A
-            # RESUME alone leaves the page showing (tested 2026-12-18); SPEC 6 PRO then RESUME, as the owner keys it, brings the major mode
-            # display back as a fresh one, drawn from the new corridor.
-            self.play("+1     keys SPEC 6 PRO\n+4     keys RESUME\n", "traj-refresh")
-            self.script_done("traj-refresh", 40)
-            self.say("crew: SPEC 6 PRO, RESUME (the TRAJ page redrawn from the new corridor)")
 
     def adta_h_workaround(self, g16):
         """STALE (checked 2026-12-19): on b35/b37 ITEM 25 DOES take.  The owner's HORIZ SIT shows items 25 and 28 starred in an STS-117 ECAL run, and the

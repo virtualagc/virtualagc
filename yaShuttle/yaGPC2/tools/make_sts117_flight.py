@@ -240,6 +240,7 @@ def main():
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": round(hp, 1), "oms2_ha": round(ha, 1), "apsis_eq": True, "oms2_ahead": 174.3,
               "orbiter_kg": round(ORBITER_LB * 0.45359237),
               "reuplink_ops": "11,13,14,15,25,37,39,96",
+              "timer_in_imu": True,       # the CRT countdown timer and MET adjust are set in the prelaunch scenarios (the IMU phase), not in COUNT
               "env": {"YAGPC_VEHDYN_ET_LB": "%.0f" % ET_LB, "YAGPC_VEHDYN_SRB_LB": "%.0f" % SRB_LB},
               "notes": ["STS-117 (Mission Report JSC-63978): SRB ignition 159/23:38:04.012; GMTLO 23:38:01.0 gives T-0 at :03.8 (PASS's 2.8 s, see fly_sts134.py).",
                         "Weights: orbiter %.0f lb, ET %.0f, SRB %.0f at SRB ignition (Missions Summary A-8)." % (ORBITER_LB, ET_LB, SRB_LB),
