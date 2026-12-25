@@ -484,7 +484,11 @@ def strays_on_base(base):
     found = []
     for line in out.splitlines()[1:]:
         pid, _, args = line.strip().partition(" ")
+        # NOR the speedbrake lever and the pedals that the wizard running this very run started with it (landing_controls.py; ledger #427:
+        # the sweep ended them, so no RTLS/TAL/ECAL showed them): those two, as a child of one of this process's ancestors.  A left-over
+        # from an earlier run is an orphan, not that.
         if (pid.isdigit() and int(pid) not in mine and pat.search(args)
+                and not (parents.get(int(pid), 0) in mine and re.search(r"(sbtc|pedals)\.py", args))
                 and not re.search(r"flightwizard|examples/flights|portbase|fly_\w+\.py|rndz_manual", args)):
             found.append((int(pid), args.strip()))
     return found
