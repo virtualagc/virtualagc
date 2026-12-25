@@ -59,6 +59,14 @@ FLAT_DELTA = BIAS_DELTA = 0
 BLOCK = BIAS_BLOCK = None
 
 
+def nominal_y(x):
+    """Y of the nominal ascent curve (OI34 segments 1-3: BEG[0..2] to END[0..2]) at X, the last segment extended past its end."""
+    for k in range(3):
+        (x0, y0), (x1, y1) = OI34_BEG[k], OI34_END[k]
+        if x <= x1 or k == 2:
+            return y0 + (x - x0) * (y1 - y0) / float(x1 - x0)
+
+
 def cls():
     for n in dir(F):
         o = getattr(F, n)
@@ -82,8 +90,11 @@ def cells():
                 i = 2 * k + c
                 if float(arr[i]) != float(new[k][c]):
                     cell("%s(%d).%s" % (nm, k + 1, axis), base + 2 * i, float(arr[i]), float(new[k][c]))
-    for idx, y in ((5, 147), (7, 61)):
-        cell("CGZV_TRAJ_CHAR_VEC(%d).Y" % idx, 0xF0DE + 2 * idx, float(y), float(round(C.TRAJ_A * y + C.TRAJ_B)))
+    # the -RTLS and -GO label slots (entries 3 and 4, X 359 and 275) mark points on the nominal ascent curve (OI34 segments 1-3, the rightmost);
+    # the OI-34 flown I-load parks both slots off screen at (400,400), so there is nothing to copy -- put each on the new curve at its own X
+    # (past the curve's last vertex the last segment is extended)
+    for idx, y, x in ((5, 147, 359), (7, 61, 275)):
+        cell("CGZV_TRAJ_CHAR_VEC(%d).Y" % idx, 0xF0DE + 2 * idx, float(y), float(round(nominal_y(x))))
     cell("CGZV_R2_Y_BIAS_PASS", C.TRAJ_BIAS_ADDR, C.TRAJ_BIAS_WAS, Y_BIAS_FLOWN, flat=False)   # a different block
     return out
 
@@ -104,7 +115,7 @@ def main():
     BIAS_DELTA, BIAS_BLOCK = locate(F, [bias >> 16, bias & 0xFFFF], C.TRAJ_BIAS_ADDR)
     spec = {"flight": "STS-117, Atlantis (OI-30.17)",
             "notes": ["The TRAJ page's corridor (CGZV_VECTOR_SEG_BEG/END) and symbol bias (CGZV_R2_Y_BIAS_PASS), ledger #404: STS-134's flown OI-34 I-load carried by variable name (OI34_BEG/END, Y_BIAS_FLOWN); made by tools/make_sts117_traj_reconfig.py.",
-                      "The -RTLS and -GO labels keep the earlier calibration (Y' = TRAJ_A Y + TRAJ_B).  STS-117's own I-load is not in our sources."],
+                      "The -RTLS and -GO label slots are set on the nominal curve at their X (interpolated, the OI-34 flown I-load parks them off screen).  STS-117's own I-load is not in our sources."],
             "cells": cells()}
     json.dump(spec, open(a.o, "w"), indent=1)
     print("wrote", a.o, len(spec["cells"]), "cells")
