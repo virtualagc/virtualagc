@@ -343,6 +343,9 @@ class Manager(object):
         self._rtCount = {"save": 0, "resume": 0}
         self._rtStart = {}
         self.rt = tk.StringVar(value=self._rt_text())
+        # THE THIRD STATUS LINE: where the last layout restored put the picture (windowLayout.layout_bounds).  A message from a button gives the
+        # first line back after a few seconds, too few to read four numbers and a size; this one stays until another layout is restored.
+        self.extent = tk.StringVar(value="Layout bounds: (no layout restored yet)")
         self._busy = self._busyText = None      # the "please wait" modal
         self._busyPending = False
 
@@ -499,6 +502,9 @@ class Manager(object):
                  anchor="w", justify="left", width=1
                  ).pack(fill="x", padx=pad(10), pady=(pad(6), 0))
         tk.Label(bar, textvariable=self.rt, bg=C_STATUS, fg=C_STATUS_FG,
+                 anchor="w", justify="left", width=1
+                 ).pack(fill="x", padx=pad(10), pady=(pad(2), 0))
+        tk.Label(bar, textvariable=self.extent, bg=C_STATUS, fg=C_STATUS_FG,
                  anchor="w", justify="left", width=1
                  ).pack(fill="x", padx=pad(10), pady=(pad(2), pad(6) + BOTTOM_MARGIN))
         root.bind_all("<Control-q>", lambda _e: root.quit())
@@ -907,7 +913,10 @@ class Manager(object):
             try:                      # where the picture is: every window the layout shows at some time (minimised ones, this manager and the Portview Controls left out)
                 b = windowLayout.layout_bounds(path)
                 if b:
-                    self.say("Layout: " + windowLayout.bounds_text(b))
+                    self.extent.set("Layout bounds: " + windowLayout.bounds_text(b).replace("\n", "  "))
+                    print("manager: Layout: " + windowLayout.bounds_text(b), flush=True)
+                else:
+                    self.extent.set("Layout bounds: no window with a place in this layout")
             except (OSError, ValueError):
                 pass
         self._window_work(work, done)
