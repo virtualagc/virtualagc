@@ -40,7 +40,8 @@ SRB_IGN = datetime.datetime(1997, 1, 12, 9, 27, 22, 984000, tzinfo=UTC)
 ET_SEP = datetime.datetime(1997, 1, 12, 9, 36, 14, tzinfo=UTC)
 OMS2_TIG = datetime.datetime(1997, 1, 12, 10, 10, 23, 300000, tzinfo=UTC)
 # a flight-day start: the vehicle's clock starts 5,187.99 s before SRB ignition on STS-134 and 135
-CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99)
+COUNT_LEAD_S = 130.0              # the clock starts this much earlier since the CRT timer and MET adjust moved into the IMU phase (ledger #426), so COUNT still starts at T-19:40
+CLOCK_START = SRB_IGN - datetime.timedelta(seconds=5187.99 + COUNT_LEAD_S)
 # Space Shuttle Missions Summary, Appendix A-6 (pdf page 278), STS-81 row: orbiter 250,167 lb at SRB ignition (242,178 at
 # insertion; landing 215,337), ET 1,663,879 lb and SRBs 1,298,753 (left, the row) and 1,298,212 lb (right, the row beneath) at SRB
 # ignition, shuttle total 4,511,011 = their sum.  vehdyn gives both boosters one weight: the mean (until 2026-12-07 the left's for
@@ -349,6 +350,7 @@ def main():
               "oms2_dtig": round((OMS2_TIG - ET_SEP).total_seconds(), 1), "oms2_hp": OMS2_HP_OSC, "oms2_ha": OMS2_HA_OSC, "apsis_eq": True, "oms2_ahead": OMS2_AHEAD,
               "orbiter_kg": round(a.orbiter_lb * 0.45359237),
               "reuplink_ops": "11,13,14,39,96",
+              "timer_in_imu": True,       # the CRT countdown timer and MET adjust are set in the prelaunch scenarios (the IMU phase), not in COUNT (ledger #426)
               "env": {"YAGPC_VEHDYN_ET_INERT_LB": "66353", "YAGPC_VEHDYN_SSME_ISP": "453.18", "YAGPC_VEHDYN_SRB_PC50_S": "120.41", "YAGPC_VEHDYN_FUEL_BIAS_LB": "884",
                       "YAGPC_VEHDYN_SOUNDING": CAPE_SOUNDING, "YAGPC_SSME_K104": "104",
                       "YAGPC_VEHDYN_SRB_ISP": "268.6", "YAGPC_VEHDYN_SRB_IAT": "296.885",

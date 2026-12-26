@@ -87,7 +87,7 @@ import pilotmode      # noqa: E402
 import abort_sites    # noqa: E402
 import oi30_addr      # noqa: E402
 
-EPOCH = "2011-05-16T11:30:00"
+EPOCH = "2011-05-16T11:27:50"          # was 11:30:00; 130 s earlier since the CRT timer and MET adjust moved into the IMU phase (ledger #426)
 
 # THE GROUND'S "GMT OF PREDICTED LIFTOFF" IS NOT T-0.  PASS's RSLS starts the
 # main engines when the countdown (GMT - GMTLO) passes CGSV_T_SSME_ST, -3.8 s,
@@ -106,6 +106,7 @@ OMS2_DTIG = 1695.0
 # any of these keys; "t0" and "gmtlo" as [day, h, m, s]; "env" extra
 # environment for the vehicle, e.g. vehdyn's YAGPC_VEHDYN_ET_LB)
 FL = {"name": "sts134", "dolilu": "sts134-dolilu.json", "rnp": [2011, 136],
+      "timer_in_imu": True,           # the CRT countdown timer and MET adjust are set in the prelaunch scenarios (the IMU phase), as the ground does (ledger #426)
       "orbiter_kg": 121912, "oms2_hp": 124.3, "oms2_ha": 175.8,
       # the day's air and wind for the truth (vehdyn); the same sounding
       # makes the DOLILU's wind table (message 11).  A flight file's
@@ -917,7 +918,7 @@ class Flight:
     def crt_timer_and_met(self):
         """THE CRT COUNTDOWN TIMER AND THE MET ADJUST (SPEC 2 on the OPS 9 TIME display).  The ground does these hours before the count (the T-3:00 hold's
         CRT Countdown Timer Setup), so a flight with \"timer_in_imu\" does them at the start of the IMU phase, in the prelaunch scenarios, and its
-        launch scenario finds them done; the others (STS-134, STS-81) do them in COUNT, as before."""
+        launch scenario finds them done (every mission's flight now has it: STS-117 first, then STS-134 and STS-81); a flight file without it does them in COUNT."""
         # LEDGER #377 (corrected 2026-12-17): the CRT timer was left out on OI-30 because every ascent restored from the COUNT capture with it
         # ended with ~200 arcsec of platform misalignment.  The timer was innocent: its steps (and the MET adjust) cost 20-35 s, and on this
         # tape OPS 101 PRO has to be keyed before about T-1161 s -- a no-timer run keyed 0.2 s later gave the same error (0.06 deg against 0.02 at
