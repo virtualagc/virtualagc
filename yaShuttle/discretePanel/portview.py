@@ -2097,9 +2097,12 @@ class FineEarth(object):
         """Any pictures or converted quarters at all."""
         return any(os.path.isdir(os.path.join(CACHE, "bm500", d)) for d in ("raw", "bc1q"))
 
+    LIGHTS_MIB = 4 * 85.0                   # what the city lights' four quarters take (FineLights), set aside out of this layer's room
+
     def _reserve_mib(self):
-        """Video memory to leave for another layer's tiles."""
-        return 0.0
+        """Video memory to leave for another layer's tiles: the city lights' (when there are any to show), which matter more at night than this layer's
+        farthest quarters do."""
+        return self.LIGHTS_MIB if os.environ.get("NSTS_PORTVIEW_NIGHT500", "auto") != "off" and FineLights.files_here() else 0.0
 
     def _any(self, month):
         """Pictures or quarters for this month (or whatever this layer is keyed by)."""
@@ -2324,7 +2327,8 @@ class FineLights(FineEarth):
         self.day = day                          # the Blue Marble's layer: its quarters are counted out of the video memory first
 
     def _reserve_mib(self):
-        return self.day.max_layers * self.day.SPARE_MIB if self.day is not None and self.day.on else 0.0
+        """The room was set aside out of the Blue Marble's (and the card's free memory is read after its array is made)."""
+        return -self.LIGHTS_MIB if self.day is not None and self.day.on else 0.0
 
     def path(self, month, piece):
         return os.path.join(CACHE, "bm500", "nl", "nl500_%s%d.bm5" % self.tile_of(piece))
@@ -2333,8 +2337,12 @@ class FineLights(FineEarth):
     def source(month, tile):
         return os.path.join(CACHE, "nightlights500", "BlackMarble_2016_%s_gray.jpg" % tile)
 
-    def _files_here(self):
+    @staticmethod
+    def files_here():
         return os.path.isdir(os.path.join(CACHE, "nightlights500")) or os.path.isdir(os.path.join(CACHE, "bm500", "nl"))
+
+    def _files_here(self):
+        return self.files_here()
 
     def _any(self, month):
         return any(os.path.exists(self.source(0, t)) or os.path.exists(os.path.join(CACHE, "bm500", "nl", "nl500_%s0.bm5" % t)) for t in self.TILES)
