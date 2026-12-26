@@ -153,7 +153,13 @@ WM.MISSIONS[:] = SAVED
 S81 = WM.mission("sts81")
 check(len(S81["combos"]) == 1 and WM.passes(S81) == [("OI340700", "OI-34 (OI340700)")], "STS-81 has its OI-34 combination")
 W.use_combo(S81, S81["combos"][0])
-check(W.ORDER == ["ipl", "prelaunch", "launch", "tal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: no RTLS, no return coast")
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS, no return coast")
+_o = W.defaults_for(W.SCENARIOS["rtls"])
+_argv, _env = W.build("rtls", dict(W.SCENARIOS["rtls"]), _o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+check(_argv[_argv.index("--abort") + 1] == "RTLS" and "--flight" in _argv and _env.get("FLY_NO_GPS") == "1" and _env.get("FLY_TACAN") == "1",
+      "STS-81 RTLS: STS-81's flight file, TACAN and no GPS")
+check(W.SCENARIOS["rtls"]["snap"] == "ST6-prelaunch-S81/sts081-imu" and W.SCENARIOS["rtls"]["env_sites"] == "ksc-navaids-tacan.txt"
+      and os.path.isfile(os.path.join(W.SITES, "ksc-navaids-tacan.txt")), "STS-81 RTLS starts from the STS-81 pre-launch snapshot and has its KSC navaids")
 check(W.menu_text("tal").startswith("Transoceanic") and W.menu_text("landing").startswith("Deorbit"), "short menu names")
 check([t["name"] for t in W.TIERS] == ["S81-whole", "S81-no16", "S81-no136", "OPS0"] and all(len(t["sha"]) == 64 for t in W.TIERS), "four tiers")
 o = W.defaults_for(W.SCENARIOS["tal"])

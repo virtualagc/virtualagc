@@ -51,7 +51,7 @@ COMBOS = [
         "tiers": TIERS, "ops0": TIERS[3],
         "snapshot_archive": "STS81-OI34-snapshots.7z", "snapshot_folder": "STS81-OI34-snapshots", "snapshot_index": "STS81-OI34-snapshot-index.json",
         "settings_prefix": "sts081:", "run_prefix": "sts081-",
-        "order": ["ipl", "prelaunch", "launch", "tal", "coast", "rendezvous", "undock", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,
         "scenarios": {
             "ipl": {"args": ["--flight", FLIGHT], "title": "IPL: load the flight software from the tape, one GPC to OPS 9 (needs no snapshot)",
@@ -60,7 +60,12 @@ COMBOS = [
                           "need": "prelaunch", "title": "Pre-launch: the day-of-launch uplink and IMU alignment, on the pad"},
             "launch": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink"], "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu",
                        "title": "Launch and ascent, from OPS 101 (the countdown from T-19 minutes) to orbit"},
-            "rtls": None,
+            # NOT YET FLOWN (2026-12-26): STS-134's RTLS recipe with STS-81's navigation -- TACAN and the KSC MLS, no GPS (OV-104 had none), as the TAL's
+            "rtls": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "RTLS", "--land-time", "1800"],
+                     "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "ksc-navaids-tacan.txt",
+                     "env": {"FLY_NO_GPS": "1", "FLY_TACAN": "1", "FLY_NWS": "1"},
+                     "title": "Return to launch site: a main engine fails during ascent, the crew aborts, and lands at KSC, with TACAN and MLS and no GPS",
+                     "note": "Fly the whole abort, from the count to the wheels stopped.  STS-81 had no GPS: the navigation is TACAN and the KSC MLS."},
             "tal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "TAL", "--abort-site", "BEN", "--land-time", "1800"],
                     "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "sts081-ben118-mls-navaids.txt",
                     "navaids_fixed": True, "site_default": "BEN",
