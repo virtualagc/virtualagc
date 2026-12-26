@@ -96,6 +96,7 @@ on a Mac) quits -- nothing else does, so a stray key can't close the views.
 import argparse
 import importlib.util
 import ctypes
+import json
 import math
 import os
 import shutil
@@ -2448,7 +2449,7 @@ class Resources(object):
                                "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uSeaH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
-                               "uBm", "uBmAny", "uBmLayer", "uNl", "uNlAny", "uNlLayer")
+                               "uBm", "uBmAny", "uBmLayer", "uNl", "uNlAny", "uNlLayer", "uOsm", "uOsmBox")
         self.earthPlainProg = compile_program(FULLSCREEN_VS, EARTH_PLAIN_FS)
         self.earthPlainU = uniforms(self.earthPlainProg, "uCamToEF", "uOrigin", "uTan")
         self.transTex = make_lut_texture(transmittance_table())
@@ -2456,6 +2457,16 @@ class Resources(object):
                                     load_rgb(NIGHTLIGHTS) if os.path.exists(NIGHTLIGHTS)
                                     else np.zeros((2, 4, 3), np.uint8))
         self.waterTex = upload("water mask", make_mask_texture, load_gray(WATERMASK))
+        # PROTOTYPE: night lights near a site from OpenStreetMap (roads, land use, street lamps), normalised to Black Marble's 500 m radiance:
+        # cache/osmlights/NAME.png (8-bit grey, display-referred, equirectangular) and NAME.json (its west/east/south/north in degrees).  One site.
+        self.osmTex, self.osmBox = 0, (0.0, 0.0, 0.0, 0.0)
+        _osm = os.path.join(CACHE, "osmlights", "ksc-lights")
+        if os.environ.get("NSTS_PORTVIEW_OSMLIGHTS", "on") != "off" and os.path.exists(_osm + ".png") and os.path.exists(_osm + ".json"):
+            _j = json.load(open(_osm + ".json"))
+            self.osmTex = upload("OSM night lights", make_mask_texture, load_gray(_osm + ".png"))
+            self.osmBox = (_j["west"], _j["east"], _j["south"], _j["north"])
+            GL.glBindTexture(GL.GL_TEXTURE_2D, self.osmTex)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
         self.ringTex = []
         if self.site is not None and not self.site.bare:
             for k, img in enumerate(self.site.images):
@@ -3013,7 +3024,9 @@ uniform int uBmAny;                 // any resident at all
 uniform int uBmLayer[32];
 uniform sampler2DArray uNl;         // the 500 m city lights quarter tiles resident (FineLights), a layer each
 uniform int uNlAny;
-uniform int uNlLayer[32];           // as uBmLayer           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
+uniform int uNlLayer[32];           // as uBmLayer
+uniform sampler2D uOsm;             // night lights from OpenStreetMap near a site (prototype): 8-bit grey, display-referred
+uniform vec4 uOsmBox;               // its west, east, south, north in degrees; east = west when there is none           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
 uniform float uFloodCd, uFloodExp, uFloodGain;
@@ -3148,6 +3161,20 @@ vec3 nlFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
     vec2 scale = vec2(8.0, 4.0);
     vec3 f = textureGrad(uNl, vec3(uv, float(layer)), gx * scale, gy * scale).rgb;
     return mix(f, coarse, smoothstep(0.8, 1.25, cpp));
+}
+
+// OpenStreetMap's lights where there are any (the picture was made to carry Black Marble's own radiance at 500 m, so it replaces it), fading out over 1 km at its edge.
+vec3 osmLights(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
+    if (uOsmBox.y <= uOsmBox.x) return coarse;
+    float lonD = degrees(lon), latD = degrees(lat);
+    float inside = min(min(lonD - uOsmBox.x, uOsmBox.y - lonD), min(latD - uOsmBox.z, uOsmBox.w - latD));
+    if (inside <= 0.0) return coarse;
+    vec2 uv = vec2((lonD - uOsmBox.x) / (uOsmBox.y - uOsmBox.x), (uOsmBox.w - latD) / (uOsmBox.w - uOsmBox.z));
+    vec2 sc = vec2(360.0 / (uOsmBox.y - uOsmBox.x), 180.0 / (uOsmBox.w - uOsmBox.z));
+    float g = textureGrad(uOsm, uv, gx * sc, gy * sc).r;
+    vec3 c = clamp(vec3(g) * vec3(1.111, 1.016, 0.875), 0.0, 1.0);             // the warm white of the other lights maps (convert_bm500.py LIGHTS_TINT)
+    vec3 f = pow(c, vec3(2.2));                                                // display-referred to linear
+    return mix(coarse, f, smoothstep(0.0, 0.01, inside));
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
@@ -3406,7 +3433,7 @@ void main() {
     gy.x -= round(gy.x);
     vec3 albedo = earthSample(uDay, uv, gx, gy);
     albedo = bmFine(albedo, lon, lat, gx, gy);
-    vec3 lights = nlFine(earthSample(uNight, uv, gx, gy), lon, lat, gx, gy);
+    vec3 lights = osmLights(nlFine(earthSample(uNight, uv, gx, gy), lon, lat, gx, gy), lon, lat, gx, gy);
     float water = textureGrad(uWater, uv, gx, gy).r;
     albedo = siteImagery(albedo, lon, lat, uCamEnu + uEfToEnu * rel, water);
     if (disc < 0.0) discard;                       // misses the atmosphere
@@ -4076,6 +4103,11 @@ class EarthLayer(object):
             GL.glUniform1f(U["uPadExp"], PAD_LAMP_EXP)
         res.fine.bind(U)
         res.nfine.bind(U)
+        GL.glActiveTexture(GL.GL_TEXTURE0 + 18)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, res.osmTex if res.osmTex else res.waterTex)
+        GL.glUniform1i(U["uOsm"], 18)
+        GL.glUniform4f(U["uOsmBox"], *res.osmBox)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
         for unit_, name, tex in ((0, "uDay", res.earthDayTex), (1, "uNight", res.earthNightTex),
                                  (2, "uTrans", res.transTex), (3, "uWater", res.waterTex)):
             GL.glActiveTexture(GL.GL_TEXTURE0 + unit_)
