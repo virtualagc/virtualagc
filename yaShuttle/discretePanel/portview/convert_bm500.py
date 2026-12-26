@@ -2,12 +2,17 @@
 """Convert NASA's 500 m Blue Marble pictures into the textures portview streams onto the graphics card.
 
     convert_bm500.py [--month N] [--tiles A1,B1,...] [--jobs N]
+    convert_bm500.py --lights [--tiles A1,B1,...] [--jobs N]
 
 The pictures are distributed as NASA publishes them, one archive per month (portview-bm500-MM.7z, about 360 MB): eight JPEGs of 21600 x 21600
 pixels (A1 B1 C1 D1 across the northern hemisphere from 180 W, A2 B2 C2 D2 across the southern) in cache/bm500/raw/.  Each becomes four
 quarters of 10800 x 10800 with their mipmaps, compressed to BC1 (S3TC, which every desktop graphics card takes; quarters because many take no
 texture wider than 16384), in cache/bm500/bc1q/ -- about 310 MB a tile, 2.4 GB a month.  It is done once: a finished quarter is never made
 again.  portview.py starts this by itself for the month it needs; it can also be run by hand, e.g. before a flight.
+
+--lights does the same for NASA's Black Marble 2016 at 500 m, the city lights by night: the eight greyscale pictures (21600 x 21600, the same
+tiling as the Blue Marble's, 15 arc seconds a pixel) in cache/nightlights500/ become quarters in cache/bm500/nl/, tinted the warm white of the
+3 km map portview has always used (so the two join without a seam) and compressed the same way.  portview starts it by itself.
 
 Needs numpy and Pillow, no graphics card.
 
@@ -29,6 +34,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache", "bm500")
 RAW = os.path.join(CACHE, "raw")
 OUT = os.path.join(CACHE, "bc1q")
+LIGHTS_RAW = os.path.join(HERE, "cache", "nightlights500")     # NASA's BlackMarble_2016_<tile>_gray.jpg
+LIGHTS_OUT = os.path.join(CACHE, "nl")                         # the quarters: nl500_<tile><q>.bm5 (month 0 stands for the lights below)
+# The 3 km lights portview has always used are warm white, R:G:B = 1 : 0.917 : 0.788 where bright (measured on cache/nightlights.jpg).  A grey value
+# g becomes that colour with the same mean of the three channels, so a 500 m pixel and the 3 km pixel that averages it agree.
+LIGHTS_TINT = np.array([1.0, 0.917, 0.788], np.float32) * 3.0 / (1.0 + 0.917 + 0.788)
 TILES = ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")
 BC1_SRGB = 0x8C4C                    # GL_COMPRESSED_SRGB_S3TC_DXT1_EXT
 QUARTER_BYTES = 8 * 10800 * 10800 // 16 * 4 // 3       # one output file, about
@@ -36,11 +46,15 @@ STRIP = 512                          # pixel rows worked at a time
 
 
 def source_path(month, tile):
+    if month == 0:
+        return os.path.join(LIGHTS_RAW, "BlackMarble_2016_%s_gray.jpg" % tile)
     return os.path.join(RAW, "world.2004%02d.3x21600x21600.%s.jpg" % (month, tile))
 
 
 def quarter_path(month, tile, q):
     """Quarter q of a tile: 0 north-west, 1 north-east, 2 south-west, 3 south-east."""
+    if month == 0:
+        return os.path.join(LIGHTS_OUT, "nl500_%s%d.bm5" % (tile, q))
     return os.path.join(OUT, "bm500_%02d_%s%d.bm5" % (month, tile, q))
 
 
@@ -190,7 +204,11 @@ def convert_tile(job):
                 if not os.path.exists(quarter_path(month, tile, q)):
                     x, y = (q % 2) * half, (q // 2) * half
                     with img.crop((x, y, x + half, y + half)) as part:
-                        a = np.asarray(part if part.mode == "RGB" else part.convert("RGB"))
+                        if month == 0:                # the lights: a grey picture, tinted
+                            g = np.asarray(part.convert("L"), np.float32)
+                            a = np.clip(np.rint(g[:, :, None] * LIGHTS_TINT), 0, 255).astype(np.uint8)
+                        else:
+                            a = np.asarray(part if part.mode == "RGB" else part.convert("RGB"))
                     write_quarter(a, quarter_path(month, tile, q))
                     del a
     except Exception as e:                    # noqa: one tile's failure is reported and the others carry on
@@ -214,9 +232,9 @@ def pid_alive(pid):
     return True
 
 
-def take_lock():
+def take_lock(out=None):
     """True if no other conversion is running (a lock left by a dead one is taken over)."""
-    path = os.path.join(OUT, "converting.pid")
+    path = os.path.join(out or OUT, "converting.pid")
     try:
         with open(path) as f:
             other = int(f.read().strip())
@@ -254,26 +272,28 @@ def main():
         return detach([a for a in sys.argv[1:] if a != "--detach"])
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--month", type=int, help="1-12 (default: every month whose pictures are here)")
+    ap.add_argument("--lights", action="store_true", help="the 500 m Black Marble city lights instead of a Blue Marble month")
     ap.add_argument("--tiles", default=",".join(TILES), help="which, and in what order (default all eight)")
     ap.add_argument("--jobs", type=int, default=default_jobs(), help="tiles converted at once (default %(default)s; each takes 3 to 4.5 GB of memory)")
     a = ap.parse_args()
-    months = [a.month] if a.month else range(1, 13)
+    months = [0] if a.lights else [a.month] if a.month else range(1, 13)
+    out_dir = LIGHTS_OUT if a.lights else OUT
     jobs = [(m, t) for m in months for t in a.tiles.split(",") if os.path.exists(source_path(m, t)) and not tile_converted(m, t)]
     if not jobs:
         print("convert_bm500: nothing to convert", flush=True)
         return 0
-    os.makedirs(OUT, exist_ok=True)
-    need, free = 4 * len(jobs) * QUARTER_BYTES, shutil.disk_usage(OUT).free
+    os.makedirs(out_dir, exist_ok=True)
+    need, free = 4 * len(jobs) * QUARTER_BYTES, shutil.disk_usage(out_dir).free
     if free < need + 2 ** 30:
         print("convert_bm500: %.1f GB of disk needed and %.1f GB free; nothing converted" % (need / 1e9, free / 1e9), flush=True)
         return 1
-    if not take_lock():
+    if not take_lock(out_dir):
         print("convert_bm500: another conversion is already running", flush=True)
         return 0
-    for f in os.listdir(OUT):                  # half-made files of a conversion that was stopped
+    for f in os.listdir(out_dir):              # half-made files of a conversion that was stopped
         if ".tmp" in f:
             try:
-                os.unlink(os.path.join(OUT, f))
+                os.unlink(os.path.join(out_dir, f))
             except OSError:
                 pass
     if hasattr(os, "nice"):
@@ -287,7 +307,7 @@ def main():
                 print("convert_bm500: %d/%d tile %s %s" % (n, len(jobs), name, "FAILED: " + err if err else "in %.0f s" % secs), flush=True)
     finally:
         try:
-            os.unlink(os.path.join(OUT, "converting.pid"))
+            os.unlink(os.path.join(out_dir, "converting.pid"))
         except OSError:
             pass
     print("convert_bm500: done in %.0f s%s" % (time.time() - t0, ", %d failed" % failed if failed else ""), flush=True)

@@ -186,6 +186,8 @@ def optional_missing(here):
            if not have(f)]
     if not any(f.startswith("bluemarble_") for d in dirs if os.path.isdir(d) for f in os.listdir(d)):
         out.append("the Blue Marble Earth")
+    if not have(os.path.join("nightlights500", "BlackMarble_2016_A1_gray.jpg")):
+        out.append("the 500 m city lights")
     if not have(os.path.join("sites", "zza", "ring.json")):
         out.append("the other sites' imagery")
     return out
@@ -2010,6 +2012,12 @@ class FineEarth(object):
     NSTS_PORTVIEW_BM500=off, nothing changes.  Where the resolution matters (the pixel a few hundred metres across, under the track) the
     quarter is used; toward the horizon, where a pixel is kilometres, its mipmaps are the coarse map's equal."""
     UNIT = 16
+    WHAT = "500 m Blue Marble"
+    ENV = "NSTS_PORTVIEW_BM500"             # off | on | auto, and ENV_TILES the most quarter tiles on the GPU (in tiles of four)
+    ENV_TILES = "NSTS_PORTVIEW_BM500_TILES"
+    UNIFORMS = ("uBm", "uBmAny", "uBmLayer")
+    SPARE_MIB = 85.0                        # video memory a quarter takes (BC1, 10800 square, mipmapped, plus its share of the rest)
+    MOST = 16                               # quarters at once, at the most, when the card says how much memory it has
     PIECES = 32                             # the quarters: 8 columns x 4 rows, 45 degrees square
     BAND_BYTES = 24 * 2 ** 20
     REACH = 2200e3 / 6371e3
@@ -2047,9 +2055,9 @@ class FineEarth(object):
 
     def _decide(self):
         self.on = False
-        if os.environ.get("NSTS_PORTVIEW_BM500", "auto") == "off" or (TEXTURES['mode'] == 'reduced' and not TEXTURES.get('fine') and os.environ.get("NSTS_PORTVIEW_BM500") != "on"):
+        if os.environ.get(self.ENV, "auto") == "off" or (TEXTURES['mode'] == 'reduced' and not TEXTURES.get('fine') and os.environ.get(self.ENV) != "on"):
             return
-        if not any(os.path.isdir(os.path.join(CACHE, "bm500", d)) for d in ("raw", "bc1q")):
+        if not self._files_here():
             return
         try:
             exts = {GL.glGetStringi(GL.GL_EXTENSIONS, i).decode() for i in range(GL.glGetIntegerv(GL.GL_NUM_EXTENSIONS))}
@@ -2058,32 +2066,48 @@ class FineEarth(object):
             return
         why = bm500_unusable(exts, largest)
         if why:
-            print("portview: no 500 m Blue Marble (%s)" % why)
+            print("portview: no %s (%s)" % (self.WHAT, why))
             return
         self.storage = "GL_ARB_texture_storage" in exts
-        n = 4 * int(os.environ.get("NSTS_PORTVIEW_BM500_TILES", "0"))
+        n = 4 * int(os.environ.get(self.ENV_TILES, "0"))
         free_mib = -1.0
         if not n:
-            n = 6
+            n = min(6, self.MOST)
             if "GL_NVX_gpu_memory_info" in exts:
                 try:
                     free_mib = GL.glGetIntegerv(0x9049) / 1024.0                   # CURRENT_AVAILABLE_VIDMEM_NVX, KiB
-                    n = int(min(16, (free_mib - 1200.0) // 85.0))            # none when the room is not there: paging a quarter in every frame is worse than the ordinary map
+                    n = int(min(self.MOST, (free_mib - 1200.0 - self._reserve_mib()) // self.SPARE_MIB))            # none when the room is not there: paging a quarter in every frame is worse than the ordinary map
                 except Exception:
                     pass
-        if TEXTURES['mode'] == 'full' and os.environ.get("NSTS_PORTVIEW_BM500") != "on" and "GL_NVX_gpu_memory_info" in exts:
+        if TEXTURES['mode'] == 'full' and os.environ.get(self.ENV) != "on" and "GL_NVX_gpu_memory_info" in exts:
             try:
                 if GL.glGetIntegerv(0x9047) / 1024.0 < 6000.0:           # GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX: the full textures leave no room for a tile
-                    print("portview: no 500 m Blue Marble beside the full textures on this card (use the default, or NSTS_PORTVIEW_BM500=on to force it)")
+                    print("portview: no %s beside the full textures on this card (use the default, or %s=on to force it)" % (self.WHAT, self.ENV))
                     return
             except Exception:
                 pass
         if n < 1:
-            print("portview: no 500 m Blue Marble (%.0f MiB of video memory free)" % free_mib)
+            print("portview: no %s (%.0f MiB of video memory free)" % (self.WHAT, free_mib))
             return
         self.max_layers = min(n, self.PIECES)
         self.on = True
-        print("portview: the 500 m Blue Marble will be streamed in (up to %d quarter tiles on the GPU)" % self.max_layers)
+        print("portview: the %s will be streamed in (up to %d quarter tiles on the GPU)" % (self.WHAT, self.max_layers))
+
+    def _files_here(self):
+        """Any pictures or converted quarters at all."""
+        return any(os.path.isdir(os.path.join(CACHE, "bm500", d)) for d in ("raw", "bc1q"))
+
+    def _reserve_mib(self):
+        """Video memory to leave for another layer's tiles."""
+        return 0.0
+
+    def _any(self, month):
+        """Pictures or quarters for this month (or whatever this layer is keyed by)."""
+        return any(os.path.exists(self.source(month, t)) or os.path.exists(os.path.join(CACHE, "bm500", "bc1q", "bm500_%02d_%s0.bm5" % (month, t)))
+                   for t in self.TILES)
+
+    def _none_text(self, month):
+        return "no 500 m pictures for month %d (portview-bm500-%02d.7z): the ordinary map" % (month, month)
 
     def _convert(self, month, order):
         """Start portview/convert_bm500.py for this month's pictures not yet converted, nearest first.  It runs on its own and outlives the
@@ -2134,9 +2158,8 @@ class FineEarth(object):
             self.tiles.clear()
             self.free = list(range(self.max_layers)) if self.tex is not None else []
             self.month = month
-            if not any(os.path.exists(self.source(month, t)) or os.path.exists(os.path.join(CACHE, "bm500", "bc1q", "bm500_%02d_%s0.bm5" % (month, t)))
-                       for t in self.TILES):
-                print("portview: no 500 m pictures for month %d (portview-bm500-%02d.7z): the ordinary map" % (month, month))
+            if not self._any(month):
+                print("portview: " + self._none_text(month))
         lon = math.degrees(math.atan2(o_ef[1], o_ef[0]))
         lat = math.degrees(math.atan2(o_ef[2], math.hypot(o_ef[0], o_ef[1])))
         if os.environ.get("NSTS_PORTVIEW_BM500_LOG") and time.time() - getattr(self, "_logT", 0.0) > 20.0:
@@ -2175,7 +2198,7 @@ class FineEarth(object):
             fn(piece)
             return True
         except Exception as e:
-            print("portview: the 500 m piece %d failed (%s); the ordinary map there" % (piece, (str(e).splitlines() or [type(e).__name__])[0][:100]))
+            print("portview: the %s piece %d failed (%s); the ordinary map there" % (self.WHAT, piece, (str(e).splitlines() or [type(e).__name__])[0][:100]))
             self.bad.add(piece)
             self._drop(piece)
             return False
@@ -2259,7 +2282,7 @@ class FineEarth(object):
         if t["level"] < 0:
             t["done"] = True
             t["mm"] = None
-            print("portview: 500 m Blue Marble piece %d on the GPU" % piece)
+            print("portview: %s piece %d on the GPU" % (self.WHAT, piece))
 
     def bind(self, U):
         """The array (a one-texel stand-in until there is one: a sampler left on a 2D texture's unit stops the draw) and which layer holds what."""
@@ -2275,10 +2298,74 @@ class FineEarth(object):
                 layers[piece] = t["layer"]
         GL.glActiveTexture(GL.GL_TEXTURE0 + self.UNIT)
         GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, self.tex if self.tex is not None else self.dummy)
-        GL.glUniform1i(U["uBm"], self.UNIT)
-        GL.glUniform1i(U["uBmAny"], int((layers >= 0).any()))
-        GL.glUniform1iv(U["uBmLayer"], self.PIECES, layers)
+        GL.glUniform1i(U[self.UNIFORMS[0]], self.UNIT)
+        GL.glUniform1i(U[self.UNIFORMS[1]], int((layers >= 0).any()))
+        GL.glUniform1iv(U[self.UNIFORMS[2]], self.PIECES, layers)
         GL.glActiveTexture(GL.GL_TEXTURE0)
+
+
+class FineLights(FineEarth):
+    """THE 500 m CITY LIGHTS, OPTIONAL.  NASA's Black Marble 2016 at 500 m (the lights alone, eight greyscale 21600 x 21600 pictures in the Blue
+    Marble's own tiling, cache/nightlights500/, in portview-optional.7z) in place of the 3 km map's smudges wherever a pixel of the view is
+    smaller than the 3 km map's.  Converted once by portview/convert_bm500.py --lights into the same BC1 quarters (cache/bm500/nl/), streamed into
+    ONE array texture by the machinery of the Blue Marble's, nearest first, at most four quarters (a quarter is 45 degrees: the whole view from
+    orbit is within four); the shader (nlFine) uses a quarter once it is complete, the 3 km lights elsewhere and until then.  Not keyed by month.
+    NSTS_PORTVIEW_NIGHT500=off turns it off (=on forces it), NSTS_PORTVIEW_NIGHT500_TILES sets the quarters on the GPU."""
+    UNIT = 17
+    WHAT = "500 m city lights"
+    ENV = "NSTS_PORTVIEW_NIGHT500"
+    ENV_TILES = "NSTS_PORTVIEW_NIGHT500_TILES"
+    UNIFORMS = ("uNl", "uNlAny", "uNlLayer")
+    MOST = 4
+
+    def __init__(self, day=None):
+        FineEarth.__init__(self)
+        self.forced = 0
+        self.day = day                          # the Blue Marble's layer: its quarters are counted out of the video memory first
+
+    def _reserve_mib(self):
+        return self.day.max_layers * self.day.SPARE_MIB if self.day is not None and self.day.on else 0.0
+
+    def path(self, month, piece):
+        return os.path.join(CACHE, "bm500", "nl", "nl500_%s%d.bm5" % self.tile_of(piece))
+
+    @staticmethod
+    def source(month, tile):
+        return os.path.join(CACHE, "nightlights500", "BlackMarble_2016_%s_gray.jpg" % tile)
+
+    def _files_here(self):
+        return os.path.isdir(os.path.join(CACHE, "nightlights500")) or os.path.isdir(os.path.join(CACHE, "bm500", "nl"))
+
+    def _any(self, month):
+        return any(os.path.exists(self.source(0, t)) or os.path.exists(os.path.join(CACHE, "bm500", "nl", "nl500_%s0.bm5" % t)) for t in self.TILES)
+
+    def _none_text(self, month):
+        return "no 500 m city lights (portview-optional.7z has them; or portview/fetch_assets.py): the 3 km map"
+
+    def _convert(self, month, order):
+        if month in self.converted or (self.converter is not None and self.converter.poll() is None):
+            return
+        tiles = []
+        for piece in order:
+            tile = self.tile_of(piece)[0]
+            if tile in tiles or not os.path.exists(self.source(0, tile)):
+                continue
+            if not all(os.path.exists(os.path.join(CACHE, "bm500", "nl", "nl500_%s%d.bm5" % (tile, q))) for q in range(4)):
+                tiles.append(tile)
+        self.converted.add(month)
+        if not tiles:
+            return
+        os.makedirs(os.path.join(CACHE, "bm500"), exist_ok=True)
+        log = os.path.join(CACHE, "bm500", "convert-lights.log")
+        try:
+            with open(log, "a") as out:
+                self.converter = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "portview", "convert_bm500.py"), "--lights",
+                                                   "--tiles", ",".join(tiles)] + (["--detach"] if os.name == "nt" else []),
+                                                  stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as e:
+            print("portview: cannot start the 500 m lights conversion: %s" % e)
+            return
+        print("portview: converting the 500 m city lights %s, once, in the background (a few minutes; progress in %s)" % (", ".join(tiles), log))
 
 
 class Resources(object):
@@ -2353,7 +2440,7 @@ class Resources(object):
                                "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uSeaH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
-                               "uBm", "uBmAny", "uBmLayer")
+                               "uBm", "uBmAny", "uBmLayer", "uNl", "uNlAny", "uNlLayer")
         self.earthPlainProg = compile_program(FULLSCREEN_VS, EARTH_PLAIN_FS)
         self.earthPlainU = uniforms(self.earthPlainProg, "uCamToEF", "uOrigin", "uTan")
         self.transTex = make_lut_texture(transmittance_table())
@@ -2390,6 +2477,7 @@ class Resources(object):
         self.earthDayTex = None
         self.earthMonth = None
         self.fine = FineEarth()
+        self.nfine = FineLights(self.fine)
         self.preloadMonth = None               # the flight's month, loaded in build()
         self.modelProg = compile_program(MODEL_VS, MODEL_FS, MODEL_GS)
         self.modelU = uniforms(self.modelProg, "uRot", "uTrans", "uTan", "uNear", "uFar", "uTex",
@@ -2914,7 +3002,10 @@ uniform sampler2D uDay, uNight, uTrans, uWater;
 uniform float uSunE, uNightGain, uLit, uMoonGain, uNightAmb;
 uniform sampler2DArray uBm;         // the 500 m Blue Marble quarter tiles resident (FineEarth), a layer each
 uniform int uBmAny;                 // any resident at all
-uniform int uBmLayer[32];           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
+uniform int uBmLayer[32];
+uniform sampler2DArray uNl;         // the 500 m city lights quarter tiles resident (FineLights), a layer each
+uniform int uNlAny;
+uniform int uNlLayer[32];           // as uBmLayer           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
 uniform float uFloodCd, uFloodExp, uFloodGain;
@@ -3031,6 +3122,24 @@ vec3 bmFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
     vec2 scale = vec2(8.0, 4.0);                                     // the coarse map's whole 360 x 180 degrees to this quarter
     vec3 f = textureGrad(uBm, vec3(uv, float(layer)), gx * scale, gy * scale).rgb;   // one trilinear fetch: no bicubic on the fine map (its texel is 417 m)
     return mix(f, coarse, smoothstep(0.8, 1.25, cpp));              // fades in over the coarse map's magnified range: no seam
+}
+
+// The 500 m city lights where their quarter tile is resident, the 3 km map (uNight) elsewhere.  The same lookup as bmFine, against the night map's size.
+vec3 nlFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
+    if (uNlAny == 0) return coarse;
+    float lonD = degrees(lon) + 180.0;
+    float fromN = 90.0 - degrees(lat);
+    int col = int(clamp(floor(lonD / 45.0), 0.0, 7.0));
+    int row = int(clamp(floor(fromN / 45.0), 0.0, 3.0));
+    int layer = uNlLayer[row * 8 + col];
+    if (layer < 0) return coarse;
+    vec2 csize = vec2(textureSize(uNight, 0));
+    float cpp = max(length(gx * csize), length(gy * csize));        // texels of the 3 km map a pixel spans
+    if (cpp > 1.25) return coarse;                                   // nothing to add from above that
+    vec2 uv = vec2((lonD - 45.0 * float(col)) / 45.0, (fromN - 45.0 * float(row)) / 45.0);
+    vec2 scale = vec2(8.0, 4.0);
+    vec3 f = textureGrad(uNl, vec3(uv, float(layer)), gx * scale, gy * scale).rgb;
+    return mix(f, coarse, smoothstep(0.8, 1.25, cpp));
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
@@ -3289,7 +3398,7 @@ void main() {
     gy.x -= round(gy.x);
     vec3 albedo = earthSample(uDay, uv, gx, gy);
     albedo = bmFine(albedo, lon, lat, gx, gy);
-    vec3 lights = earthSample(uNight, uv, gx, gy);
+    vec3 lights = nlFine(earthSample(uNight, uv, gx, gy), lon, lat, gx, gy);
     float water = textureGrad(uWater, uv, gx, gy).r;
     albedo = siteImagery(albedo, lon, lat, uCamEnu + uEfToEnu * rel, water);
     if (disc < 0.0) discard;                       // misses the atmosphere
@@ -3870,6 +3979,7 @@ class EarthLayer(object):
         o_s = o_ef * np.array([1.0, 1.0, EARTH_A / EARTH_B])
         res.site_tick(o_ef, fs)
         res.fine.tick(o_ef, res.earthMonth)
+        res.nfine.tick(o_ef, 0)
         site = res.site
         # The ground's heights near the site, while the eye is within ~60 km
         # of the ground there (from higher, the relief is a few pixels).
@@ -3957,6 +4067,7 @@ class EarthLayer(object):
             GL.glUniform1fv(U["uPadCdv"], 8, (pl[2] * PAD_GROUND_GAIN).astype(f32))
             GL.glUniform1f(U["uPadExp"], PAD_LAMP_EXP)
         res.fine.bind(U)
+        res.nfine.bind(U)
         for unit_, name, tex in ((0, "uDay", res.earthDayTex), (1, "uNight", res.earthNightTex),
                                  (2, "uTrans", res.transTex), (3, "uWater", res.waterTex)):
             GL.glActiveTexture(GL.GL_TEXTURE0 + unit_)

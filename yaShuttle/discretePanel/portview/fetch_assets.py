@@ -25,6 +25,8 @@ portview.py loads, and the download deleted unless --keep-downloads.
                     by default (~275 MB to download), or --months.
   nightlights.jpg   NASA Black Marble 2016 (3 km): the city lights alone, its
                     blue moonlit-land base taken out, 8192x4096.
+  nightlights500/   NASA Black Marble 2016 at 500 m: the eight greyscale city-lights pictures (A1..D2, 21600x21600, ~54 MB in all),
+                    which portview converts (portview/convert_bm500.py --lights) into the tiles it streams in near the Earth.
   watermask.png     Where there is water (oceans, seas, lakes; 0-255 by
                     coverage), from the GEBCO bathymetry and elevation maps NASA
                     publishes on Blue Marble's own grid, 8192x4096: for sun
@@ -92,6 +94,11 @@ ELEVATION_URL = ("https://assets.science.nasa.gov/content/dam/science/esd/eo/ima
                  "topography/gebco_08_rev_elev_21600x10800.jpg")
 BLACKMARBLE_URL = ("https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/"
                    "BlackMarble_2016_3km.jpg")
+
+BLACKMARBLE500_URL = ("https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/"
+                      "BlackMarble_2016_%s_gray.jpg")
+BLACKMARBLE500_TILES = ("A1", "B1", "C1", "D1", "A2", "B2", "C2", "D2")
+NIGHTLIGHTS500 = os.path.join(CACHE, "nightlights500")
 
 MILKYWAY = os.path.join(CACHE, "milkyway_8k.npy")
 HIPPARCOS = os.path.join(CACHE, "hipparcos.npy")
@@ -263,6 +270,14 @@ def prepare_bluemarble(month, keep):
         out, quality=92, subsampling=0)
     if not keep:
         os.remove(src)
+
+
+def prepare_nightlights500():
+    """The eight 500 m Black Marble 2016 pictures, as NASA publishes them (greyscale JPEGs: the lights alone).  No conversion here:
+    portview/convert_bm500.py --lights makes what portview streams, on the machine that flies."""
+    os.makedirs(NIGHTLIGHTS500, exist_ok=True)
+    for t in BLACKMARBLE500_TILES:
+        download(BLACKMARBLE500_URL % t, os.path.join(NIGHTLIGHTS500, "BlackMarble_2016_%s_gray.jpg" % t))
 
 
 def prepare_nightlights(keep):
@@ -1923,6 +1938,7 @@ def main():
         prepare_hipparcos(args.keep_downloads)
         prepare_milkyway(args.keep_downloads)
         prepare_nightlights(args.keep_downloads)
+        prepare_nightlights500()
         prepare_watermask(args.keep_downloads)
         for m in months:
             prepare_bluemarble(m, args.keep_downloads)

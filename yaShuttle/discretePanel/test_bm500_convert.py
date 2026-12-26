@@ -39,6 +39,36 @@ class BC1Test(unittest.TestCase):
         self.assertTrue((C.halve(big)[300:] == C.halve(big[600:])).all())
 
 
+class LightsTest(unittest.TestCase):
+    def test_a_grey_lights_tile_becomes_four_tinted_quarters(self):
+        with tempfile.TemporaryDirectory() as d:
+            keep = C.LIGHTS_RAW, C.LIGHTS_OUT
+            C.LIGHTS_RAW, C.LIGHTS_OUT = d, d
+            try:
+                a = np.zeros((64, 64), np.uint8)
+                greys = (200, 80, 40, 0)                                  # NW, NE, SW, SE
+                for q, g in enumerate(greys):
+                    a[32 * (q // 2): 32 * (q // 2) + 32, 32 * (q % 2): 32 * (q % 2) + 32] = g
+                Image.fromarray(a).save(C.source_path(0, "C2"), quality=100)
+                self.assertIsNone(C.convert_tile((0, "C2"))[2])
+                self.assertTrue(C.tile_converted(0, "C2"))
+                self.assertEqual(os.path.basename(C.quarter_path(0, "C2", 3)), "nl500_C23.bm5")
+                for q, g in enumerate(greys):
+                    with open(C.quarter_path(0, "C2", q), "rb") as f:
+                        data = f.read()
+                    w, h, levels, fmt = struct.unpack("<4I", data[4:20])
+                    self.assertEqual((w, h, fmt), (32, 32, C.BC1_SRGB))
+                    n = struct.unpack("<I", data[20:24])[0]
+                    px = decode(data[24:24 + n], 32, 32)[16, 16]
+                    want = np.clip(np.rint(g * C.LIGHTS_TINT), 0, 255)
+                    self.assertLessEqual(np.abs(px - want).max(), 3, (q, px, want))
+                    if g >= 80:
+                        self.assertGreater(px[0], px[1])                   # warm: red over green over blue
+                        self.assertGreater(px[1], px[2])
+            finally:
+                C.LIGHTS_RAW, C.LIGHTS_OUT = keep
+
+
 class TileTest(unittest.TestCase):
     def test_a_tile_becomes_four_quarters_in_the_right_places(self):
         with tempfile.TemporaryDirectory() as d:
