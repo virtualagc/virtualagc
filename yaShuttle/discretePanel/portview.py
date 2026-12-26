@@ -2457,16 +2457,9 @@ class Resources(object):
                                     load_rgb(NIGHTLIGHTS) if os.path.exists(NIGHTLIGHTS)
                                     else np.zeros((2, 4, 3), np.uint8))
         self.waterTex = upload("water mask", make_mask_texture, load_gray(WATERMASK))
-        # PROTOTYPE: night lights near a site from OpenStreetMap (roads, land use, street lamps), normalised to Black Marble's 500 m radiance:
-        # cache/osmlights/NAME.png (8-bit grey, display-referred, equirectangular) and NAME.json (its west/east/south/north in degrees).  One site.
-        self.osmTex, self.osmBox = 0, (0.0, 0.0, 0.0, 0.0)
-        _osm = os.path.join(CACHE, "osmlights", "ksc-lights")
-        if os.environ.get("NSTS_PORTVIEW_OSMLIGHTS", "on") != "off" and os.path.exists(_osm + ".png") and os.path.exists(_osm + ".json"):
-            _j = json.load(open(_osm + ".json"))
-            self.osmTex = upload("OSM night lights", make_mask_texture, load_gray(_osm + ".png"))
-            self.osmBox = (_j["west"], _j["east"], _j["south"], _j["north"])
-            GL.glBindTexture(GL.GL_TEXTURE_2D, self.osmTex)
-            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
+        # NIGHT LIGHTS NEAR THE SITE from OpenStreetMap and Black Marble (portview/osm_lights/osm_lights.py): the current site's lights.png/lights.json,
+        # loaded and dropped with the site (sync_lights); one texture, whichever site the eye is at.
+        self.osmTex, self.osmBox, self._lightsSite = 0, (0.0, 0.0, 0.0, 0.0), None
         self.ringTex = []
         if self.site is not None and not self.site.bare:
             for k, img in enumerate(self.site.images):
@@ -2541,6 +2534,30 @@ class Resources(object):
         self.earthDayTex = upload("Blue Marble", make_earth_texture, load_rgb(bluemarble_path(use)))
         self.earthMonth = month
         print("portview: Blue Marble month %d loaded" % month)
+
+    def sync_lights(self):
+        """The night-lights picture of the site now current (cache/sites/NAME/lights.png and .json), in place of the last site's.  Small enough (about 38 MB
+        at 100 km) to go up in one call, so it does not go through SiteStream."""
+        site = self.site
+        if site is self._lightsSite:
+            return
+        self._lightsSite = site
+        if self.osmTex:
+            GL.glDeleteTextures([self.osmTex])
+        self.osmTex, self.osmBox = 0, (0.0, 0.0, 0.0, 0.0)
+        if site is None or os.environ.get("NSTS_PORTVIEW_OSMLIGHTS", "on") == "off":
+            return
+        meta = os.path.join(site.path, "lights.json")
+        if not os.path.exists(meta):
+            return
+        try:
+            j = json.load(open(meta))
+            self.osmTex = upload("night lights of %s" % site.name, make_mask_texture, load_gray(os.path.join(site.path, j["file"])))
+            GL.glBindTexture(GL.GL_TEXTURE_2D, self.osmTex)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
+            self.osmBox = (j["west"], j["east"], j["south"], j["north"])
+        except (OSError, ValueError, KeyError) as e:
+            print("portview: no night lights for %s (%s)" % (site.name, e))
 
     def site_tick(self, o_ef, fs):
         """Once a frame (the views share it): move to the nearest site's imagery when the eye has left the one on
@@ -4037,6 +4054,7 @@ class EarthLayer(object):
         o_ef = m @ eye
         o_s = o_ef * np.array([1.0, 1.0, EARTH_A / EARTH_B])
         res.site_tick(o_ef, fs)
+        res.sync_lights()
         res.fine.tick(o_ef, res.earthMonth)
         res.nfine.tick(o_ef, 0)
         site = res.site
