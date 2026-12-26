@@ -3110,6 +3110,26 @@ vec3 bicubic(sampler2D t, vec2 uv) {
     return mix(mix(e, d, tx), mix(b, a, tx), ty);
 }
 
+vec3 bicubicArr(sampler2DArray t, vec2 uv, float layer) {      // bicubic() for one layer of an array texture (the 500 m lights' quarter tiles)
+    vec2 size = vec2(textureSize(t, 0).xy);
+    vec2 p = uv * size - 0.5;
+    vec2 f = fract(p);
+    p -= f;
+    vec4 nx = vec4(1.0, 2.0, 3.0, 4.0) - f.x, ny = vec4(1.0, 2.0, 3.0, 4.0) - f.y;
+    vec4 sx = nx * nx * nx, sy = ny * ny * ny;
+    vec4 wx = vec4(sx.x, sx.y - 4.0 * sx.x, sx.z - 4.0 * sx.y + 6.0 * sx.x, 0.0);
+    wx.w = 6.0 - wx.x - wx.y - wx.z;
+    vec4 wy = vec4(sy.x, sy.y - 4.0 * sy.x, sy.z - 4.0 * sy.y + 6.0 * sy.x, 0.0);
+    wy.w = 6.0 - wy.x - wy.y - wy.z;
+    vec4 c = p.xxyy + vec2(-0.5, 1.5).xyxy;
+    vec4 s = vec4(wx.xz + wx.yw, wy.xz + wy.yw);
+    vec4 o = (c + vec4(wx.yw, wy.yw) / s) / size.xxyy;
+    vec3 a = textureLod(t, vec3(o.xz, layer), 0.0).rgb, b = textureLod(t, vec3(o.yz, layer), 0.0).rgb;
+    vec3 d = textureLod(t, vec3(o.xw, layer), 0.0).rgb, e = textureLod(t, vec3(o.yw, layer), 0.0).rgb;
+    float tx = s.x / (s.x + s.y), ty = s.z / (s.z + s.w);
+    return mix(mix(e, d, tx), mix(b, a, tx), ty);
+}
+
 float ringWeight(vec2 uv) {     // 1 inside, fading to 0 over the outer 4% to the edge
     vec2 e = min(uv, 1.0 - uv);
     return smoothstep(0.0, 0.04, min(e.x, e.y));
@@ -3160,6 +3180,10 @@ vec3 nlFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
     vec2 uv = vec2((lonD - 45.0 * float(col)) / 45.0, (fromN - 45.0 * float(row)) / 45.0);
     vec2 scale = vec2(8.0, 4.0);
     vec3 f = textureGrad(uNl, vec3(uv, float(layer)), gx * scale, gy * scale).rgb;
+    // Magnified (a texel is 463 m: the pad, the runway, a low approach) the bilinear fetch shows the lights as hard-edged squares: the smooth B-spline instead
+    vec2 nsize = vec2(textureSize(uNl, 0).xy);
+    float tpp = max(length(gx * scale * nsize), length(gy * scale * nsize));
+    if (tpp < 1.0) f = mix(bicubicArr(uNl, uv, float(layer)), f, smoothstep(0.5, 1.0, tpp));
     return mix(f, coarse, smoothstep(0.8, 1.25, cpp));
 }
 
