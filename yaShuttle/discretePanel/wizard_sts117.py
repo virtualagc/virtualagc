@@ -11,7 +11,7 @@ The tiers, as STS-134's and STS-81's: OPS 0 (the boot volume with OPS 9: IPL and
 coast), OPS 3 (+ the landing), OPS 1 (everything: launch, RTLS, TAL and ECAL).  The volume's archive also carries oi30-addrmap.json, the OI-34 -> OI-30
 address translation the rendezvous drivers read (oi30_addr.py, FLY_OI30_ADDRMAP): no build tree is needed to fly.
 
-Scenarios: ipl, prelaunch, launch, rtls (KSC), tal (Zaragoza), ecal (Gabreski, Oceana, Pease, Otis, Cherry Point), coast, rendezvous,
+Scenarios: ipl, prelaunch, launch, rtls (KSC), tal (Zaragoza, Moron, Ben Guerir), ecal (Gabreski, Oceana, Pease, Otis, Cherry Point), coast, rendezvous,
 undock, landing (Edwards 22).  No return coast: the landing day's state is made by make_return_start.py (as the final mission did).  The ECAL and TAL sites carry their own engine-failure times and sea-level offsets (tools/sites/sts117-*-sites.json).
 """
 import json
@@ -57,7 +57,7 @@ STARTS = {
     ],
 }
 
-# Every OI-30 run: the ADTA release (the drivers set it too).  The aborts add TACAN (the East Coast and Spanish fields have no MLS); the Edwards landing
+# Every OI-30 run: the ADTA release (the drivers set it too).  The aborts add TACAN (the East Coast fields have no MLS; the Spanish fields do, and TACAN backs it up); the Edwards landing
 # must NOT: with FLY_TACAN=1 the return's autoland touched down at 208 kt and 66 ft/s, without it 192 kt and 1.7 ft/s (2026-12-14, same snapshot).
 OI30_ENV = {"YAGPC_ADTA_RELEASE": "oi30"}
 ABORT_ENV = dict(OI30_ENV, FLY_TACAN="1")
@@ -88,7 +88,7 @@ COMBOS = [
                     "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": ABORT_ENV, "site_table": "sts117-tal-sites.json",
                     "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "ZZA", "navaids_fixed": True,
                     "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],
-                    "title": "Transoceanic abort landing at Zaragoza: a main engine fails, the crew aborts, and lands in Spain, with TACAN and GPS"},
+                    "title": "Transoceanic abort landing at Zaragoza, Moron or Ben Guerir: a main engine fails, the crew aborts, and lands in Spain or Morocco, with TACAN and GPS"},
             "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT"] + ABORT_ARGS,
                      "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": ABORT_ENV, "site_table": "sts117-ecal-sites.json",
                      "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "NKT", "navaids_fixed": True,

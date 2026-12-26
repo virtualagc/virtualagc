@@ -184,7 +184,7 @@ def cells(site):
         ra, ea = m["raz"], m["el"]
         hw = floats(D(dms(ra["lat_dms"])), D(dms(ra["lon_dms"])), m["alt_ft"], bear,
                     D(dms(ea["lat_dms"])), D(dms(ea["lon_dms"])), m["alt_ft"], bear,
-                    0.0, 0.0, 0.0, m["x_dmeaz_kft"], m["x_el_kft"], m["y_dmeaz_kft"])
+                    0.0, 0.0, 0.0, 1000.0 * m["x_dmeaz_kft"], 1000.0 * m["x_el_kft"], 1000.0 * m["y_dmeaz_kft"])
         assert len(hw) == MLS_STRIDE
         addr = MLS_BASE + (m["slot"] - 1) * MLS_STRIDE
         out.append(dict(name="MLS(%d) for %s, bearing %.3f" % (m["slot"], r["id"], (az + 180.0) % 360.0),
