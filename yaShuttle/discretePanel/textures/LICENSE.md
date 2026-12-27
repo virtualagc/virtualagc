@@ -34,6 +34,7 @@ nobody should have to depend on them.  `portview.py` looks in `textures/` first 
 |---|---|
 | `bluemarble_01.jpg` to `bluemarble_12.jpg` | NASA Earth Observatory, *Blue Marble Next Generation* (2004), the monthly world maps, 21600 x 10800 cut to 16384 x 8192. |
 | `nightlights.jpg` (essential archive) | NASA Earth Observatory, *Black Marble* 2016 (3 km), city lights only. |
+| `nightlights500/` (optional archive) | NASA Earth Observatory, *Black Marble* 2016 at 500 m, greyscale, eight tiles (US Government work). |
 | `watermask.png` (essential archive) | From the GEBCO bathymetry and elevation maps that NASA publishes with *Blue Marble Next Generation*. |
 | `milkyway_8k.npy` | NASA Scientific Visualization Studio 4851, *Deep Star Maps 2020* (`milkyway_2020_8k.exr`); float16 RGB, J2000. |
 | `sites/ksc/` (essential archive) | `ringF.jpg`, `ring0.jpg` and the pad patches `patch_lc39a.jpg`, `patch_lc39b.jpg`: USDA NAIP, KSC's from the flight of 2010-05-02 (**the STS-134 snapshot**: the site and the pads as they were then).  `ring1.jpg` to `ring3.jpg`: Sentinel-2 cloudless (below). |

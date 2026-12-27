@@ -754,6 +754,7 @@ flow, C changes un-gated).  Tape b35 (~/work/oi30/b35: R_GO_RAMP fix #386, ecal-
   on MLS slots 5 and 6, `landing_sites.py navaids()` skips them.  The C-level fix (selected runway only) is not made; it needs the Mac/Win11/WSL gate.  Not yet re-flown end to end from the repo's files.
   Edwards imagery is now the NAIP survey of 2005-06-05 (see MISSION-PACKAGING.md), which predates the 23L/23R renumbering and runway 23R; portview paints its own runway markings (04L/22L era designators).
 * **Abort-site/landing-site notes:** a driver landing away from KSC must pass `--portview-site`; windows must not be re-laid out mid-run; `portview.py --setup --status` reports month terrain.
+* **Ledger #416 / #417 (2026-12-22):** the control loops slept on the LAUNCH rate (R-bar late at 3.5x) -- fixed; the SPEC 23 / O3 RCS quantity, helium and manifold pressure -- fixed, as C on branch `claude/rcs-qty-spec23` (needs the Mac/Win11/WSL gate before it reaches master).
 
 ## Related
 

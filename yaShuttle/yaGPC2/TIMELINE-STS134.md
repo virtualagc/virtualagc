@@ -318,6 +318,11 @@ scripts, though STS-134 did them (JSC 37461 Appendix A; times from SRB ignition)
 The rendezvous from the OMS-2 orbit to capture is `RENDEZVOUS_PLAN.md`
 sections 5 to 5n, and the return is `TIMELINE-STS134-ENTRY.md`.
 
+**Mismatch to investigate (2026-12-23).**  The table above gives the docking (capture) as MET 44:43:53 (138/09:40).  The STS-134 Mission Report
+(Reports/Mission Reports, text p. ~520) says initial contact 138/10:13:52 GMT (01/21:17:24 MET), hook closure commanded 10:22:52, hard mate
+complete 10:26:47 (01/21:30:19), and summarises the docking as 138/10:14 GMT (01/21:18 MET): the table is 33.5 min early.  Our STS-134
+simulations capture at 10:36-10:42 (`RENDEZVOUS_PLAN.md` line 2462), 22-29 min after the record.
+
 ### Pre-ISS coast (NC1 to NC4, flight day 13): why the residuals exploded, and the fixes (2026-11-03 to 11-05)
 
 Applied from the staging log (Full Documentation Sync, 2026-11-05).  The stage is flown by `fly_fd13.py`; the ledger entries are #321 to #327 in `gpc-causes.db`, and the per-platform results are in `PHASES.md`.
