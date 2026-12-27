@@ -153,7 +153,7 @@ WM.MISSIONS[:] = SAVED
 S81 = WM.mission("sts81")
 check(len(S81["combos"]) == 1 and WM.passes(S81) == [("OI340700", "OI-34 (OI340700)")], "STS-81 has its OI-34 combination")
 W.use_combo(S81, S81["combos"][0])
-check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS, no return coast")
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS, no return coast, and its ECAL held back (ledger #433)")
 _o = W.defaults_for(W.SCENARIOS["rtls"])
 _argv, _env = W.build("rtls", dict(W.SCENARIOS["rtls"]), _o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
 check(_argv[_argv.index("--abort") + 1] == "RTLS" and "--flight" in _argv and _env.get("FLY_NO_GPS") == "1" and _env.get("FLY_TACAN") == "1",
@@ -231,7 +231,17 @@ check(env.get("FLY_OI30_ADDRMAP", "").endswith("oi30-addrmap.json") and argv[arg
 check(W.SCENARIOS["landing"]["env"]["FLY_LANDING_SITE"] == "edw" and "runway" not in W.SCENARIOS["landing"]["opts"], "landing: Edwards, no KSC runway question")
 check("FLY_TACAN" not in W.SCENARIOS["landing"]["env"] and "FLY_TACAN" not in W.SCENARIOS["rendezvous"]["env"], "no TACAN on the return and the rendezvous (it breaks the Edwards autoland)")
 W.use_combo(M134, M134["combos"][0])
-check("ecal" not in W.SCENARIOS, "STS-134's table has no ECAL")
+check("ecal" in W.SCENARIOS and W.SCENARIOS["ecal"]["site_table"] == "sts134-ecal-sites.json" and "ecal" in W.ORDER, "STS-134's table has an ECAL")
+for _mid, _tbl in (("sts134", "sts134-ecal-sites.json"), ("sts81", "sts081-ecal-sites.json")):
+    _m = WM.mission(_mid)
+    W.use_combo(_m, _m["combos"][0])
+    _sc = W.SCENARIOS["ecal"]
+    _sites = json.load(open(os.path.join(W.SITES, _tbl)))["sites"]
+    check(_sc["site_table"] == _tbl and set(_sites) == {"NKT", "NTU", "WAL", "FOK", "FMH", "PSM"}, "%s ECAL: its own site table with six fields" % _mid)
+    for _code in _sites:
+        _a, _e = W.build("ecal", dict(_sc), dict(W.defaults_for(_sc), site=_code), "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
+        check(_a[_a.index("--abort-site") + 1] == _code and _e["YAGPC_SSME_FAIL"] == _sites[_code]["fail"] and _e.get("FLY_TACAN") == "1"
+              and _e["YAGPC_NAVAIDS"].endswith("sts134-abort-navaids-tacan.txt"), "%s ECAL %s: its failure times, TACAN and navaids" % (_mid, _code))
 
 WM.MISSIONS[:] = SAVED
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))

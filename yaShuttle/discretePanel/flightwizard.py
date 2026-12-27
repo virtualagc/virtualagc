@@ -233,6 +233,17 @@ def scenario_table():
               "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "site", "pilot"],
         env_sites="zza-navaids.txt", failat_default=290.0, modes=LANDING_MODES,
         note="Fly the whole abort, from the count to the wheels stopped.")
+    # NOT YET FLOWN on STS-134 (2026-12-27): the sites' failure times are those that reached each field on the STS-117 flight data, to be measured
+    # here (tools/sites/sts134-ecal-sites.json).  Wilmington and Atlantic City have only "probable bailout" regions in the Ascent Checklist and are not offered.
+    t["ecal"] = dict(
+        title="East Coast abort landing: two main engines fail, the crew aborts to a field on the US East Coast and lands there",
+        need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
+        args=["--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT", "--land-time", "2400", "--incorporate-at-land",
+              "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["site", "pilot"], modes=LANDING_MODES,
+        site_table="sts134-ecal-sites.json", site_default="NKT", navaids_fixed=True, env={"FLY_TACAN": "1"},
+        env_sites="sts134-abort-navaids-tacan.txt", flight_s=3400,
+        note="Fly the whole abort, from the count to the wheels stopped.  The failure times are those that reach each field; the crew navigates "
+             "with TACAN and GPS, and flies the straight-in downmode at Oceana.")
     t["rendezvous"] = dict(
         title="Rendezvous with the ISS and docking, from the ground uplink on flight day 3 to the hard mate",
         need="orbit", snap="ST4-rndz-dock-T1no136/sts134r-uplink", capture="sts134r-uplink", driver="fly_return.py",
@@ -308,7 +319,7 @@ def menu_text(k):
     return name
 
 
-STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "return", "landing"]
+STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "return", "landing"]
 
 
 def scenarios_for(combo):

@@ -73,6 +73,18 @@ COMBOS = [
                     "title": "Transoceanic abort landing: a main engine fails, the crew aborts, and lands at the site the crew picks (Ben Guerir by default; "
                              "Zaragoza and Moron too), with TACAN and MLS and no GPS",
                     "note": "Fly the whole abort, from the count to the wheels stopped.  STS-81 had no GPS: the navigation is TACAN (and the MLS at Ben Guerir)."},
+            # NOT OFFERED YET (not in "order"): flown from the launch plane the sim has for STS-81 (the pad 85 nmi off it, 29 nmi of that the node lead of
+            # make_sts081_flight.py), the abort comes down 12-46 nmi short of every field but Otis; with the lead at 0 Oceana is reached (ledger #433).
+            # A WHAT-IF, NOT YET FLOWN (2026-12-27): STS-81 had no ECAL abort mode in its procedures as far as the documents here show.  The sites and windows
+            # are the STS-134 Ascent Checklist's (tools/sites/sts081-ecal-sites.json), TACAN only and no GPS; the landing is at night (liftoff 04:27 EST).
+            "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT", "--land-time", "2400"],
+                     "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "sts134-abort-navaids-tacan.txt",
+                     "navaids_fixed": True, "site_table": "sts081-ecal-sites.json", "site_default": "NKT",
+                     "env": {"FLY_NO_GPS": "1", "FLY_TACAN": "1", "FLY_NWS": "1"}, "flight_s": 3400,
+                     "title": "East Coast abort landing at night (a what-if: not in STS-81's procedures): two main engines fail, the crew aborts to a field on the US "
+                              "East Coast and lands there, with TACAN and no GPS",
+                     "note": "Fly the whole abort, from the count to the wheels stopped.  The sites and the engine-out windows are the STS-134 Ascent Checklist's; "
+                             "STS-81 lifted off at 04:27 EST, so the landing is in the dark."},
             "rendezvous": {"args": ["--mission", MISSION, "--from", "RNDZNAV", "--targets", TARGETS_RNDZ], "snap": SNAP + "uplink",
                            "capture": "sts134r-uplink", "env": {"RNDZ_KU_CNTL": "PNL"}, "flight_s": 12850,
                            "title": "Rendezvous with Mir and docking, from the ground uplink on flight day 4 to the hard mate",

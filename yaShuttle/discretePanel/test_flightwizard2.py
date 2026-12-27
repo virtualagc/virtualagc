@@ -51,7 +51,9 @@ class Screens(unittest.TestCase):
         w = wizard()
         pick_mission(w, "STS-134")
         w.on_next()
-        self.assertFalse(w.part_group.button(w.part_ids.index("ecal")).isEnabled(), "STS-134 has no ECAL scenario")
+        b = w.part_group.button(w.part_ids.index("ecal"))
+        self.assertTrue(b.isEnabled() and W.DARK in b.styleSheet(), "STS-134's ECAL exists and is not vetted yet")
+        self.assertFalse(w.part_group.button(w.part_ids.index("ato")).isEnabled(), "ATO is worked out for no mission")
         w.close()
 
     def test_new_part_defaults(self):
