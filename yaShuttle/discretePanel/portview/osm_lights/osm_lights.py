@@ -2,11 +2,12 @@
 """Night lights for a landing site from OpenStreetMap, carrying NASA Black Marble's brightness.  (c) OpenStreetMap contributors, ODbL: the pictures this
 makes are produced works and carry that credit.  Not flight software.
 
-    osm_lights.py SITE --lat DEG --lon DEG --pbf FILE.osm.pbf [--size-km 100] [--px-m 20]
+    osm_lights.py SITE --lat DEG --lon DEG --pbf FILE.osm.pbf [--near-km 100 --near-px-m 20] [--far-km 300 --far-px-m 60]
 
-reads the roads, land use and street lamps in the box round (lat, lon) from a Geofabrik extract (needs the osmium module) and the Black Marble 500 m tile
-(portview/cache/nightlights500/, fetch_assets.py), and writes portview/cache/sites/SITE/lights.png and lights.json (the box, degrees), which portview.py
-loads with the site's rings.
+reads the roads, land use and street lamps in the far box round (lat, lon) from a Geofabrik extract (needs the osmium module) and the Black Marble 500 m tile
+(portview/cache/nightlights500/, fetch_assets.py), and writes portview/cache/sites/SITE/lights.png (the near box), lights_far.png (the far one, three times
+coarser: the same number of pixels, so the two sit in one array texture) and lights.json (both boxes, degrees), which portview.py loads with the site's rings.
+--far-km 0 makes the near picture only.
 
 HOW THE PICTURE IS MADE.  Black Marble says HOW MUCH light there is (a 463 m pixel is a box and blurry); OpenStreetMap says WHERE it is.  Every road, class by class
 and WHATEVER its 'lit' tag says (the tags are patchy), every lamp and the built-up land get a weight.  In each 500 m neighbourhood the weights are divided by their
@@ -68,15 +69,38 @@ def noise(h, w, cell, seed):
     return (np.asarray(im, np.float32) / 255.0)[:h, :w]
 
 
-def make(site, lat, lon, size_km, px_m, pbf):
+def box_of(lat, lon, size_km):
     dlat = size_km / 2.0 / 111.32
     dlon = size_km / 2.0 / (111.32 * math.cos(math.radians(lat)))
-    S, N, W, E = lat - dlat, lat + dlat, lon - dlon, lon + dlon
+    return lat - dlat, lat + dlat, lon - dlon, lon + dlon                        # S, N, W, E
+
+
+def black_marble(W, S, E, N, Wd, H):
+    """NASA Black Marble 2016 over the box as an (Wd x H) greyscale picture: the 500 m tiles (90 degrees, 21600 pixels each) that the box touches, joined."""
+    PX = 90.0 / 21600
+    x0, x1, y0, y1 = (W + 180.0) / PX, (E + 180.0) / PX, (90.0 - N) / PX, (90.0 - S) / PX          # in the whole 86400 x 43200 map
+    x0, y0, x1, y1 = int(math.floor(x0)) - 4, int(math.floor(y0)) - 4, int(math.ceil(x1)) + 4, int(math.ceil(y1)) + 4
+    canvas = Image.new("L", (x1 - x0, y1 - y0), 0)
+    for col in range(max(0, x0 // 21600), min(3, (x1 - 1) // 21600) + 1):
+        for row in range(max(0, y0 // 21600), min(1, (y1 - 1) // 21600) + 1):
+            path = os.path.join(CACHE, "nightlights500", "BlackMarble_2016_%s%d_gray.jpg" % ("ABCD"[col], row + 1))
+            tile = Image.open(path).convert("L")
+            cx0, cy0 = max(x0, col * 21600), max(y0, row * 21600)
+            cx1, cy1 = min(x1, (col + 1) * 21600), min(y1, (row + 1) * 21600)
+            canvas.paste(tile.crop((cx0 - col * 21600, cy0 - row * 21600, cx1 - col * 21600, cy1 - row * 21600)), (cx0 - x0, cy0 - y0))
+            del tile
+    # the box inside the margin, to this picture's size
+    fx0, fy0 = (W + 180.0) / PX - x0, (90.0 - N) / PX - y0
+    return canvas.resize((Wd, H), Image.BICUBIC, box=(fx0, fy0, fx0 + (E - W) / PX, fy0 + (N - S) / PX))
+
+
+def render(site, lat, lon, size_km, px_m, items, name):
+    """One picture of the box from the extracted elements -> the file `name` in the site's directory; returns its metadata."""
+    S, N, W, E = box_of(lat, lon, size_km)
     d = px_m / 111320.0
     H, Wd = int(round((N - S) / d)), int(round((E - W) / d))
-    print("%s: box lat %.4f..%.4f lon %.4f..%.4f, %d x %d px" % (site, S, N, W, E, Wd, H), flush=True)
-    items = extract(pbf, S, W, N, E)
-    print(len(items), "elements", flush=True)
+    print("%s %s: box lat %.4f..%.4f lon %.4f..%.4f, %d x %d px" % (site, name, S, N, W, E, Wd, H), flush=True)
+    items = [(k, t, g) for k, t, g in items if any(W <= x <= E and S <= y <= N for x, y in g)]
 
     def xy(x, y):
         return ((x - W) / (E - W) * Wd, (N - y) / (N - S) * H)
@@ -97,16 +121,7 @@ def make(site, lat, lon, size_km, px_m, pbf):
     w = 0.9 * r + 0.6 * a + 1.0 * la
     w = 0.55 * blur(w, 1.0) + 0.45 * blur(w, 7.0)
     # Black Marble over the box, softened (its pixels are 463 m boxes)
-    col, row = int((lon + 180.0) // 90), 0 if lat >= 0 else 1
-    tile = "ABCD"[col] + str(row + 1)
-    path = os.path.join(CACHE, "nightlights500", "BlackMarble_2016_%s_gray.jpg" % tile)
-    bm = Image.open(path).convert("L")
-    t0, t1 = -180.0 + 90.0 * col, 90.0 - 90.0 * row
-    PX = 90.0 / 21600
-    box = ((W - t0) / PX, (t1 - N) / PX, (E - t0) / PX, (t1 - S) / PX)
-    if box[0] < 4 or box[1] < 4 or box[2] > 21596 or box[3] > 21596:
-        sys.exit("osm_lights: the box crosses the edge of Black Marble tile %s" % tile)
-    bm = bm.crop((int(box[0]) - 4, int(box[1]) - 4, int(box[2]) + 5, int(box[3]) + 5)).resize((Wd, H), Image.BICUBIC)
+    bm = black_marble(W, S, E, N, Wd, H)
     amp = np.asarray(bm.filter(ImageFilter.GaussianBlur(0.6 * 463.0 / px_m)), np.float32) / 255.0
     # the weights' mean over each 500 m neighbourhood
     k = max(3, int(round(500.0 / px_m)) | 1)
@@ -121,10 +136,30 @@ def make(site, lat, lon, size_km, px_m, pbf):
     print("Black Marble mean %.4f, picture mean %.4f, mapped %.0f%%" % (amp.mean(), out.mean(), 100 * (mapped > 0.5).mean()))
     d_out = os.path.join(CACHE, "sites", site)
     os.makedirs(d_out, exist_ok=True)
-    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(d_out, "lights.png"), optimize=True)
-    json.dump({"file": "lights.png", "west": W, "east": E, "south": S, "north": N, "width": Wd, "height": H, "pixel_m": px_m,
-               "credit": "(c) OpenStreetMap contributors (ODbL); NASA Earth Observatory Black Marble 2016"}, open(os.path.join(d_out, "lights.json"), "w"), indent=1)
-    print("wrote", os.path.join(d_out, "lights.png"))
+    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(d_out, name), optimize=True)
+    print("wrote", os.path.join(d_out, name))
+    return {"file": name, "west": W, "east": E, "south": S, "north": N, "width": Wd, "height": H, "pixel_m": px_m}
+
+
+def make(site, lat, lon, near_km, near_px, far_km, far_px, pbf):
+    layers = [(near_km, near_px, "lights.png")] + ([(far_km, far_px, "lights_far.png")] if far_km else [])
+    S, N, W, E = box_of(lat, lon, max(k for k, _, _ in layers))
+    cache = os.environ.get("OSM_LIGHTS_ITEMS")        # development: the extraction kept in this JSON file (it is the slow step)
+    if cache and os.path.exists(cache):
+        items = [(k, t, [tuple(p) for p in g]) for k, t, g in json.load(open(cache))]
+    else:
+        items = extract(pbf, S, W, N, E)
+        if cache:
+            json.dump(items, open(cache, "w"))
+    print(len(items), "elements", flush=True)
+    meta = [render(site, lat, lon, k, px, items, name) for k, px, name in layers]
+    if len(meta) == 2 and (meta[0]["width"], meta[0]["height"]) != (meta[1]["width"], meta[1]["height"]):
+        sys.exit("osm_lights: the near and far pictures differ in size (%s, %s): they must match to share an array texture"
+                 % ((meta[0]["width"], meta[0]["height"]), (meta[1]["width"], meta[1]["height"])))
+    out = {"near": meta[0], "credit": "(c) OpenStreetMap contributors (ODbL); NASA Earth Observatory Black Marble 2016"}
+    if len(meta) == 2:
+        out["far"] = meta[1]
+    json.dump(out, open(os.path.join(CACHE, "sites", site, "lights.json"), "w"), indent=1)
 
 
 def main():
@@ -133,10 +168,12 @@ def main():
     ap.add_argument("--lat", type=float, required=True)
     ap.add_argument("--lon", type=float, required=True)
     ap.add_argument("--pbf", required=True)
-    ap.add_argument("--size-km", type=float, default=100.0)
-    ap.add_argument("--px-m", type=float, default=20.0)
+    ap.add_argument("--near-km", type=float, default=100.0)
+    ap.add_argument("--near-px-m", type=float, default=20.0)
+    ap.add_argument("--far-km", type=float, default=300.0, help="0: no far picture")
+    ap.add_argument("--far-px-m", type=float, default=60.0)
     a = ap.parse_args()
-    make(a.site, a.lat, a.lon, a.size_km, a.px_m, a.pbf)
+    make(a.site, a.lat, a.lon, a.near_km, a.near_px_m, a.far_km, a.far_px_m, a.pbf)
 
 
 if __name__ == "__main__":

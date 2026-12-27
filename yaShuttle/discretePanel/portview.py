@@ -1915,6 +1915,22 @@ def load_gray(path):
     return np.asarray(Image.open(path).convert('L'))
 
 
+def make_mask_array(layers):
+    """One-channel 0-255 pictures of one size as the layers of an array texture, mipmapped, filtered (the near and far night-lights pictures)."""
+    n, h, w = layers.shape
+    tid = GL.glGenTextures(1)
+    GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, tid)
+    GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 1)
+    GL.glTexImage3D(GL.GL_TEXTURE_2D_ARRAY, 0, GL.GL_R8, w, h, n, 0, GL.GL_RED, GL.GL_UNSIGNED_BYTE, np.ascontiguousarray(layers))
+    GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)
+    GL.glGenerateMipmap(GL.GL_TEXTURE_2D_ARRAY)
+    GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
+    GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+    GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
+    GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
+    return tid
+
+
 def make_mask_texture(a):
     """A one-channel 0-255 map, mipmapped, filtered."""
     h, w = a.shape
@@ -2449,7 +2465,7 @@ class Resources(object):
                                "uHgtOn", "uHgt", "uHgtP", "uPatchHgt", "uSiteEF", "uSiteH", "uSeaH", "uRwyA", "uRwyB", "uRwyC", "uRwyD",
                                "uInvR", "uHgtMax", "uFloodPos", "uFloodAim", "uFloodCd", "uFloodExp", "uFloodGain", "uFloodOn",
                                "uPadPos", "uPadAim", "uPadCdv", "uPadExp", "uPadOn",
-                               "uBm", "uBmAny", "uBmLayer", "uNl", "uNlAny", "uNlLayer", "uOsm", "uOsmBox")
+                               "uBm", "uBmAny", "uBmLayer", "uNl", "uNlAny", "uNlLayer", "uOsm", "uOsmBox", "uOsmBoxFar")
         self.earthPlainProg = compile_program(FULLSCREEN_VS, EARTH_PLAIN_FS)
         self.earthPlainU = uniforms(self.earthPlainProg, "uCamToEF", "uOrigin", "uTan")
         self.transTex = make_lut_texture(transmittance_table())
@@ -2459,7 +2475,11 @@ class Resources(object):
         self.waterTex = upload("water mask", make_mask_texture, load_gray(WATERMASK))
         # NIGHT LIGHTS NEAR THE SITE from OpenStreetMap and Black Marble (portview/osm_lights/osm_lights.py): the current site's lights.png/lights.json,
         # loaded and dropped with the site (sync_lights); one texture, whichever site the eye is at.
-        self.osmTex, self.osmBox, self._lightsSite = 0, (0.0, 0.0, 0.0, 0.0), None
+        self.osmTex, self.osmBox, self.osmBoxFar, self._lightsSite = 0, (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0), None
+        self.osmDummy = GL.glGenTextures(1)                       # a one-texel array for the sampler to point at while there is no picture
+        GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, self.osmDummy)
+        GL.glTexImage3D(GL.GL_TEXTURE_2D_ARRAY, 0, GL.GL_R8, 1, 1, 1, 0, GL.GL_RED, GL.GL_UNSIGNED_BYTE, np.zeros(1, np.uint8))
+        GL.glTexParameteri(GL.GL_TEXTURE_2D_ARRAY, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
         self.ringTex = []
         if self.site is not None and not self.site.bare:
             for k, img in enumerate(self.site.images):
@@ -2536,15 +2556,16 @@ class Resources(object):
         print("portview: Blue Marble month %d loaded" % month)
 
     def sync_lights(self):
-        """The night-lights picture of the site now current (cache/sites/NAME/lights.png and .json), in place of the last site's.  Small enough (about 38 MB
-        at 100 km) to go up in one call, so it does not go through SiteStream."""
+        """The night-lights pictures of the site now current (cache/sites/NAME/lights.json: the near picture, lights.png, and the far, lights_far.png, which
+        has the same number of pixels over three times the width), in place of the last site's: one array texture, the near one its layer 0.  About 38 MB
+        a layer; small enough to go up in one call, so it does not go through SiteStream."""
         site = self.site
         if site is self._lightsSite:
             return
         self._lightsSite = site
         if self.osmTex:
             GL.glDeleteTextures([self.osmTex])
-        self.osmTex, self.osmBox = 0, (0.0, 0.0, 0.0, 0.0)
+        self.osmTex, self.osmBox, self.osmBoxFar = 0, (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
         if site is None or os.environ.get("NSTS_PORTVIEW_OSMLIGHTS", "on") == "off":
             return
         meta = os.path.join(site.path, "lights.json")
@@ -2552,10 +2573,17 @@ class Resources(object):
             return
         try:
             j = json.load(open(meta))
-            self.osmTex = upload("night lights of %s" % site.name, make_mask_texture, load_gray(os.path.join(site.path, j["file"])))
-            GL.glBindTexture(GL.GL_TEXTURE_2D, self.osmTex)
-            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_EDGE)
-            self.osmBox = (j["west"], j["east"], j["south"], j["north"])
+            pics = [j["near"]] + ([j["far"]] if "far" in j else [])
+            stack = np.stack([load_gray(os.path.join(site.path, m["file"])) for m in pics])
+            gl_errors()
+            tid = make_mask_array(stack)
+            if gl_errors():
+                GL.glDeleteTextures([tid])
+                raise ValueError("the card refused the texture (%d x %d x %d)" % (stack.shape[2], stack.shape[1], stack.shape[0]))
+            self.osmTex = tid
+            box = lambda m: (m["west"], m["east"], m["south"], m["north"])
+            self.osmBox = box(pics[0])
+            self.osmBoxFar = box(pics[1]) if len(pics) > 1 else (0.0, 0.0, 0.0, 0.0)
         except (OSError, ValueError, KeyError) as e:
             print("portview: no night lights for %s (%s)" % (site.name, e))
 
@@ -3042,8 +3070,9 @@ uniform int uBmLayer[32];
 uniform sampler2DArray uNl;         // the 500 m city lights quarter tiles resident (FineLights), a layer each
 uniform int uNlAny;
 uniform int uNlLayer[32];           // as uBmLayer
-uniform sampler2D uOsm;             // night lights from OpenStreetMap near a site (prototype): 8-bit grey, display-referred
-uniform vec4 uOsmBox;               // its west, east, south, north in degrees; east = west when there is none           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
+uniform sampler2DArray uOsm;        // night lights from OpenStreetMap near a site: 8-bit grey, display-referred; layer 0 the near picture, layer 1 the far
+uniform vec4 uOsmBox;               // the near picture's west, east, south, north in degrees; east = west when there is none
+uniform vec4 uOsmBoxFar;            // the far picture's (three times the width, the same pixels); east = west when there is none           // the layer holding quarter row * 8 + column (45 degrees square; rows from the north, columns from 180 W), or -1
 uniform vec3 uFloodPos[8];          // the Shuttle Landing Facility's xenon floodlights, site east-north-up (m)
 uniform vec3 uFloodAim[8];
 uniform float uFloodCd, uFloodExp, uFloodGain;
@@ -3206,16 +3235,21 @@ vec3 nlFine(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
 
 // OpenStreetMap's lights where there are any (the picture was made to carry Black Marble's own radiance at 500 m, so it replaces it), fading out over 1 km at its edge.
 vec3 osmLights(vec3 coarse, float lon, float lat, vec2 gx, vec2 gy) {
-    if (uOsmBox.y <= uOsmBox.x) return coarse;
     float lonD = degrees(lon), latD = degrees(lat);
-    float inside = min(min(lonD - uOsmBox.x, uOsmBox.y - lonD), min(latD - uOsmBox.z, uOsmBox.w - latD));
-    if (inside <= 0.0) return coarse;
-    vec2 uv = vec2((lonD - uOsmBox.x) / (uOsmBox.y - uOsmBox.x), (uOsmBox.w - latD) / (uOsmBox.w - uOsmBox.z));
-    vec2 sc = vec2(360.0 / (uOsmBox.y - uOsmBox.x), 180.0 / (uOsmBox.w - uOsmBox.z));
-    float g = textureGrad(uOsm, uv, gx * sc, gy * sc).r;
-    vec3 c = clamp(vec3(g) * vec3(1.111, 1.016, 0.875), 0.0, 1.0);             // the warm white of the other lights maps (convert_bm500.py LIGHTS_TINT)
-    vec3 f = pow(c, vec3(2.2));                                                // display-referred to linear
-    return mix(coarse, f, smoothstep(0.0, 0.01, inside));
+    vec3 result = coarse;
+    for (int k = 0; k < 2; k++) {                       // the far picture, then the near over it
+        vec4 b = k == 0 ? uOsmBoxFar : uOsmBox;
+        if (b.y <= b.x) continue;
+        float inside = min(min(lonD - b.x, b.y - lonD), min(latD - b.z, b.w - latD));
+        if (inside <= 0.0) continue;
+        vec2 uv = vec2((lonD - b.x) / (b.y - b.x), (b.w - latD) / (b.w - b.z));
+        vec2 sc = vec2(360.0 / (b.y - b.x), 180.0 / (b.w - b.z));
+        float g = textureGrad(uOsm, vec3(uv, float(1 - k)), gx * sc, gy * sc).r;
+        vec3 c = clamp(vec3(g) * vec3(1.111, 1.016, 0.875), 0.0, 1.0);        // the warm white of the other lights maps (convert_bm500.py LIGHTS_TINT)
+        float edge = (b.y - b.x) * 0.02;                                       // fades out over 2% of the box at its edge (2 km near, 6 km far)
+        result = mix(result, pow(c, vec3(2.2)), smoothstep(0.0, edge, inside));
+    }
+    return result;
 }
 
 vec3 ringSample(sampler2D t, vec2 uv, float w, vec3 under) {
@@ -4146,9 +4180,10 @@ class EarthLayer(object):
         res.fine.bind(U)
         res.nfine.bind(U)
         GL.glActiveTexture(GL.GL_TEXTURE0 + 18)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, res.osmTex if res.osmTex else res.waterTex)
+        GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, res.osmTex if res.osmTex else res.osmDummy)
         GL.glUniform1i(U["uOsm"], 18)
         GL.glUniform4f(U["uOsmBox"], *res.osmBox)
+        GL.glUniform4f(U["uOsmBoxFar"], *res.osmBoxFar)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         for unit_, name, tex in ((0, "uDay", res.earthDayTex), (1, "uNight", res.earthNightTex),
                                  (2, "uTrans", res.transTex), (3, "uWater", res.waterTex)):
