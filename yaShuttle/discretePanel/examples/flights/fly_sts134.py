@@ -1278,7 +1278,13 @@ class Flight:
         kg0 = self.vehicle_kg()
         for k in range(12):
             self.play("+0     keys EXEC\n", name + "-exec")
-            self.wait_sim(4)
+            if k == 0:
+                # ONE EXEC, THEN WAIT FOR THE BURN: EXEC was pressed again at TIG-4 s and at TIG, before the burn could show in the
+                # mass, and a second EXEC on a display already executing is an ILLEGAL ENTRY (flashing on CRT 1 as the burn began;
+                # owner, 2026-12-27).  A crew presses it once, and again only when TIG has passed and nothing burns.
+                self.wait_gmt(tig + 6.0)
+            else:
+                self.wait_sim(4)
             kg = self.vehicle_kg()
             if kg0 is not None and kg is not None and kg < kg0 - 20.0:
                 self.say("crew: %s EXEC; the burn is on" % name)

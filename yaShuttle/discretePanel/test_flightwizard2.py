@@ -43,7 +43,7 @@ class Screens(unittest.TestCase):
         w.on_next()
         st = {scn: (w.part_group.button(i).isEnabled(), "dark" if W.DARK in w.part_group.button(i).styleSheet() else
                     "light" if W.LIGHT in w.part_group.button(i).styleSheet() else "normal") for i, scn in enumerate(w.part_ids)}
-        self.assertEqual(st["ato"], (False, "light"))
+        self.assertEqual(st["ato"], (True, "normal"), "STS-117 ATO was flown at two failure times")
         self.assertEqual(st["return"], (False, "light"), "STS-117 has no return coast")
         self.assertEqual(st["coast"], (True, "dark"))
         self.assertEqual(st["ecal"], (True, "normal"))

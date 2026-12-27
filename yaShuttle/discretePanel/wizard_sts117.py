@@ -71,7 +71,7 @@ COMBOS = [
         "snapshot_index": MANIFEST["snapshots"]["index"],
         "extras": {"oi30-addrmap.json": "FLY_OI30_ADDRMAP"},     # carried in each volume archive, unpacked beside the tape
         "settings_prefix": "sts117:", "run_prefix": "sts117-",
-        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,
         "scenarios": {
             "ipl": {"args": ["--flight", FLIGHT], "env": OI30_ENV, "need": "ipl",
@@ -89,6 +89,12 @@ COMBOS = [
                     "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "ZZA", "navaids_fixed": True,
                     "opts": ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout", "site", "pilot"],
                     "title": "Transoceanic abort landing at Zaragoza, Moron or Ben Guerir: a main engine fails, the crew aborts, and lands in Spain or Morocco, with TACAN and GPS"},
+            # ATO (2026-12-27): STS-134's recipe on the OI-30 volume; the window is the STS-117 Ascent Checklist's (FB 2-46: Press to ATO 11.1, Press to
+            # MECO 17.2 kft/s).  STS-117's press kit gives a minimum 105 x 85 n.mi. orbit (not verified here).
+            "ato": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ATO"],
+                    "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": OI30_ENV, "failat_default": 330.0,
+                    "title": "Abort to orbit: a main engine fails late in ascent, the crew selects ATO, and two OMS burns make a safe orbit",
+                    "note": "Fly the abort from the count to OPS 201 after OMS 2.  The window is the STS-117 Ascent Checklist's, 11.1 to 17.2 kft/s."},
             "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT"] + ABORT_ARGS,
                      "snap": "ST6-prelaunch-S117/sts117-imu", "capture": "sts117-imu", "env": ABORT_ENV, "site_table": "sts117-ecal-sites.json",
                      "env_sites": "sts134-abort-navaids-tacan.txt", "site_default": "NKT", "navaids_fixed": True,
