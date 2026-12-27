@@ -121,6 +121,26 @@ def monospace():
     return QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont)
 
 
+class RateSpinBox(QtWidgets.QDoubleSpinBox):
+    """The simulation rate: steps of 0.5 by the arrows, which never go below 0.5 (so never to the 0.001 floor and a run of 0.501, 1.001, ...);
+    a smaller rate may still be typed, down to 0.001 (the simulator refuses 0), and the up arrow takes it to 0.5."""
+    STEP = 0.5
+
+    def stepBy(self, steps):
+        v = self.value()
+        if steps < 0:
+            if v > self.STEP:
+                self.setValue(max(v + steps * self.STEP, self.STEP))
+        else:
+            self.setValue(self.STEP if v < self.STEP else v + steps * self.STEP)
+
+    def stepEnabled(self):
+        flags = QtWidgets.QAbstractSpinBox.StepEnabledFlag.StepUpEnabled
+        if self.value() > self.STEP:
+            flags |= QtWidgets.QAbstractSpinBox.StepEnabledFlag.StepDownEnabled
+        return flags
+
+
 class LogStream(object):
     """A file-like object for sys.stdout in the worker thread: whole lines go to the log by a signal."""
 
@@ -512,7 +532,7 @@ class Wizard(QtWidgets.QMainWindow):
             w.setValue(float(value))
             get = w.value
         elif key in ("rate", "starcore", "stargain", "failat"):
-            w = QtWidgets.QDoubleSpinBox()
+            w = RateSpinBox() if key == "rate" else QtWidgets.QDoubleSpinBox()
             w.setRange(0.0 if key != "rate" else 0.001, 100000.0 if key in ("rate", "failat") else 10.0)
             w.setDecimals(3 if key == "rate" else 2)
             w.setSingleStep(0.5 if key in ("rate", "failat") else 0.1)

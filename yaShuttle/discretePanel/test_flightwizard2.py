@@ -84,6 +84,31 @@ class Screens(unittest.TestCase):
         self.assertNotIn("site", w.opt, "the site was chosen on its own screen")
         w.close()
 
+    def test_rate_arrows(self):
+        w = wizard()
+        pick_mission(w, "STS-134")
+        w.on_next()
+        pick_part(w, "launch")
+        w.on_next()
+        r = w.opt["rate"][1]
+        seen = []
+        r.setValue(2.0)
+        for _ in range(5):
+            r.stepBy(-1)
+            seen.append(round(r.value(), 3))
+        self.assertEqual(seen, [1.5, 1.0, 0.5, 0.5, 0.5], "the down arrow stops at 0.5")
+        self.assertFalse(r.stepEnabled() & W.QtWidgets.QAbstractSpinBox.StepEnabledFlag.StepDownEnabled)
+        r.setValue(0.25)
+        r.stepBy(-1)
+        self.assertEqual(r.value(), 0.25, "a typed rate below 0.5 is left alone by the down arrow")
+        r.stepBy(1)
+        self.assertEqual(r.value(), 0.5)
+        r.stepBy(1)
+        self.assertEqual(r.value(), 1.0)
+        r.setValue(0.0)
+        self.assertEqual(r.value(), 0.001, "typing 0 gives the simulator's floor")
+        w.close()
+
     def test_remembered_options(self):
         w = wizard()
         pick_mission(w, "STS-134")
