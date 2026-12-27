@@ -19,7 +19,7 @@ TARGETS_RNDZ = os.path.join(FLIGHTS, "sts081-targets.txt")
 TARGETS_UNDOCK = os.path.join(FLIGHTS, "sts081-targets-undock.txt")
 
 TIERS = [
-    {"name": "S81-whole", "sha": "49df36aea65d9dc63aeda9b580248de0db78e836bf1121ab1cbfa1a509c6cbfb", "archive": "OI340700-STS81-OPS1.7z",
+    {"name": "S81-whole", "sha": "5f9880e23c6c7b1b8e96c15dbc3909bf5272c843e531643389e1c4944bfd4d11", "archive": "OI340700-STS81-OPS1.7z",
      "has": {"launch", "landing", "orbit", "prelaunch"}, "text": "the whole volume: launch and the transoceanic abort, landing, orbit"},
     {"name": "S81-no16", "sha": "e72d83eff3f252dfbdba43853162f0d5d1488e1fdb4d08a32fe2f1e0f670d327", "archive": "OI340700-STS81-OPS3.7z",
      "has": {"landing", "orbit", "prelaunch"}, "text": "no OPS 1/6: landing and orbit, no launch or aborts"},
@@ -51,7 +51,7 @@ COMBOS = [
         "tiers": TIERS, "ops0": TIERS[3],
         "snapshot_archive": "STS81-OI34-snapshots.7z", "snapshot_folder": "STS81-OI34-snapshots", "snapshot_index": "STS81-OI34-snapshot-index.json",
         "settings_prefix": "sts081:", "run_prefix": "sts081-",
-        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "coast", "rendezvous", "undock", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,
         "scenarios": {
             "ipl": {"args": ["--flight", FLIGHT], "title": "IPL: load the flight software from the tape, one GPC to OPS 9 (needs no snapshot)",
@@ -79,7 +79,7 @@ COMBOS = [
             # A WHAT-IF, NOT YET FLOWN (2026-12-27): STS-81 had no ECAL abort mode in its procedures as far as the documents here show.  The sites and windows
             # are the STS-134 Ascent Checklist's (tools/sites/sts081-ecal-sites.json), TACAN only and no GPS; the landing is at night (liftoff 04:27 EST).
             "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT", "--land-time", "2400"],
-                     "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "sts134-abort-navaids-tacan.txt",
+                     "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "sts081-ecal-navaids.txt",
                      "navaids_fixed": True, "site_table": "sts081-ecal-sites.json", "site_default": "NKT",
                      "env": {"FLY_NO_GPS": "1", "FLY_TACAN": "1", "FLY_NWS": "1"}, "flight_s": 3400,
                      "title": "East Coast abort landing at night (a what-if: not in STS-81's procedures): two main engines fail, the crew aborts to a field on the US "

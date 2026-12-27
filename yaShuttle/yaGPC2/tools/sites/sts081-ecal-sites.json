@@ -1,19 +1,19 @@
 {
- "comment": "STS-81's East Coast abort sites, from the ascent checklist of STS-86, the Mir flight of September 1997 (JSC-48005-86, 'Ascent Checklist', FB 2-18, 2 E/O ECAL, 51.6 deg; in the local ibiblio mirror, Shuttle/).  Only two fields are landable for a Mir launch: Cherry Point (site 5, NKT 32L / 23R, TACANs NKT 75 and ILM 117), second engine out at an inertial velocity of 6.8-7.6 kft/s, and Otis (site 7, FMH 32 / 14, TACANs FMH 105 and LFV 94), 10.7-12.7.  Oceana (7.6-9.0) and Pease (11.7-12.7) are marked 'probable bailout region' for the whole range, and Wallops, Gabreski, Atlantic City and Wilmington are not in the 1997 table.  (Three engines out: Halifax, St. John's, Gander and Stephenville, not offered.)  The sim, flown from STS-81's own launch plane, agrees: Cherry Point lands at 7.25 and misses at 7.56 and 7.88; Otis lands at 12.05; Oceana, Pease, Wallops and Gabreski never land (ledger #433).  A WHAT-IF all the same: nothing says STS-81 planned an ECAL.  Lift-off was 04:27:23 EST (09:27:23 UTC), so the landing is at night.  The failure times are measured here.",
+ "comment": "STS-81's East Coast abort sites, from the ascent checklist of STS-86, the Mir flight of September 1997 (JSC-48005-86, 'Ascent Checklist', FB 2-18, 2 E/O ECAL, 51.6 deg; in the local ibiblio mirror, Shuttle/).  Only two fields are landable for a Mir launch: Cherry Point (site 5, NKT 32L / 23R, TACANs NKT 75 and ILM 117), second engine out at an inertial velocity of 6.8-7.6 kft/s, and Otis (site 7, FMH 32 / 14, TACANs FMH 105 and LFV 94), 10.7-12.7.  Oceana (7.6-9.0) and Pease (11.7-12.7) are marked 'probable bailout region' for the whole range, and Wallops, Gabreski, Atlantic City and Wilmington are not in the 1997 table.  (Three engines out: Halifax, St. John's, Gander and Stephenville, not offered.)  The sim, flown from STS-81's own launch plane, agrees: Cherry Point lands at 7.25 and misses at 7.56 and 7.88; Otis lands at 12.05; Oceana, Pease, Wallops and Gabreski never land (ledger #433).  A WHAT-IF all the same: nothing says STS-81 planned an ECAL.  Lift-off was 04:27:23 EST (09:27:23 UTC), so the landing is at night.  The failure times are measured here.  The TACAN stations are the 1997 ones (tools/make_sts081_ecal_tacan.py: the volume's OPS 1/6 table and sites/sts081-ecal-navaids.txt, the world).  MEASURED on the volume with the 1997 stations (2026-12-27, rate 3, each flown through the wizard): Cherry Point lands within 87 ft of the centreline at a second engine out of 6.95, 7.09 and 7.24 kft/s (1.5-2.0 kft past the threshold) and comes down 22 nmi short at 7.40, inside the checklist's 6.8-7.6, so the usable range here is about 6.8-7.3 (default 205/210 s: 7.09); Otis lands within 67 ft at 11.30, 11.64, 12.03 and 12.67 (default 322/327 s: 11.64) and not at 10.56, below its 10.7-12.7.  Before the 1997 stations the same flights landed 1.2-1.4 kft (Cherry Point) and up to 620 ft (Otis) off the line (ledger #433).",
  "sites": {
   "NKT": {
    "name": "Cherry Point, North Carolina (NKT 32L / 23R)",
    "delh_ft": -226,
    "spdbk": 2,
    "fail": "1@205,2@210",
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "navaids": "sts081-ecal-navaids.txt"
   },
   "FMH": {
    "name": "Otis, Cape Cod (FMH 32 / 14)",
    "delh_ft": -196,
    "spdbk": 1,
-   "fail": "1@342,2@347",
-   "navaids": "sts134-abort-navaids-tacan.txt"
+   "fail": "1@322,2@327",
+   "navaids": "sts081-ecal-navaids.txt"
   }
  }
 }

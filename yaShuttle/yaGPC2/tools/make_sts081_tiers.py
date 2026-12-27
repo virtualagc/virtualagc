@@ -10,6 +10,8 @@ Writes into DIR (never into the repository: they are flight software):
     S81-whole.mmv   the "everything" tier:  T1 + sts081-reconfig.json (MECO targets, SRB-sep delays, LC-39B nav base, CGNV_NUM_GPS_INSTALLED 0:
                     OV-104 flew STS-81 with no GPS) + BEN-118X TACAN at Ben Guerir's own field + the Ben Guerir runway 36 MLS
                     (make_sts081_ben_tacan.py, make_sts081_ben_mls.py: both labelled assumptions)
+                    + the 1997 TACAN stations of the two ECAL fields a Mir launch can reach, in the OPS 1/6 copy of the table only
+                    (make_sts081_ecal_tacan.py: NKT 75 and ILM 117 for Cherry Point, FMH 105 and LFV 94 for Otis; STS-86 Ascent Checklist)
     S81-no16.mmv    minus OPS 1/6 (abridge_volume.py --drop-mc 1):          deorbit, entry, landing, orbit
     S81-no136.mmv   minus OPS 1/3/6 (--drop-mc 1,3):                         orbit: rendezvous, docking, undocking, return
     S81-ops09.mmv   bootstrap, OPS 0 and OPS 9 only (--drop-mc 1,2,3,4,5,8): the IPL and pre-launch
@@ -61,16 +63,20 @@ def main():
     run(os.path.join(HERE, "mission_reconfig.py"), o("ben-tacan.json"), o("step-a.mmv"), "--out", o("step-b.mmv"))
     run(os.path.join(HERE, "make_sts081_ben_mls.py"), o("step-b.mmv"), "--spec", o("ben-mls.json"), "--navaids", o("ben118-mls-navaids.txt"),
         "--navaids-in", o("ben118-navaids.txt"))
-    run(os.path.join(HERE, "mission_reconfig.py"), o("ben-mls.json"), o("step-b.mmv"), "--out", o("S81-whole.mmv"))
-    for n in ("step-a.mmv", "step-b.mmv"):
+    run(os.path.join(HERE, "mission_reconfig.py"), o("ben-mls.json"), o("step-b.mmv"), "--out", o("step-c.mmv"))
+    run(os.path.join(HERE, "make_sts081_ecal_tacan.py"), o("step-c.mmv"), "--spec", o("ecal-tacan.json"), "--navaids", o("ecal-navaids.txt"))
+    run(os.path.join(HERE, "mission_reconfig.py"), o("ecal-tacan.json"), o("step-c.mmv"), "--out", o("S81-whole.mmv"))
+    for n in ("step-a.mmv", "step-b.mmv", "step-c.mmv"):
         os.unlink(o(n))
     for name, drop in TIERS:
         run(os.path.join(HERE, "abridge_volume.py"), o("S81-whole.mmv"), "--con80", a.con80, "--drop-mc", drop, "-o", o(name + ".mmv"))
     man = {"base": T1_SHA, "tiers": {"S81-whole": sha(o("S81-whole.mmv"))}, "drop_mc": dict(TIERS),
-           "navaids": {"tacan_only": "tools/sites/sts081-ben118-navaids.txt", "tacan_mls": "tools/sites/sts081-ben118-mls-navaids.txt"}}
+           "navaids": {"tacan_only": "tools/sites/sts081-ben118-navaids.txt", "tacan_mls": "tools/sites/sts081-ben118-mls-navaids.txt",
+                         "ecal": "tools/sites/sts081-ecal-navaids.txt"}}
     for name, _ in TIERS:
         man["tiers"][name] = sha(o(name + ".mmv"))
-    for k, v in (("ben118-navaids.txt", "sts081-ben118-navaids.txt"), ("ben118-mls-navaids.txt", "sts081-ben118-mls-navaids.txt")):
+    for k, v in (("ben118-navaids.txt", "sts081-ben118-navaids.txt"), ("ben118-mls-navaids.txt", "sts081-ben118-mls-navaids.txt"),
+                 ("ecal-navaids.txt", "sts081-ecal-navaids.txt")):
         if open(o(k)).read() != open(os.path.join(HERE, "sites", v)).read():
             print("note: %s differs from the repository's tools/sites/%s" % (k, v))
     json.dump(man, open(o("sts081-tiers.json"), "w"), indent=1)
