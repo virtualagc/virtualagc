@@ -915,19 +915,24 @@ class Manager(object):
             self.show_layout_bounds(path)
         self._window_work(work, done)
 
-    def show_layout_bounds(self, path):
-        """The third status line, from the layout FILE: where the picture is, every window the layout shows at some time (minimised ones,
-        this manager and the Portview Controls left out).  Also called at start-up for a --layout, which simulatePASS (so flightwizard.py
-        and flightwizard2.py) restores itself, not through the Restore button."""
+    def show_layout_bounds(self, path, again=True):
+        """The third status line, from the layout FILE: the rectangle a screen recording must cover, every window the layout shows at some
+        time (minimised ones, this manager and the Portview Controls left out) WITH ITS TITLE BAR AND BORDERS: the layout's numbers are the
+        viewports'.  Also called at start-up for a --layout, which simulatePASS (so flightwizard.py and flightwizard2.py) restores itself,
+        not through the Restore button; the frames can be measured only from a window that is up, so that is done again a few seconds on."""
         try:
-            b = windowLayout.layout_bounds(path)
+            ext = windowLayout.frame_extents(windowLayout.run_pids(procinfo.parent_pid(), self.args.port_base))
+            b = windowLayout.layout_bounds(path, ext)
             if b:
-                self.extent.set("Layout bounds: " + windowLayout.bounds_text(b).replace("\n", "  "))
-                print("manager: Layout: " + windowLayout.bounds_text(b), flush=True)
+                self.extent.set("Layout bounds%s: %s" % (" with window frames" if ext else " (frames not measured)",
+                                                         windowLayout.bounds_text(b).replace("\n", "  ")))
+                print("manager: Layout: " + windowLayout.bounds_text(b) + (" with frames %s" % (ext,) if ext else ""), flush=True)
             else:
                 self.extent.set("Layout bounds: no window with a place in this layout")
         except (OSError, ValueError):
-            pass
+            return
+        if again and not ext:
+            self.root.after(8000, lambda: self.show_layout_bounds(path, False))
 
     def _window_work(self, work, done):
         """Run work() and hand its result to done().

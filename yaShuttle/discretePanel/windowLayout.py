@@ -1538,11 +1538,33 @@ BOUNDS_SKIP_ROLES = ("manager",)
 BOUNDS_SKIP_TITLES = re.compile(r"^Portview Controls\b", re.I)
 
 
-def layout_bounds(layout):
+def frame_extents(only_pids):
+    """(left, right, top, bottom): the window manager's VISIBLE decoration around a window of these processes, the most common of those it
+    reports (X11's _NET_FRAME_EXTENTS, which excludes the invisible resize border).  A layout's numbers are the VIEWPORT's, so a screen
+    recording has to be that much larger on each side.  None where nothing says: not X11, or no decorated window of the run up yet."""
+    if MAC or WIN:
+        return None
+    seen = {}
+    for w in windows():
+        if only_pids is not None and w.get("pid") not in only_pids:
+            continue
+        try:
+            text = run(["xprop", "-id", w["id"], "_NET_FRAME_EXTENTS"], timeout=5)
+        except Exception:                            # noqa: a window that went away
+            continue
+        m = re.search(r"=\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)", text or "")
+        if m and any(int(v) for v in m.groups()):
+            e = tuple(int(v) for v in m.groups())
+            seen[e] = seen.get(e, 0) + 1
+    return max(seen, key=seen.get) if seen else None
+
+
+def layout_bounds(layout, extents=None):
     """The rectangle, in screen coordinates, that holds every window a layout (a file's path or its loaded dict) would show at some time in a
     simulation: every entry with a place that is not saved minimised, less the manager and the Portview Controls window.  Windows that are not up
     yet (an ECAL view, an aft station) count, being in the file.  Returns (x0, y0, x1, y1, n) with x1, y1 the far edge (x + w), or None when the file
-    holds no such window."""
+    holds no such window.  EXTENTS (left, right, top, bottom), from frame_extents, widens it by the windows' decoration, so that it is the
+    rectangle a screen recording must cover."""
     if not isinstance(layout, dict):
         with open(layout) as fh:
             layout = json.load(fh)
@@ -1557,6 +1579,8 @@ def layout_bounds(layout):
         x0, y0 = (a, b) if x0 is None else (min(x0, a), min(y0, b))
         x1, y1 = (c, d) if x1 is None else (max(x1, c), max(y1, d))
         n += 1
+    if n and extents:
+        x0, x1, y0, y1 = x0 - extents[0], x1 + extents[1], y0 - extents[2], y1 + extents[3]
     return None if n == 0 else (x0, y0, x1, y1, n)
 
 
