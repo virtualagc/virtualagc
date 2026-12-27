@@ -34,13 +34,20 @@ LIT_YES, LIT_NO = 1.5, 0.35          # a road marked lit lights up a little more
 
 
 def extract(pbf, S, W, N, E):
-    """[(kind, tags, [(lon, lat)...])] in the box: kind 'way' or 'lamp'."""
+    """[(kind, tags, [(lon, lat)...])] in the box: kind 'way' or 'lamp'.  PBF is one file or a list (adjacent regions' extracts: a way or lamp
+    that two of them hold, as the ways crossing a border are, is kept once)."""
     import osmium
     out = []
+    seen = set()
+    if isinstance(pbf, str):
+        pbf = [pbf]
 
     class H(osmium.SimpleHandler):
         def node(self, n):
             if n.tags.get("highway") == "street_lamp" and n.location.valid() and W <= n.location.lon <= E and S <= n.location.lat <= N:
+                if ("n", n.id) in seen:
+                    return
+                seen.add(("n", n.id))
                 out.append(("lamp", {}, [(n.location.lon, n.location.lat)]))
 
         def way(self, w):
@@ -52,8 +59,12 @@ def extract(pbf, S, W, N, E):
             except osmium.InvalidLocationError:
                 return
             if g and any(W <= x <= E and S <= y <= N for x, y in g):
+                if ("w", w.id) in seen:
+                    return
+                seen.add(("w", w.id))
                 out.append(("way", {k: t[k] for k in ("highway", "landuse", "lit") if k in t}, g))
-    H().apply_file(pbf, locations=True, idx="flex_mem")
+    for f in pbf:
+        H().apply_file(f, locations=True, idx="flex_mem")
     return out
 
 
@@ -167,7 +178,7 @@ def main():
     ap.add_argument("site")
     ap.add_argument("--lat", type=float, required=True)
     ap.add_argument("--lon", type=float, required=True)
-    ap.add_argument("--pbf", required=True)
+    ap.add_argument("--pbf", required=True, nargs="+", help="one or more extracts (adjacent regions)")
     ap.add_argument("--near-km", type=float, default=100.0)
     ap.add_argument("--near-px-m", type=float, default=20.0)
     ap.add_argument("--far-km", type=float, default=300.0, help="0: no far picture")
