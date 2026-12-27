@@ -225,9 +225,19 @@ def download(base, name, dest, expected_bytes, sha):
     return dest
 
 
+def file_size(path):
+    """The size of PATH.  A file on a network share can refuse stat (Windows reports an NFS read delegation held by the server as a locked byte
+    range, WinError 33) while it opens and reads; the size is then the offset of its end."""
+    try:
+        return os.path.getsize(path)
+    except PermissionError:
+        with open(path, "rb") as f:
+            return f.seek(0, os.SEEK_END)
+
+
 def verify(path, size, sha):
-    if size is not None and os.path.getsize(path) != size:
-        return "%d bytes, expected %d" % (os.path.getsize(path), size)
+    if size is not None and file_size(path) != size:
+        return "%d bytes, expected %d" % (file_size(path), size)
     if sha and sha256_file(path) != sha:
         return "its SHA-256 is not the one in %s" % MANIFEST
     return None
