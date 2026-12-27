@@ -153,7 +153,7 @@ WM.MISSIONS[:] = SAVED
 S81 = WM.mission("sts81")
 check(len(S81["combos"]) == 1 and WM.passes(S81) == [("OI340700", "OI-34 (OI340700)")], "STS-81 has its OI-34 combination")
 W.use_combo(S81, S81["combos"][0])
-check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS and an ECAL, no return coast")
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS and an ECAL, no return coast")
 _o = W.defaults_for(W.SCENARIOS["rtls"])
 _argv, _env = W.build("rtls", dict(W.SCENARIOS["rtls"]), _o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
 check(_argv[_argv.index("--abort") + 1] == "RTLS" and "--flight" in _argv and _env.get("FLY_NO_GPS") == "1" and _env.get("FLY_TACAN") == "1",

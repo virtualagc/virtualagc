@@ -64,7 +64,7 @@ PARTS = [("ipl", "IPL"),
 # dark gray; one it does not offer, light gray and disabled.
 VETTED = {
     "STS-134": {"ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "rendezvous", "undock", "return", "landing"},
-    "STS-81": {"ipl", "prelaunch", "launch", "tal", "rendezvous", "undock", "return", "landing"},
+    "STS-81": {"ipl", "prelaunch", "launch", "tal", "ato", "rendezvous", "undock", "return", "landing"},
     "STS-117": {"ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "rendezvous", "undock", "landing"},
 }
 PROXIMITY = ("rendezvous", "undock")        # the parts that look aft: the crew station defaults to both for them

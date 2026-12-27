@@ -51,7 +51,7 @@ COMBOS = [
         "tiers": TIERS, "ops0": TIERS[3],
         "snapshot_archive": "STS81-OI34-snapshots.7z", "snapshot_folder": "STS81-OI34-snapshots", "snapshot_index": "STS81-OI34-snapshot-index.json",
         "settings_prefix": "sts081:", "run_prefix": "sts081-",
-        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"],
         "starts": STARTS,
         "scenarios": {
             "ipl": {"args": ["--flight", FLIGHT], "title": "IPL: load the flight software from the tape, one GPC to OPS 9 (needs no snapshot)",
@@ -60,6 +60,12 @@ COMBOS = [
                           "need": "prelaunch", "title": "Pre-launch: the day-of-launch uplink and IMU alignment, on the pad"},
             "launch": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink"], "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu",
                        "title": "Launch and ascent, from OPS 101 (the countdown from T-19 minutes) to orbit"},
+            # ATO (2026-12-27): STS-134's recipe on STS-81's flight and volume; the window is STS-86's Ascent Checklist (FB 2-18: Press to ATO 9.5 kft/s,
+            # Press to MECO 14.6, Negative Return 8.4).  STS-81's own checklist is not among the documents here.
+            "ato": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ATO"],
+                    "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "failat_default": 330.0,
+                    "title": "Abort to orbit: a main engine fails late in ascent, the crew selects ATO, and two OMS burns make a safe orbit",
+                    "note": "Fly the abort from the count to OPS 201 after OMS 2.  The window is STS-86's Ascent Checklist's (Mir flights), 9.5 to 14.6 kft/s."},
             # NOT YET FLOWN (2026-12-26): STS-134's RTLS recipe with STS-81's navigation -- TACAN and the KSC MLS, no GPS (OV-104 had none), as the TAL's
             "rtls": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "RTLS", "--land-time", "1800"],
                      "snap": "ST6-prelaunch-S81/sts081-imu", "capture": "sts081-imu", "env_sites": "ksc-navaids-tacan.txt",
