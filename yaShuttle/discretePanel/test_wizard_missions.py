@@ -237,7 +237,8 @@ for _mid, _tbl in (("sts134", "sts134-ecal-sites.json"), ("sts81", "sts081-ecal-
     W.use_combo(_m, _m["combos"][0])
     _sc = W.SCENARIOS["ecal"]
     _sites = json.load(open(os.path.join(W.SITES, _tbl)))["sites"]
-    check(_sc["site_table"] == _tbl and set(_sites) == {"NKT", "NTU", "WAL", "FOK", "FMH", "PSM"}, "%s ECAL: its own site table with six fields" % _mid)
+    check(_sc["site_table"] == _tbl and set(_sites) == ({"NKT", "NTU", "WAL", "FOK", "FMH", "PSM"} if _mid == "sts134" else {"NKT", "FMH"}),
+          "%s ECAL: its own site table (STS-134: six fields; STS-81: the two the 1997 checklist makes landable)" % _mid)
     for _code in _sites:
         _a, _e = W.build("ecal", dict(_sc), dict(W.defaults_for(_sc), site=_code), "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
         check(_a[_a.index("--abort-site") + 1] == _code and _e["YAGPC_SSME_FAIL"] == _sites[_code]["fail"] and _e.get("FLY_TACAN") == "1"

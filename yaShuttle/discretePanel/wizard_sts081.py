@@ -73,8 +73,9 @@ COMBOS = [
                     "title": "Transoceanic abort landing: a main engine fails, the crew aborts, and lands at the site the crew picks (Ben Guerir by default; "
                              "Zaragoza and Moron too), with TACAN and MLS and no GPS",
                     "note": "Fly the whole abort, from the count to the wheels stopped.  STS-81 had no GPS: the navigation is TACAN (and the MLS at Ben Guerir)."},
-            # NOT OFFERED YET (not in "order"): flown from the launch plane the sim has for STS-81 (the pad 85 nmi off it, 29 nmi of that the node lead of
-            # make_sts081_flight.py), the abort comes down 12-46 nmi short of every field but Otis; with the lead at 0 Oceana is reached (ledger #433).
+            # NOT OFFERED YET (not in "order"): the two fields STS-86's 1997 checklist makes landable for a Mir launch, Cherry Point and Otis.  Otis lands
+            # (12.05 kft/s: 51 ft off the line) but the TACAN-only autoland is 370-620 ft off the line at other velocities, and Cherry Point lands 1,240-1,360 ft
+            # right of it at every velocity tried: the sim's TACAN stations are the 2007 ones, 25 nmi from the field, not 1997's NKT 75 and FMH 105 (ledger #433).
             # A WHAT-IF, NOT YET FLOWN (2026-12-27): STS-81 had no ECAL abort mode in its procedures as far as the documents here show.  The sites and windows
             # are the STS-134 Ascent Checklist's (tools/sites/sts081-ecal-sites.json), TACAN only and no GPS; the landing is at night (liftoff 04:27 EST).
             "ecal": {"args": ["--flight", FLIGHT, "--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT", "--land-time", "2400"],
