@@ -1539,24 +1539,36 @@ BOUNDS_SKIP_TITLES = re.compile(r"^Portview Controls\b", re.I)
 
 
 def frame_extents(only_pids):
-    """(left, right, top, bottom): the window manager's VISIBLE decoration around a window of these processes, the most common of those it
-    reports (X11's _NET_FRAME_EXTENTS, which excludes the invisible resize border).  A layout's numbers are the VIEWPORT's, so a screen
-    recording has to be that much larger on each side.  None where nothing says: not X11, or no decorated window of the run up yet."""
+    """(left, right, top, bottom, dx, dy) for a screen recording, measured on this run's windows: the window manager's VISIBLE decoration around
+    a window (X11's _NET_FRAME_EXTENTS, which excludes the invisible resize border), and (dx, dy), how far the place a layout carries (what
+    xdotool says) lies from where the window's viewport really is (xwininfo's absolute position): on Marco, 22,80 -- MARCO_FRAME_OFFSET.  Each
+    is the most common of what the windows report.  A layout's numbers are neither the viewport's nor the frame's, so the rectangle a recording
+    must cover is the layout's, less (dx, dy), less the decoration.  None where nothing says: not X11, or no decorated window of the run up."""
     if MAC or WIN:
         return None
-    seen = {}
+    seen, offs = {}, {}
     for w in windows():
         if only_pids is not None and w.get("pid") not in only_pids:
             continue
         try:
             text = run(["xprop", "-id", w["id"], "_NET_FRAME_EXTENTS"], timeout=5)
+            m = re.search(r"=\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)", text or "")
+            if not (m and any(int(v) for v in m.groups())):
+                continue
+            ab = _absolute_xy(w["id"])
+            g = run(["xdotool", "getwindowgeometry", "--shell", w["id"]])
+            gd = dict(re.findall(r"^(\w+)=(-?\d+)$", g, re.M))
         except Exception:                            # noqa: a window that went away
             continue
-        m = re.search(r"=\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)", text or "")
-        if m and any(int(v) for v in m.groups()):
-            e = tuple(int(v) for v in m.groups())
-            seen[e] = seen.get(e, 0) + 1
-    return max(seen, key=seen.get) if seen else None
+        e = tuple(int(v) for v in m.groups())
+        seen[e] = seen.get(e, 0) + 1
+        if ab and gd.get("X") is not None:
+            o = (int(gd["X"]) - ab[0], int(gd["Y"]) - ab[1])
+            offs[o] = offs.get(o, 0) + 1
+    if not seen:
+        return None
+    off = max(offs, key=offs.get) if offs else (0, 0)
+    return max(seen, key=seen.get) + off
 
 
 def layout_bounds(layout, extents=None):
@@ -1580,12 +1592,14 @@ def layout_bounds(layout, extents=None):
         x1, y1 = (c, d) if x1 is None else (max(x1, c), max(y1, d))
         n += 1
     if n and extents:
-        x0, x1, y0, y1 = x0 - extents[0], x1 + extents[1], y0 - extents[2], y1 + extents[3]
+        l, r, t, b = extents[:4]
+        dx, dy = extents[4:6] if len(extents) >= 6 else (0, 0)
+        x0, x1, y0, y1 = x0 - dx - l, x1 - dx + r, y0 - dy - t, y1 - dy + b
     return None if n == 0 else (x0, y0, x1, y1, n)
 
 
 def bounds_text(b):
-    return "windows span x %d..%d, y %d..%d (%d x %d, %d window(s))" % (b[0], b[2], b[1], b[3], b[2] - b[0], b[3] - b[1], b[4])
+    return "Bounding box: %dx%d%+d%+d, %d window(s)" % (b[2] - b[0], b[3] - b[1], b[0], b[1], b[4])
 
 
 def cmd_bounds(args):

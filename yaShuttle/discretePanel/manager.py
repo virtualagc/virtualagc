@@ -345,7 +345,7 @@ class Manager(object):
         self.rt = tk.StringVar(value=self._rt_text())
         # THE THIRD STATUS LINE: where the last layout restored put the picture (windowLayout.layout_bounds).  A message from a button gives the
         # first line back after a few seconds, too few to read four numbers and a size; this one stays until another layout is restored.
-        self.extent = tk.StringVar(value="Layout bounds: (no layout restored yet)")
+        self.extent = tk.StringVar(value="Bounding box: (no layout restored yet)")
         if args.layout and os.path.isfile(args.layout):          # a layout simulatePASS restored itself, before this window existed
             self.show_layout_bounds(args.layout)
         self._busy = self._busyText = None      # the "please wait" modal
@@ -924,11 +924,10 @@ class Manager(object):
             ext = windowLayout.frame_extents(windowLayout.run_pids(procinfo.parent_pid(), self.args.port_base))
             b = windowLayout.layout_bounds(path, ext)
             if b:
-                self.extent.set("Layout bounds%s: %s" % (" with window frames" if ext else " (frames not measured)",
-                                                         windowLayout.bounds_text(b).replace("\n", "  ")))
-                print("manager: Layout: " + windowLayout.bounds_text(b) + (" with frames %s" % (ext,) if ext else ""), flush=True)
+                self.extent.set(windowLayout.bounds_text(b) + ("" if ext else " (window frames not measured)"))
+                print("manager: " + windowLayout.bounds_text(b) + (" (frames and offset %s)" % (ext,) if ext else ""), flush=True)
             else:
-                self.extent.set("Layout bounds: no window with a place in this layout")
+                self.extent.set("Bounding box: no window with a place in this layout")
         except (OSError, ValueError):
             return
         if again and not ext:
