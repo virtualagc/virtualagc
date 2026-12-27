@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Tests of flightwizard2.py's screens, offscreen: no simulation is started, and nothing under local/ is touched (a scratch FLIGHTWIZARD_LOCAL)."""
+import argparse
+import os
+import sys
+import tempfile
+import unittest
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+SCRATCH = tempfile.mkdtemp(prefix="fw2test-")
+os.environ["FLIGHTWIZARD_LOCAL"] = SCRATCH
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from PyQt6 import QtWidgets  # noqa: E402
+import flightwizard2 as W  # noqa: E402
+
+APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def wizard():
+    return W.Wizard(argparse.Namespace(port_base=None, tapes_dir=None, no_save=True))
+
+
+def pick_mission(w, mid):
+    w.mission_group.button(next(i for i, (m, p, t) in enumerate(w.entries) if m["id"] == mid)).setChecked(True)
+
+
+def pick_part(w, scn):
+    w.part_group.button(w.part_ids.index(scn)).setChecked(True)
+
+
+class Screens(unittest.TestCase):
+    def test_first_screen(self):
+        w = wizard()
+        self.assertEqual(w.stack.currentIndex(), w.MISSION)
+        self.assertFalse(w.bFinish.isEnabled(), "Finish needs a part flown before for the mission")
+        self.assertFalse(w.bBack.isVisible() and w.isVisible())
+        w.close()
+
+    def test_part_statuses(self):
+        w = wizard()
+        pick_mission(w, "STS-117")
+        w.on_next()
+        st = {scn: (w.part_group.button(i).isEnabled(), "dark" if W.DARK in w.part_group.button(i).styleSheet() else
+                    "light" if W.LIGHT in w.part_group.button(i).styleSheet() else "normal") for i, scn in enumerate(w.part_ids)}
+        self.assertEqual(st["ato"], (False, "light"))
+        self.assertEqual(st["return"], (False, "light"), "STS-117 has no return coast")
+        self.assertEqual(st["coast"], (True, "dark"))
+        self.assertEqual(st["ecal"], (True, "normal"))
+        w.close()
+        w = wizard()
+        pick_mission(w, "STS-134")
+        w.on_next()
+        self.assertFalse(w.part_group.button(w.part_ids.index("ecal")).isEnabled(), "STS-134 has no ECAL scenario")
+        w.close()
+
+    def test_new_part_defaults(self):
+        w = wizard()
+        pick_mission(w, "STS-134")
+        w.on_next()
+        for scn, station in (("launch", "fwd"), ("rendezvous", "both"), ("undock", "both")):
+            pick_part(w, scn)
+            w.on_next()
+            if w.page == w.SUB:
+                w.on_next()
+            v = w.option_values()
+            self.assertEqual((v["starcore"], v["stargain"], v["station"], v["ambience"], v["hold"]), (0.1, 0.7, station, True, True), scn)
+            w.on_back()
+            if w.page == w.SUB:
+                w.on_back()
+        w.close()
+
+    def test_sub_screens(self):
+        w = wizard()
+        pick_mission(w, "STS-117")
+        w.on_next()
+        pick_part(w, "tal")
+        w.on_next()
+        self.assertEqual(w.page, w.SUB)
+        self.assertEqual(w.sub_values, ["ZZA", "MRN", "BEN"])
+        w.sub_group.button(1).setChecked(True)
+        w.on_next()
+        self.assertEqual(w.option_values()["site"], "MRN")
+        self.assertNotIn("site", w.opt, "the site was chosen on its own screen")
+        w.close()
+
+    def test_remembered_options(self):
+        w = wizard()
+        pick_mission(w, "STS-134")
+        w.on_next()
+        pick_part(w, "launch")
+        w.on_next()
+        w.opt["rate"][1].setValue(3.0)
+        w.settings[W.settings_key("launch")] = {k: v for k, v in w.option_values().items() if k != "hold"}
+        w.settings.setdefault("_gui", {"part": {}, "sub": {}})["part"]["STS-134/OI340700"] = "launch"
+        w.close()
+        sc = W.FW.SCENARIOS["launch"]
+        self.assertEqual(W.initial_options(sc, "launch", w.settings)["rate"], 3.0)
+        self.assertEqual(W.initial_options(sc, "launch", w.settings)["starcore"], 0.1, "remembered, not the distribution default")
+
+
+if __name__ == "__main__":
+    unittest.main()

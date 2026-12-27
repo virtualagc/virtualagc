@@ -607,12 +607,18 @@ class Flight:
             # simulatePASS has every window up and the vehicle not started:
             # arrange them, then Enter here sends the session command 'go'
             self.wait_file(outp, "HELD:", 300)
-            self.say("HELD: every window is up and nothing is moving.  Arrange the windows, "
-                     "then press Enter here to start the vehicle.")
-            if sys.stdin is not None and sys.stdin.isatty():
-                icrnl_on()
-                sys.stdin.readline()
-            crewscript.send_session("go", self.base)
+            if os.environ.get("FLY_HOLD_EXTERNAL"):
+                # flightwizard2.py: its Run button (or Start in the Manager) sends 'go'; nobody reads this driver's terminal
+                self.say("HELD: every window is up and nothing is moving.  Arrange the windows, then press Run "
+                         "(or Start in the Manager) to start the vehicle.")
+                self.wait_file(outp, "released: the vehicle is running", 7 * 86400)
+            else:
+                self.say("HELD: every window is up and nothing is moving.  Arrange the windows, "
+                         "then press Enter here to start the vehicle.")
+                if sys.stdin is not None and sys.stdin.isatty():
+                    icrnl_on()
+                    sys.stdin.readline()
+                crewscript.send_session("go", self.base)
             self.say("go: the vehicle starts")
         time.sleep(5)
 

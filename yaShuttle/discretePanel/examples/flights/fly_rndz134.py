@@ -1611,7 +1611,7 @@ class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):
             interactive = sys.stdin is not None and sys.stdin.isatty()
             if interactive and os.name != "nt":
                 fly_sts134.icrnl_on()
-            if not interactive:
+            if not interactive and not os.environ.get("FLY_HOLD_EXTERNAL"):    # FLY_HOLD_EXTERNAL: flightwizard2.py's Run (or the Manager's Start) sends it
                 fly_sts134.crewscript.send_session("go", self.base)   # nobody to ask
             while True:
                 with open(outp, errors="replace") as fh:

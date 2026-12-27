@@ -2511,7 +2511,7 @@ def main():
         raise SystemExit("simulatePASS: --snapshot-resume %s is not a directory"
                          % args.snapshot_resume)
     L = Launcher(logs, keep_logs)
-    splash = Splash(not args.no_splash)
+    splash = Splash(not args.no_splash and not os.environ.get("NSTS_NO_SPLASH"))
     LP = layout_positions(args.layout) if args.layout and not args.auto_place else {}
     splash.stage("Starting")
     stop_event = threading.Event()
