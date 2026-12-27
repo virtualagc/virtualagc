@@ -200,9 +200,12 @@ class Wizard(QtWidgets.QMainWindow):
         self.bCancel, self.bBack, self.bNext, self.bFinish, self.bRun = (QtWidgets.QPushButton(t) for t in
                                                                          ("Cancel", "Back", "Next", "Finish", "Run"))
         self.bClose = QtWidgets.QPushButton("Close")
+        self.bSave = QtWidgets.QPushButton("Save")
+        self.bSave.setToolTip("Save the text of the messages in a file")
+        self.log_lines = []                          # every message, whole: the box keeps only the last 50,000 lines
         bar.addWidget(self.bCancel)
         bar.addStretch(1)
-        for b in (self.bBack, self.bNext, self.bFinish, self.bRun, self.bClose):
+        for b in (self.bBack, self.bNext, self.bFinish, self.bRun, self.bSave, self.bClose):
             bar.addWidget(b)
         outer.addLayout(bar)
         self.bCancel.clicked.connect(self.on_cancel)
@@ -211,6 +214,7 @@ class Wizard(QtWidgets.QMainWindow):
         self.bFinish.clicked.connect(self.on_finish)
         self.bRun.clicked.connect(self.on_run)
         self.bClose.clicked.connect(self.close)
+        self.bSave.clicked.connect(self.on_save)
         self.log_line.connect(self.add_log)
         self.held.connect(self.on_held)
         self.running.connect(self.on_running)
@@ -236,11 +240,27 @@ class Wizard(QtWidgets.QMainWindow):
         self.bRun.setVisible(bring and self.state != "failed")
         self.bRun.setEnabled(self.state == "held")
         self.bClose.setVisible(n == self.RUN and self.state == "ended")
+        self.bSave.setVisible(n == self.RUN and self.state in ("ended", "failed"))
         if n == self.OPTIONS:
             self.bNext.setVisible(False)
         self.bFinish.setEnabled(True)
         if n == self.MISSION:
             self.refresh_finish()
+
+    def on_save(self):
+        """Save the text of the messages (all of them, not just what the box still holds) in a file the user names."""
+        start = os.path.join(getattr(self, "save_dir", None) or os.path.join(FW.LOCAL, "runs"),
+                             "%s-%s-messages-%s.txt" % (FW.MISSION["id"].lower().replace("-", ""), self.scn_id, time.strftime("%Y%m%d-%H%M%S")))
+        path, _f = QtWidgets.QFileDialog.getSaveFileName(self, "Save the messages", start, "Text files (*.txt);;All files (*)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(self.log_lines) + "\n")
+        except OSError as e:
+            QtWidgets.QMessageBox.warning(self, "Save the messages", "Cannot save %s: %s" % (path, e))
+            return
+        self.save_dir = os.path.dirname(path)
 
     def on_cancel(self):
         self.close()
@@ -681,6 +701,7 @@ class Wizard(QtWidgets.QMainWindow):
             self.log.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
             lay.addWidget(self.log, 1)
         self.log.clear()
+        self.log_lines = []
         self.run_title.setText("%s: %s" % (m["id"], dict(PARTS)[self.scn_id]))
         self.state = "bringup"
         self.cancel = False
@@ -690,6 +711,7 @@ class Wizard(QtWidgets.QMainWindow):
         self.worker.start()
 
     def add_log(self, line):
+        self.log_lines.append(line)
         self.log.appendPlainText(line)
         if self.state == "bringup":
             if re.search(r"\bHELD\b", line) and not self.saw_held:

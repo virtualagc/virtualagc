@@ -112,6 +112,27 @@ class Screens(unittest.TestCase):
         self.assertEqual(r.value(), 0.001, "typing 0 gives the simulator's floor")
         w.close()
 
+    def test_save_messages(self):
+        w = wizard()
+        pick_mission(w, "STS-134")
+        w.scn_id = "launch"
+        w.log_lines = ["first line", "second line"]
+        w.state = "running"
+        w.show_page(w.RUN)
+        self.assertFalse(w.bSave.isVisibleTo(w), "no buttons while the simulation runs")
+        w.state = "ended"
+        w.show_page(w.RUN)
+        self.assertTrue(w.bSave.isVisibleTo(w) and w.bClose.isVisibleTo(w), "Save beside Close at the end")
+        path = os.path.join(SCRATCH, "messages.txt")
+        real = QtWidgets.QFileDialog.getSaveFileName
+        QtWidgets.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (path, ""))
+        try:
+            w.on_save()
+        finally:
+            QtWidgets.QFileDialog.getSaveFileName = real
+        self.assertEqual(open(path).read(), "first line\nsecond line\n")
+        w.close()
+
     def test_remembered_options(self):
         w = wizard()
         pick_mission(w, "STS-134")
