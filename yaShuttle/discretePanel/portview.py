@@ -4463,7 +4463,7 @@ class SlfLights(object):
             s += HIRL_SPACING_M * (2.0 if LIGHTING['runway_reduced'] else 1.0)
         cc, sc = el(CENTER_ELEV_DEG)
         s = CENTERLINE_SPACING_M / 2.0
-        while s < length and not tal:                                    # centreline, in the pavement (the TAL runways have side lights only)
+        while s < length:                                                # centreline, in the pavement (the TAL runways too, owner 2026-12-26: NASA Facts and the Flight Maps are silent, a 12,000-ft military runway has them)
             lamp(t + s * u + 0.05 * up, warm, 400.0, -u * cc + up * sc, CENTER_N, CENTER_SPILL)
             s += CENTERLINE_SPACING_M
         for k in range(4):                                               # threshold (green) and runway end (red)
