@@ -52,8 +52,9 @@ class Screens(unittest.TestCase):
         pick_mission(w, "STS-134")
         w.on_next()
         b = w.part_group.button(w.part_ids.index("ecal"))
-        self.assertTrue(b.isEnabled() and W.DARK in b.styleSheet(), "STS-134's ECAL exists and is not vetted yet")
-        self.assertFalse(w.part_group.button(w.part_ids.index("ato")).isEnabled(), "ATO is worked out for no mission")
+        self.assertTrue(b.isEnabled() and W.DARK not in b.styleSheet(), "STS-134's ECAL was flown at six fields")
+        a = w.part_group.button(w.part_ids.index("ato"))
+        self.assertTrue(a.isEnabled() and W.DARK not in a.styleSheet(), "STS-134's ATO was flown at three failure times")
         w.close()
 
     def test_new_part_defaults(self):

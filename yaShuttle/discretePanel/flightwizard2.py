@@ -45,7 +45,7 @@ import crewscript  # noqa: E402
 
 # ---------------------------------------------------------------- the parts of a flight
 # (scenario id in flightwizard.py or None, the name shown).  The pre-rendezvous coast is flightwizard.py's `coast`, the post-rendezvous
-# coast its `return`.  ATO has no scenario: it has not been worked out.
+# coast its `return`.  ATO is STS-134's only so far (2026-12-27); STS-81 and STS-117 have none yet.
 PARTS = [("ipl", "IPL"),
          ("prelaunch", "Prelaunch"),
          ("launch", "Launch / Ascent"),
@@ -61,9 +61,9 @@ PARTS = [("ipl", "IPL"),
 
 # WHAT HAS BEEN FLOWN (the programmer's judgement, to be edited here as parts are vetted): for each mission the scenarios that were flown
 # through to their end, at the volume and snapshot set shipped.  A scenario the mission's combination offers that is not listed is shown
-# dark gray; one it does not offer, or none at all (ATO), light gray and disabled.
+# dark gray; one it does not offer, light gray and disabled.
 VETTED = {
-    "STS-134": {"ipl", "prelaunch", "launch", "rtls", "tal", "rendezvous", "undock", "return", "landing"},
+    "STS-134": {"ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "rendezvous", "undock", "return", "landing"},
     "STS-81": {"ipl", "prelaunch", "launch", "tal", "rendezvous", "undock", "return", "landing"},
     "STS-117": {"ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "rendezvous", "undock", "landing"},
 }
@@ -76,7 +76,7 @@ DARK, LIGHT = "#555555", "#b4b4b4"
 
 def part_status(mission_id, scn_id):
     """'ok', 'unvetted' or 'impossible' for SCN_ID of the mission now selected (flightwizard's SCENARIOS)."""
-    if scn_id not in FW.SCENARIOS:
+    if scn_id not in FW.SCENARIOS or scn_id not in FW.ORDER:
         return "impossible"
     return "ok" if scn_id in VETTED.get(mission_id, ()) else "unvetted"
 
@@ -367,8 +367,7 @@ class Wizard(QtWidgets.QMainWindow):
                 rb.setToolTip("Should work, but has not been vetted.")
             elif st == "impossible":
                 rb.setStyleSheet("QRadioButton { color: %s; }" % LIGHT)
-                rb.setToolTip("Not available for %s: %s." % (m["id"], "it has not been worked out" if scn == "ato"
-                                                             else "its flight had no such part, or it is not set up"))
+                rb.setToolTip("Not available for %s: %s." % (m["id"], "its flight had no such part, or it is not set up"))
             self.part_group.addButton(rb, len(self.part_ids))
             self.part_ids.append(scn)
             lay.addWidget(rb)

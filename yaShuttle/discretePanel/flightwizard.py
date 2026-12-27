@@ -114,7 +114,7 @@ CLEARABLE = ("layout", "keys")
 COMMON = ["rate", "size", "crts", "portview", "views", "starcore", "stargain", "station", "input", "keys", "hold", "layout"]
 
 
-FLIGHT_SECONDS = {"ipl": 360, "prelaunch": 3000, "launch": 4400, "rtls": 2500, "tal": 3400, "rendezvous": 16600,
+FLIGHT_SECONDS = {"ipl": 360, "prelaunch": 3000, "launch": 4400, "rtls": 2500, "tal": 3400, "ato": 4400, "rendezvous": 16600,
                   "undock": 19800, "return": 151200, "landing": 8300}
 
 
@@ -233,6 +233,14 @@ def scenario_table():
               "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["engine", "failat", "site", "pilot"],
         env_sites="zza-navaids.txt", failat_default=290.0, modes=LANDING_MODES,
         note="Fly the whole abort, from the count to the wheels stopped.")
+    # ATO (2026-12-27): one main engine fails between Press to ATO (10.8 kft/s inertial velocity, ASC/134 FB 2-46) and Press to MECO (14.6); PASS
+    # retargets MECO to its ATO target set, the crew selects ATO, and OMS 1 and OMS 2 (PASS's own ATO targets) make the orbit.  Ends in OPS 201.
+    t["ato"] = dict(
+        title="Abort to orbit: a main engine fails late in ascent, the crew selects ATO, and two OMS burns make a safe orbit",
+        need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
+        args=["--from", "COUNT", "--reuplink", "--abort", "ATO"], stop=("--to", ["OMS2", "OPS2"], "OPS2"), logsfx="",
+        opts=COMMON + ["engine", "failat"], failat_default=330.0,
+        note="Fly the abort from the count to OPS 201 after OMS 2.  The failure time sets the orbit the burns reach.")
     # NOT YET FLOWN on STS-134 (2026-12-27): the sites' failure times are those that reached each field on the STS-117 flight data, to be measured
     # here (tools/sites/sts134-ecal-sites.json).  Wilmington and Atlantic City have only "probable bailout" regions in the Ascent Checklist and are not offered.
     t["ecal"] = dict(
@@ -291,7 +299,7 @@ def scenario_table():
 
 # The scenario menu's short names; the running time (at rate 1) follows where the scenario has one.
 MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and ascent", "rtls": "Return to launch site abort (RTLS)",
-              "tal": "Transoceanic abort landing (TAL)", "ecal": "East Coast abort landing (ECAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
+              "tal": "Transoceanic abort landing (TAL)", "ato": "Abort to orbit (ATO)", "ecal": "East Coast abort landing (ECAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
               "undock": "Undocking and fly-around", "return": "Return coast to the deorbit preparations",
               "landing": "Deorbit, entry and landing"}
 
@@ -319,7 +327,7 @@ def menu_text(k):
     return name
 
 
-STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "ecal", "coast", "rendezvous", "undock", "return", "landing"]
+STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "return", "landing"]
 
 
 def scenarios_for(combo):
