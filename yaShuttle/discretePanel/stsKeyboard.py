@@ -595,6 +595,12 @@ def _show(root, show, kept):
     keyboard moved by the station change was back at the desktop's place)."""
     try:
         if show:
+            # ONLY A WINDOW THIS HID COMES BACK.  A keyboard the owner minimised and saved so in a layout is minimised again by the
+            # layout's restore; the start-up "station fwd" that followed it then brought it back up, so a minimised keyboard 2 never
+            # stayed minimised (owner, 2026-12-27).
+            if not kept.get("hidden"):
+                return
+            kept["hidden"] = False
             root.deiconify()
             if "pos" in kept:
                 root.geometry(kept["pos"])
@@ -603,6 +609,7 @@ def _show(root, show, kept):
                 # `wm geometry` reports a position that setting it round-trips
                 kept["pos"] = "+" + root.geometry().split("+", 1)[1]
             root.iconify()
+            kept["hidden"] = True
     except tk.TclError:
         pass
 
