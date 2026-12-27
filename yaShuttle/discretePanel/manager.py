@@ -346,6 +346,8 @@ class Manager(object):
         # THE THIRD STATUS LINE: where the last layout restored put the picture (windowLayout.layout_bounds).  A message from a button gives the
         # first line back after a few seconds, too few to read four numbers and a size; this one stays until another layout is restored.
         self.extent = tk.StringVar(value="Layout bounds: (no layout restored yet)")
+        if args.layout and os.path.isfile(args.layout):          # a layout simulatePASS restored itself, before this window existed
+            self.show_layout_bounds(args.layout)
         self._busy = self._busyText = None      # the "please wait" modal
         self._busyPending = False
 
@@ -910,16 +912,22 @@ class Manager(object):
             self.say("Placed %d window(s)%s%s" % (
                 placed, ", %d not running" % missing if missing else "",
                 ", %d not exactly" % inexact if inexact else ""))
-            try:                      # where the picture is: every window the layout shows at some time (minimised ones, this manager and the Portview Controls left out)
-                b = windowLayout.layout_bounds(path)
-                if b:
-                    self.extent.set("Layout bounds: " + windowLayout.bounds_text(b).replace("\n", "  "))
-                    print("manager: Layout: " + windowLayout.bounds_text(b), flush=True)
-                else:
-                    self.extent.set("Layout bounds: no window with a place in this layout")
-            except (OSError, ValueError):
-                pass
+            self.show_layout_bounds(path)
         self._window_work(work, done)
+
+    def show_layout_bounds(self, path):
+        """The third status line, from the layout FILE: where the picture is, every window the layout shows at some time (minimised ones,
+        this manager and the Portview Controls left out).  Also called at start-up for a --layout, which simulatePASS (so flightwizard.py
+        and flightwizard2.py) restores itself, not through the Restore button."""
+        try:
+            b = windowLayout.layout_bounds(path)
+            if b:
+                self.extent.set("Layout bounds: " + windowLayout.bounds_text(b).replace("\n", "  "))
+                print("manager: Layout: " + windowLayout.bounds_text(b), flush=True)
+            else:
+                self.extent.set("Layout bounds: no window with a place in this layout")
+        except (OSError, ValueError):
+            pass
 
     def _window_work(self, work, done):
         """Run work() and hand its result to done().
