@@ -103,10 +103,26 @@ against the HST SM3A media reference guide.
   `/mnt/STORAGE/forClaude`).
 * Run the mission's gate on every platform (Linux, Mac, Win11, WSL, Pi) -- the models are plain data, but triangle counts matter on the Pi.
 
-## 8. Questions for the owner before work starts
+## 8. The owner's answers (2026-12-28) and what follows from them
 
-1. Which "damaged areas" do you mean?  Real damage that appears in the later models but did not exist earlier (the S1 radiator, Spektr), or defects in the model meshes themselves
-   (holes, missing faces, misplaced parts)?  Or both?
-2. Missions in scope for the ISS: STS-117 only (two states), or the other early assembly flights too (STS-97 ... STS-133)?  Mir: STS-81 only, or STS-71/74/76/79/84/86/89?
-3. Is a visible but coarse subtraction acceptable (box-for-box removal of a module with a clean end cap), or must each exposed interface be modelled (CBM rings, truss ends)?
-4. Which agent (Claude or Codex), and may it use image generation/photo references for textures, or code-generated textures only (as the Hubble and Mir models do)?
+1. DAMAGE.  Only REAL-WORLD damage is meant: the S1 radiator and Spektr.  If research finds other real damage on these vehicles (or on Hubble) that the later model shows and the
+   earlier date did not have, repair it in the appropriate-age model too.  Mesh quality is not the concern for the ISS (its mesh is very good).  The Mir mesh is good but less so:
+   IMPROVING THE MIR MODEL is welcome as an extra, after the history work, and only on a new key (never over `mir`).
+2. SCOPE is not decided: the agent's FIRST task is research (phase 0 below).  Deliver the list of relevant missions and the configuration each needs; the owner chooses.
+3. SUBTRACT-AND-CAP (remove a module, close the exposed interface with a simple cap) is acceptable as a first approximation.  Where photographs or drawings can be found, compare against
+   them; if the capped result is visibly too crude, propose a more sophisticated approach (modelled interfaces) for that part, and ask before spending effort on it.
+4. AGENT: probably Codex CLI (the owner's ChatGPT subscription is under-used), Claude if more appropriate.  This file is agent-neutral.  Photographs and drawings are welcome as
+   REFERENCES where they exist; there may not be enough good evidence for every date, so say plainly when a configuration rests on documents rather than pictures.
+   Prefer NASA imagery (public domain: NASA Image and Video Library, the NASA 3D Resources and the Johnson Space Center Digital Image Collection, the Mir-era Shuttle photography); do not
+   paste third-party-copyright images into textures.
+
+### Phase 0 -- research first, before any modelling (deliver as `RESEARCH-NOTES.md` in your copy)
+a. Which Shuttle missions rendezvoused or docked with the ISS (STS-88 ... STS-135) and Mir (STS-63, 71, 74, 76, 79, 81, 84, 86, 89, 91), and which Hubble servicing missions (STS-61, 82, 103, 109, 125)?
+   For each, the target's configuration at rendezvous AND at the end of the docked period (the station changes during a docking: arrays deployed or retracted, modules moved, visiting
+   vehicles).  Cite the sources (NASA mission reports and press kits, ISS Assembly Status / Flight Summary, Mir Hardware Heritage RP-1357, Hubble Media Reference Guides).
+b. A DAMAGE INVENTORY by date for each vehicle: S1 radiator (when did the face-sheet peeling appear, what exactly is the model showing); Spektr (the Progress M-34 impact on 25 June 1997: hull
+   puncture, solar array damage, the hatch cut off); also P6 array (torn blanket, October 2007), the Mir Kvant-1/Priroda/Kristall array problems, the Mir cooperative array, Hubble's
+   torn MLI and the Hubble SA2 problem before SM3B; anything else you find.  For each: date, location, what it looked like, a photo reference if any.
+c. Photo evidence: for each configuration you propose, list the best photographs or drawings (NASA image IDs / URLs) that show it, or say there are none.
+d. The recommended list of models to build (keys, states), ranked by the number of Shuttle missions each serves and by how much the current model is wrong for them.
+Stop after phase 0 and report; the owner decides the scope.
