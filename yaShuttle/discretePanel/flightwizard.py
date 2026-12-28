@@ -248,10 +248,10 @@ def scenario_table():
         need="launch", snap="ST6-prelaunch-T1no136/sts134-imu", capture="sts134-imu", driver="fly_sts134.py",
         args=["--from", "COUNT", "--reuplink", "--abort", "ECAL", "--abort-site", "NKT", "--land-time", "2400", "--incorporate-at-land",
               "--gps-auto-at-land"], stop=("--to", ["LAND"], "LAND"), logsfx="", opts=COMMON + ["site", "pilot"], modes=LANDING_MODES,
-        site_table="sts134-ecal-sites.json", site_default="NKT", navaids_fixed=True, env={"FLY_TACAN": "1"},
+        site_table="sts134-ecal-sites.json", site_default="NKT", navaids_fixed=True,     # no FLY_TACAN: OV-105 has three GPS and no TACAN (SPEC 50 ITEMS 19-21 are an ILLEGAL ENTRY there, GKFHOR.hal case 8)
         env_sites="sts134-abort-navaids-tacan.txt", flight_s=3400,
         note="Fly the whole abort, from the count to the wheels stopped.  The failure times are those that reach each field; the crew navigates "
-             "with TACAN and GPS, and flies the straight-in downmode at Oceana.")
+             "with GPS alone (Endeavour has three receivers and no TACAN), and flies the straight-in downmode at Oceana.")
     t["rendezvous"] = dict(
         title="Rendezvous with the ISS and docking, from the ground uplink on flight day 3 to the hard mate",
         need="orbit", snap="ST4-rndz-dock-T1no136/sts134r-uplink", capture="sts134r-uplink", driver="fly_return.py",

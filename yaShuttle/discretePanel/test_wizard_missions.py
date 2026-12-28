@@ -241,9 +241,9 @@ for _mid, _tbl in (("sts134", "sts134-ecal-sites.json"), ("sts81", "sts081-ecal-
           "%s ECAL: its own site table (STS-134: six fields; STS-81: the two the 1997 checklist makes landable)" % _mid)
     for _code in _sites:
         _a, _e = W.build("ecal", dict(_sc), dict(W.defaults_for(_sc), site=_code), "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
-        check(_a[_a.index("--abort-site") + 1] == _code and _e["YAGPC_SSME_FAIL"] == _sites[_code]["fail"] and _e.get("FLY_TACAN") == "1"
+        check(_a[_a.index("--abort-site") + 1] == _code and _e["YAGPC_SSME_FAIL"] == _sites[_code]["fail"] and (_e.get("FLY_TACAN") == "1") == (_mid == "sts81")      # Endeavour has three GPS and no TACAN: ITEM 19 is an ILLEGAL ENTRY there
               and _e["YAGPC_NAVAIDS"].endswith("sts134-abort-navaids-tacan.txt" if _mid == "sts134" else "sts081-ecal-navaids.txt"),
-              "%s ECAL %s: its failure times, TACAN and navaids" % (_mid, _code))
+              "%s ECAL %s: its failure times, TACAN (STS-81 only) and navaids" % (_mid, _code))
 
 WM.MISSIONS[:] = SAVED
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
