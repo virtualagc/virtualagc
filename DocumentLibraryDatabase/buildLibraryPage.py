@@ -48,6 +48,7 @@
 #               2026-01-28 RSB  Added --probes, and refactored so that the
 #                               Apollo, Shuttle, and Probes libraries are
 #                               processed by separate modules.
+#               2026-12-15 RSB  Fixed a deprecated positional argument in re.sub.
 #
 # Usage:
 #	./buildLibraryPage.py <DocumentLibraryDatabase.tsv >../links2.html
@@ -785,7 +786,7 @@ for line in lines[1:]:
         # me (RSB), so that I can cut-and-paste hyperlinks to local documents
         # and have the hyperlinks automatically turned into the correct web
         # hyperlinks without having to manually fix up each link myself.
-        URLs = simpleList(re.sub("^.*/sandroid[.]org/public_html/", "https://www.ibiblio.org/", fields[8], 1))
+        URLs = simpleList(re.sub("^.*/sandroid[.]org/public_html/", "https://www.ibiblio.org/", fields[8], count=1))
         # Do some cleanup on the URLs.
         PathFile = ""
         fileSizes = []
