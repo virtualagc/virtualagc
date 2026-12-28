@@ -791,6 +791,20 @@ def star_env(o, env):
 DEFAULT_PORT_BASE = 30000              # the first port base the wizard tries (free_base): the one a --port-base-less run, and --clean, mean
 
 
+def _is_wrapper(cmd):
+    """True for the command line of a shell, `timeout`, `nohup`, `env` or `time` that only wraps a run: its first word, without any directory
+    (either separator) or quotes or `.exe`, is one of them.  Windows lines look like `"C:\\Program Files\\Git\\bin\\bash.exe" -c ...`."""
+    exe = re.match(r'\s*"?(.*?\.exe)', cmd, re.I)         # a Windows path may hold spaces: take it up to the first .exe
+    if exe:
+        first = re.split(r"[\\/]", exe.group(1))[-1].lower()[:-4]
+    else:
+        m = re.match(r'\s*(?:"([^"]+)"|(\S+))', cmd)
+        if not m:
+            return False
+        first = re.split(r"[\\/]", m.group(1) or m.group(2))[-1].lower()
+    return first in ("bash", "sh", "zsh", "dash", "fish", "timeout", "nohup", "env", "time", "sudo")
+
+
 def run_processes(bases):
     """[(pid, port base, command)] of the processes of simulations: any whose command line has `--port-base N`, N in BASES (a collection of
     numbers).  The wizard itself, its parents and this command's own `ps` are never listed.  Needs `ps`
@@ -809,7 +823,7 @@ def run_processes(bases):
         m = re.search(r"--port-base[= ](\d+)", cmd)
         if not m or pid in mine or cmd.startswith(("ps ", "pgrep ", "pkill ", "grep ")):
             continue
-        if re.match(r"(/\S*/)?(bash|sh|zsh|dash|fish)\s", cmd):         # a shell that only wraps a run (bash -c "... --port-base N") is not the run
+        if _is_wrapper(cmd):                    # a shell or timeout that only wraps a run (bash -c "... --port-base N") is not the run
             continue
         n = int(m.group(1))
         if n in bases:

@@ -41,5 +41,11 @@ finally:
         if p.poll() is None:
             p.kill()
         p.wait()
+for cmd, want in [('"C:\\Program Files\\Git\\usr\\bin\\bash.exe" -c python x --port-base 1', True),
+                  ("C:\\Program Files\\Git\\usr\\bin\\timeout.exe 100 python --port-base 1", True),
+                  ("/bin/bash -c x --port-base 1", True), ("timeout 3000 python3 y --port-base 1", True),
+                  ("python3 -u flightwizard.py --port-base 1", False), ("C:\\Python311\\python.exe fly.py --port-base 1", False),
+                  ("/usr/bin/python3 shell.py --port-base 1", False)]:
+    check(W._is_wrapper(cmd) == want, "a wrapper is recognised (or not) on Unix and Windows command lines: %s" % cmd[:50])
 print("\n%s" % ("ALL PASSED" if not FAILED else "%d FAILED: %s" % (len(FAILED), "; ".join(FAILED))))
 sys.exit(1 if FAILED else 0)
