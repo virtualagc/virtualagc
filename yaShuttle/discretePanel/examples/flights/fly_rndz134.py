@@ -1363,6 +1363,7 @@ IMU_RM_SEED = ((0x563C, 0x566E, "A_CONS_5 -> A_CONS(1)"), (0x5638, 0x5670, "A_CO
                (0x564C, 0x5672, "A_RAMP_5 -> A_RAMP(1)"), (0x5648, 0x5674, "A_RAMP_2 -> A_RAMP(2)"),
                (0x5644, 0x5676, "A_CONS_9 -> 2A_CONS_2"), (0x5650, 0x5678, "A_RAMP_8 -> 2A_RAMP_2"))
 FAULT_SUMMARY_HW = 0x1D02          # CDL_FAULT_SUMMARY_PAGE
+FAULT_SUMMARY_HW = oi30_addr.translate({"A": FAULT_SUMMARY_HW})["A"]     # OI-30: #PCDLANN is at 0x1CFC (the same in G2, G16 and G3)
 
 
 class Rendezvous(ManualPhase, RadarNav, StarTrackerNav, fly_sts134.Flight):

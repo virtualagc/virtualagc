@@ -20,7 +20,21 @@ Cross-check: Win11 run5b, Mac run5c and Linux P1 all come out within 20 ft of th
 import sys,re,math
 import os; sys.path.insert(0,sys.argv[2] if len(sys.argv)>2 else os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","discretePanel","examples","flights"))
 import fd13_propagator as P
-RNP_YEAR=int(os.environ.get("TD_RNP_YEAR","2011")); day=int(os.environ.get("TD_RNP_DAY","136"))   # STS-81: 1997, 12
+def _flight_date():
+    """(year, day of year) of the flight's launch: TD_RNP_YEAR / TD_RNP_DAY if set, else from the run's driver.out (the volume it names:
+    S117 -> 2007 day 159, S81 -> 1997 day 12), else STS-134's (2011, 136).  Using another flight's date puts every position
+    hundreds of feet sideways (Win11's first STS-117 TAL score read Y -532 ft instead of +23)."""
+    if os.environ.get("TD_RNP_YEAR") or os.environ.get("TD_RNP_DAY"):
+        return int(os.environ.get("TD_RNP_YEAR", "2011")), int(os.environ.get("TD_RNP_DAY", "136"))
+    try:
+        head = open(sys.argv[1] + "/driver.out", errors="replace").read(20000)
+    except OSError:
+        head = ""
+    for key, date in (("S117", (2007, 159)), ("STS-117", (2007, 159)), ("S81", (1997, 12)), ("STS-81", (1997, 12))):
+        if re.search(r"(?<![A-Za-z0-9])%s(?![0-9])" % re.escape(key), head):
+            return date
+    return 2011, 136
+RNP_YEAR, day = _flight_date()
 RNP=P.pass_rnp(RNP_YEAR,day); W=P.PASS_EARTH_RATE
 pat=re.compile(r'^vehdyn-state: t=(\S+) gmt=(\S+) r_ft=(\S+) (\S+) (\S+) v_fts=(\S+) (\S+) (\S+)')
 rows=[list(map(float,m.groups())) for m in (pat.match(l) for l in open(sys.argv[1]+'/logs/yaGPC2.log',errors='replace')) if m]
