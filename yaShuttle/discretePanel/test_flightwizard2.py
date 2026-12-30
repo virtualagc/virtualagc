@@ -100,6 +100,10 @@ class Screens(unittest.TestCase):
         w.on_next()
         self.assertEqual(w.sub, {"snapshot": "ST5-deorbit-prep-S117/sts134r-pre-ops301"})
         self.assertNotIn("snapshot", w.opt, "the snapshot was chosen on its own screen")
+        w.on_back()
+        scroll = w.pages[w.SUB].findChild(QtWidgets.QScrollArea)
+        self.assertIsNotNone(scroll, "the snapshot list scrolls")
+        self.assertTrue(w.bNext.isEnabled() or w.bBack.isEnabled())
         w.close()
 
     def test_rate_arrows(self):

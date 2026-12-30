@@ -468,7 +468,13 @@ class Wizard(QtWidgets.QMainWindow):
         page = self.pages[self.SUB]
         if page.layout() is not None:
             QtWidgets.QWidget().setLayout(page.layout())
-        lay = QtWidgets.QVBoxLayout(page)
+        outer = QtWidgets.QVBoxLayout(page)         # the choices scroll: a long list (the snapshots) must not push the buttons off the screen
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QtWidgets.QWidget()
+        scroll.setWidget(inner)
+        outer.addWidget(scroll, 1)
+        lay = QtWidgets.QVBoxLayout(inner)
         sc = FW.SCENARIOS[self.scn_id]
         kind = self.sub_kind()
         skey = settings_key(self.scn_id)
