@@ -1,0 +1,26 @@
+# EXPERIMENT (2026-12-30): ONE GPC taken to SM OPS 201 (memory configuration 4, SM2), to reach SPEC 78 and the SM displays.
+# Run from discretePanel/ with --gpcs 1 --crts 1 and a whole volume.  The NBAT is 1gpc-ops201-imu.script's with ITEM 1 +4 (SM2) and IDP 1's
+# major function SM.
++0     gpc 1
++0     mode HALT
++0.02  idppower 1 on
++0.01  script ipl-one-gpc.script gpc=1 crt=1 idp=1 kb=KB1
+
++11    keys ITEM 1 + 4 EXEC
++8     keys ITEM 2 + 1 EXEC
++8     keys ITEM 7 + 1 EXEC
++8     keys ITEM 8 + 1 EXEC
++8     keys ITEM 9 + 1 EXEC
++8     keys ITEM 1 0 + 1 EXEC
++8     keys ITEM 1 1 + 1 EXEC
++8     keys ITEM 1 2 + 1 EXEC
++8     keys ITEM 1 8 + 1 EXEC
++8     keys ITEM 1 9 + 1 EXEC
++1     majfunc 1 sm
++20    keys OPS 2 0 1 PRO
++40    keys SPEC 7 8 PRO
++25    keys SPEC 2 0 0 PRO
++25    keys SPEC 2 0 5 PRO
++25    keys SPEC 2 1 1 PRO
++25    keys SPEC 2 1 2 PRO
++25    keys SPEC 7 8 PRO
