@@ -57,7 +57,8 @@ PARTS = [("ipl", "IPL"),
          ("rendezvous", "Rendezvous / docking"),
          ("undock", "Undocking"),
          ("return", "Post-rendezvous coast"),
-         ("landing", "Deorbit / entry / landing")]
+         ("landing", "Deorbit / entry / landing"),
+         ("manual", "Start only (no scripted actions)")]
 
 # WHAT HAS BEEN FLOWN (the programmer's judgement, to be edited here as parts are vetted): for each mission the scenarios that were flown
 # through to their end, at the volume and snapshot set shipped.  A scenario the mission's combination offers that is not listed is shown
@@ -65,7 +66,7 @@ PARTS = [("ipl", "IPL"),
 VETTED = {
     "STS-134": {"ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "rendezvous", "undock", "return", "landing"},
     "STS-81": {"ipl", "prelaunch", "launch", "tal", "ato", "rendezvous", "undock", "return", "landing"},
-    "STS-117": {"ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "rendezvous", "undock", "landing"},
+    "STS-117": {"ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "rendezvous", "undock", "landing", "manual"},
 }
 PROXIMITY = ("rendezvous", "undock")        # the parts that look aft: the crew station defaults to both for them
 TAL_SITES = [("ZZA", "Zaragoza, Spain"), ("MRN", "Moron, Spain"), ("BEN", "Ben Guerir, Morocco"), ("FMI", "Istres, France")]
@@ -430,6 +431,8 @@ class Wizard(QtWidgets.QMainWindow):
             return "site"
         if self.scn_id == "coast":
             return "milestone"
+        if self.scn_id == "manual":
+            return "snapshot"
         if self.scn_id in FW.STARTS and len(self.offered_starts()) > 1:
             return "start"
         return None
@@ -479,6 +482,15 @@ class Wizard(QtWidgets.QMainWindow):
             want = saved.get("site") or mine.get("site") or sc.get("site_default")
             for code, name in ch:
                 self.add_sub_radio(lay, "%s   %s" % (code, name), code, code == want)
+        elif kind == "snapshot":
+            lay.addWidget(self.heading("Which snapshot to start from?  Nothing is keyed or burned for you."))
+            want = saved.get("snapshot")
+            try:
+                rows = FW.snapshot_rows()
+            except SystemExit:
+                rows = []
+            for name, text in FW.manual_choices(rows):
+                self.add_sub_radio(lay, text, name, name == want)
         elif kind == "milestone":
             lay.addWidget(self.heading("Where does the coast begin?"))
             want = saved.get("when")
@@ -507,7 +519,7 @@ class Wizard(QtWidgets.QMainWindow):
             return
         i = self.sub_group.checkedId()
         if i >= 0:
-            self.sub[{"site": "site", "milestone": "when", "start": "start"}[kind]] = self.sub_values[i]
+            self.sub[{"site": "site", "milestone": "when", "start": "start", "snapshot": "snapshot"}[kind]] = self.sub_values[i]
 
     # ------------------------------------------------------------ 4: the options
     def build_options_page(self):
@@ -528,7 +540,7 @@ class Wizard(QtWidgets.QMainWindow):
         outer.addWidget(scroll, 1)
         mine = initial_options(sc, self.scn_id, self.settings)
         self.opt = {}
-        keys = [k for k in sc["opts"] if k not in ("site", "when", "hold")]
+        keys = [k for k in sc["opts"] if k not in ("site", "when", "hold", "snapshot")]
         if sc["stop"] and len(sc["stop"][1]) > 1:
             keys.append("stop")
         for k in keys:
@@ -686,7 +698,7 @@ class Wizard(QtWidgets.QMainWindow):
         gs = gui_state(self.settings)
         gs["part"][m["id"] + "/" + (pid or "")] = self.scn_id
         gs["sub"][m["id"] + "/" + settings_key(self.scn_id)] = sub
-        self.settings[settings_key(self.scn_id)] = {k: v for k, v in mine.items() if k not in ("when", "hold")}
+        self.settings[settings_key(self.scn_id)] = {k: v for k, v in mine.items() if k not in ("when", "hold", "snapshot")}
         if not self.args.no_save:
             FW.save_settings(self.settings)
         page = self.pages[self.RUN]
@@ -757,12 +769,18 @@ class Wizard(QtWidgets.QMainWindow):
                                                             float(mine.get("rate") or 1.0)))
         if sub.get("when"):
             mine["when"] = sub["when"]
+        if sub.get("snapshot"):
+            mine["snapshot"] = sub["snapshot"]
         if mine.get("pilot") == "pilot" and mine.get("input") == "none":
             print("(flying by hand needs the hand controllers: input virtual instead of none)")
             mine["input"] = "virtual"
-        rows = FW.snapshot_rows() if sc["snap"] or scn_id == "coast" else []
+        rows = FW.snapshot_rows() if sc["snap"] or scn_id in ("coast", "manual") else []
         if scn_id == "ipl":
             row = None
+        elif scn_id == "manual":
+            row = FW.pick_manual(rows, mine.get("snapshot"), FW.Asker(True, {}))
+            sc = dict(sc, need=FW.manual_ops(row)[1])
+            print("Starting at snapshot %s: %s." % (row["name"], FW.manual_ops(row)[0]))
         elif scn_id == "coast":
             row, off = FW.coast_snapshot(rows, mine["when"])
             print("Starting at snapshot %s (GMT %s, MET %s)." % (row["name"], row.get("gmt"), row.get("met", "-")))

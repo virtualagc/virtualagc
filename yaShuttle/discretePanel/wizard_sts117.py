@@ -71,9 +71,10 @@ COMBOS = [
         "snapshot_index": MANIFEST["snapshots"]["index"],
         "extras": {"oi30-addrmap.json": "FLY_OI30_ADDRMAP"},     # carried in each volume archive, unpacked beside the tape
         "settings_prefix": "sts117:", "run_prefix": "sts117-",
-        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"],
+        "order": ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing", "manual"],
         "starts": STARTS,
         "scenarios": {
+            "manual": {"env": OI30_ENV},
             "ipl": {"args": ["--flight", FLIGHT], "env": OI30_ENV, "need": "ipl",
                     "title": "IPL: load the flight software from the tape, one GPC to OPS 9 (needs no snapshot)", "flight_s": 360},
             "prelaunch": {"args": ["--flight", FLIGHT, "--from", "UPLINK"], "snap": "IPL-eq-S117-ops09/sts117-ipl", "capture": "sts117-ipl",

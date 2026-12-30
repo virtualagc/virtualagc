@@ -87,6 +87,21 @@ class Screens(unittest.TestCase):
         self.assertNotIn("site", w.opt, "the site was chosen on its own screen")
         w.close()
 
+    def test_manual_start(self):
+        w = wizard()
+        pick_mission(w, "STS-117")
+        w.on_next()
+        pick_part(w, "manual")
+        w.on_next()
+        self.assertEqual(w.page, w.SUB)
+        self.assertIn("ST5-deorbit-prep-S117/sts134r-pre-ops301", w.sub_values)
+        self.assertIn("ST6-prelaunch-S117/sts117-imu", w.sub_values)
+        w.sub_group.button(w.sub_values.index("ST5-deorbit-prep-S117/sts134r-pre-ops301")).setChecked(True)
+        w.on_next()
+        self.assertEqual(w.sub, {"snapshot": "ST5-deorbit-prep-S117/sts134r-pre-ops301"})
+        self.assertNotIn("snapshot", w.opt, "the snapshot was chosen on its own screen")
+        w.close()
+
     def test_rate_arrows(self):
         w = wizard()
         pick_mission(w, "STS-134")

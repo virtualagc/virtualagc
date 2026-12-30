@@ -107,6 +107,7 @@ OPTIONS = {
     "pilot":    ("who flies it: pass, wizard, or pilot", str, "pass"),
     "stop":     ("milestone at which to end the simulation", str, ""),
     "start":    ("where to begin (a start named in the list above)", str, ""),
+    "snapshot": ("the snapshot to start from, by name (the list is printed when this is left empty)", str, ""),
     "when":     ("GMT (DDD/HH:MM:SS) or MET (DDD/HH:MM:SS with a leading M, e.g. M001/12:00:00) to be at", str, ""),
 }
 # Settings that may be emptied again: "-" at their prompt (a blank answer keeps the old value).
@@ -287,6 +288,11 @@ def scenario_table():
         title="Coast on orbit: start at a time you name (flown from the nearest snapshot before it; the wait is shown once you name the time)",
         need="orbit", snap=None, capture=None, driver=None, args=[], stop=None, logsfx="", opts=COMMON + ["when"],
         note="No scripted burns or uplinks: the vehicle flies on as it was left.")
+    t["manual"] = dict(
+        title="Start only: restore a snapshot and run, with no scripted actions (OPS 2 on orbit, OPS 3 before entry, or the pad)",
+        need="orbit", snap=None, capture=None, driver=None, args=[], stop=None, logsfx="", opts=COMMON + ["snapshot"],
+        note="Nothing is keyed, burned or uplinked for you: the vehicle is as the snapshot left it and everything after that is yours "
+             "(the OPS 301 snapshot is the one to key OPS 301 from; the pre-launch one to key OPS 101 from).")
     # How long each takes to fly, in simulated seconds.  The simulation runs in real time at rate 1, so this is also the
     # time you will wait; a videoed run is usually cut down, and these are not.  Measured from the runs (the snapshot
     # to the stop point): launch 12:37:28 -> OPS 2 about 73 min; RTLS 2484 s and TAL 3358 s to the wheels stopped.
@@ -301,7 +307,7 @@ def scenario_table():
 MENU_NAMES = {"ipl": "IPL", "prelaunch": "Pre-launch", "launch": "Launch and ascent", "rtls": "Return to launch site abort (RTLS)",
               "tal": "Transoceanic abort landing (TAL)", "ato": "Abort to orbit (ATO)", "ecal": "East Coast abort landing (ECAL)", "coast": "Coast on orbit", "rendezvous": "Rendezvous and docking",
               "undock": "Undocking and fly-around", "return": "Return coast to the deorbit preparations",
-              "landing": "Deorbit, entry and landing"}
+              "landing": "Deorbit, entry and landing", "manual": "Start only (no scripted actions)"}
 
 
 def coast_span():
@@ -327,7 +333,34 @@ def menu_text(k):
     return name
 
 
-STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "return", "landing"]
+STS134_ORDER = ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "return", "landing", "manual"]
+
+
+def manual_ops(row):
+    """(what the snapshot is, the volume capability it needs): the manual start's list."""
+    n, st = row["name"], row["set"]
+    if st.startswith("IPL"):
+        return "OPS 9, just loaded", "ipl"
+    if st.startswith("ST6"):
+        return "OPS 9 on the pad (key OPS 101 yourself)", "launch"
+    if st.startswith("ST1"):
+        return "OPS 2, just after ascent", "launch"
+    if st.startswith("ST5") and n.endswith("pre-ops301"):
+        return "OPS 2, ready for OPS 301 (key OPS 3 yourself)", "landing"
+    if st.startswith("ST5"):
+        return "OPS 2", "landing"
+    return "OPS 2", "orbit"
+
+
+def manual_choices(rows):
+    """[(name, text)]: the snapshots a manual start may begin at, in flight order."""
+    out = []
+    for r in rows:
+        what, _ = manual_ops(r)
+        t = row_seconds(r, True)
+        out.append((r["name"], "%s   %s   (MET %s)" % (r["name"], what, r.get("met") or "-"), 0 if r["set"].startswith(("IPL", "ST6")) else 1, 0 if t is None else t))
+    out.sort(key=lambda x: (x[2], x[3]))
+    return [(n, text) for n, text, _, _ in out]
 
 
 def scenarios_for(combo):
@@ -625,6 +658,26 @@ def row_seconds(row, met):
     return -sec if m.group(1) else sec
 
 
+def pick_manual(rows, name, asker):
+    """The manual start's snapshot row: the one named, else asked from the list."""
+    choices = manual_choices(rows)
+    names = [n for n, _ in choices]
+    if not name:
+        print("Where to start?")
+        for n, text in choices:
+            print("  " + text)
+        name = asker.ask("Snapshot", names[0], str, names)
+    if name and name not in names:                  # the part after the set's name will do when only one snapshot has it
+        short = [n for n in names if n.rsplit("/", 1)[-1] == name]
+        if len(short) == 1:
+            name = short[0]
+        elif len(short) > 1:
+            sys.exit("flightwizard: %s is in more than one set; say which: %s" % (name, ", ".join(short)))
+    if name not in names:
+        sys.exit("flightwizard: no snapshot %s in your snapshot set (--set snapshot=NAME; the names: %s)" % (name, ", ".join(names)))
+    return next(r for r in rows if r["name"] == name)
+
+
 def coast_snapshot(rows, text):
     met, target = parse_when(text, rows)
     # a coast on orbit: the sets that are the vehicle on orbit (not the pre-launch ones, which are on the pad)
@@ -689,6 +742,8 @@ def build(scn_id, sc, o, tape, run, base, row, rows, env_extra):
             env["YAGPC_MTU_MET_EPOCH"] = "%.3f" % json.load(open(os.path.join(row["_dir"], "vehicle.json")))["metEpoch"]
         elif row.get("gmtUnix") is not None and row_seconds(row, True) is not None:
             env["YAGPC_MTU_MET_EPOCH"] = "%.3f" % (row["gmtUnix"] - row_seconds(row, True))
+        if scn_id == "manual":
+            env.update(sc.get("env", {}))               # the build's own settings (OI-30's ADTA release), as the drivers set them
         argv = [sys.executable, "-u", os.path.join(HERE, "simulatePASS.py"), "--gpcs", "1", "--tape", tape,
                 "--snapshot-resume", row["_arg"], "--rt-factor", "%g" % float(o["rate"]), "--port-base", str(base),
                 "--logs", os.path.join(run, "logs"), "--snapshot-dir", run, "--size", str(size), "--crts", str(o["crts"])]
@@ -1376,9 +1431,9 @@ def interview_and_run(a, asker, settings):
             sys.exit("flightwizard: coast needs --set when=...")
         mine["when"] = asker.ask(OPTIONS["when"][0], "", str)
     if (changed or a.mission_changed) and not a.no_save and not a.yes:               # --yes and --set answers are one-off: never remembered
-        keep = {k: v for k, v in mine.items() if v != dflt.get(k) and k != "when"}
+        keep = {k: v for k, v in mine.items() if v != dflt.get(k) and k not in ("when", "snapshot")}
         if keep:
-            settings[skey] = {k: v for k, v in mine.items() if k != "when"}
+            settings[skey] = {k: v for k, v in mine.items() if k not in ("when", "snapshot")}
         else:
             settings.pop(skey, None)
         save_settings(settings)
@@ -1387,9 +1442,13 @@ def interview_and_run(a, asker, settings):
     if not mode:
         mode = asker.ask("Print the command, run it, or both? (print/run/both)", "both", str, ("print", "run", "both"))
 
-    rows = snapshot_rows() if sc["snap"] or scn_id == "coast" else []
+    rows = snapshot_rows() if sc["snap"] or scn_id in ("coast", "manual") else []
     if scn_id == "ipl":
         row = None                                  # no snapshot: any volume that boots will do
+    elif scn_id == "manual":
+        row = pick_manual(rows, mine.get("snapshot"), asker)
+        sc = dict(sc, need=manual_ops(row)[1])
+        print("Starting at snapshot %s: %s." % (row["name"], manual_ops(row)[0]))
     elif scn_id == "coast":
         row, off = coast_snapshot(rows, mine["when"])
         print("Starting at snapshot %s (GMT %s, MET %s): %.1f minutes before the time you asked for; at rate %g that is "

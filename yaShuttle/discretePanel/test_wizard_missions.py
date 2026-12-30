@@ -153,7 +153,7 @@ WM.MISSIONS[:] = SAVED
 S81 = WM.mission("sts81")
 check(len(S81["combos"]) == 1 and WM.passes(S81) == [("OI340700", "OI-34 (OI340700)")], "STS-81 has its OI-34 combination")
 W.use_combo(S81, S81["combos"][0])
-check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"], "STS-81 scenarios: an RTLS and an ECAL, no return coast")
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing", "manual"], "STS-81 scenarios: an RTLS and an ECAL, no return coast")
 _o = W.defaults_for(W.SCENARIOS["rtls"])
 _argv, _env = W.build("rtls", dict(W.SCENARIOS["rtls"]), _o, "/t/S.mmv", "/r", 40000, {}, [], {})[:2]
 check(_argv[_argv.index("--abort") + 1] == "RTLS" and "--flight" in _argv and _env.get("FLY_NO_GPS") == "1" and _env.get("FLY_TACAN") == "1",
@@ -188,7 +188,7 @@ S117 = WM.mission("sts117")
 check(len(S117["combos"]) == 1 and WM.passes(S117) == [("OI301700", "OI-30 (OI301700)")], "STS-117 has its OI-30 combination")
 check(WM.entries()[-1][2].startswith("STS-117") and "OI-30" not in WM.entries()[-1][2], "the menu names no software: OI-30 is what STS-117 flew")
 W.use_combo(S117, S117["combos"][0])
-check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing"], "STS-117 scenarios (no return coast)")
+check(W.ORDER == ["ipl", "prelaunch", "launch", "rtls", "tal", "ato", "ecal", "coast", "rendezvous", "undock", "landing", "manual"], "STS-117 scenarios (no return coast)")
 check([t["name"] for t in W.TIERS] == ["S117-whole", "S117-no16", "S117-no136", "OPS0"], "four tiers")
 check(any(t["name"].endswith("no136") for t in W.TIERS), "an OPS 2 tier named ...no136 (--scrub-check looks for it)")
 check(all(os.path.isfile(os.path.join(W.SITES, f)) for f in ("sts117-ecal-sites.json", "sts117-tal-sites.json")), "the site tables exist")
