@@ -332,6 +332,20 @@ def vehicle_models(chosen=()):
         out = {k: n for k, n in out.items() if n != variants[key]}
         out[key] = variants[key]
     return out
+def history_model(key):
+    """{NORAD id: Model} of one installed historical station model (portview/history_models.py): in the frame the sim places its
+    station in -- the ISS about its structural origin (the mesh is about its CG, so shifted by coordinates.json's
+    mesh_to_station_translation_m), Mir about its CG (as it is)."""
+    import json
+    d = os.path.join(CACHE, "history", key)
+    if not os.path.isfile(os.path.join(d, "model.json")):
+        sys.exit("portview: --history-model %s: not installed (portview/history_models.py --need ... --install --source ...)" % key)
+    meta = json.load(open(os.path.join(d, "model.json")))
+    norad = int(meta['variant_of'])
+    shift = None
+    if norad == ISS_NORAD:
+        shift = json.load(open(os.path.join(d, "coordinates.json")))["mesh_to_station_translation_m"]
+    return {norad: Model(d, shift=shift)}
 GANTRY_MODEL = os.path.join(CACHE, "models", "gantry")
 # Launch pads.  vehdyn (PASS's nav-base I-loads, CGNCOM.hal) stands the
 # stack nose up with the belly (+Z, the ET's side) north, so the port side and
@@ -4891,11 +4905,13 @@ class Model(object):
     """A prepared model (portview/fetch_assets.py): per material, vertices in
     the vehicle's body frame (m), triangles, colour and texture."""
 
-    def __init__(self, path, point=True):
+    def __init__(self, path, point=True, shift=None):
         import json
         with open(os.path.join(path, "model.json")) as f:
             self.meta = json.load(f)
         z = np.load(os.path.join(path, "model.npz"))
+        if shift is not None:           # a historical station's mesh is about its CG; the sim places the ISS by its structural origin
+            z = {k: (v + np.asarray(shift, v.dtype) if k.startswith('pos') else v) for k, v in z.items()}
         self.point = point              # far away, a point by magnitude (vehicles only)
         self.parts = []
         for k, m in enumerate(self.meta['materials']):
@@ -6500,6 +6516,9 @@ def main(argv=None):
     ap.add_argument("--vehicle", action="append", default=[], metavar="KEY",
                     help="draw this variant of a vehicle instead of its usual model (e.g. hst1990: "
                          "Hubble as deployed); repeatable")
+    ap.add_argument("--history-model", action="append", default=[], metavar="KEY",
+                    help="draw this historical station model (portview/history_models.py installs them: mir1997, iss2007a, iss134b ...) "
+                         "in place of the usual Mir or ISS; repeatable; nothing is substituted when one is not installed")
     ap.add_argument("--test-target", default='iss', metavar="KEY",
                     help="with --test vbar or flyaround, the vehicle (default iss)")
     ap.add_argument("--test-range", type=float, default=100.0, metavar="M",
@@ -6660,6 +6679,8 @@ def main(argv=None):
         models[ISS_NORAD] = Model(ISS_MODEL)
     for key, norad in vehicles.items():
         models[norad] = Model(os.path.join(CACHE, "models", key))
+    for key in args.history_model:
+        models.update(history_model(key))
     ground = []
     if os.path.exists(os.path.join(GANTRY_MODEL, "model.json")) and args.pad != 'none':
         lat, lon, heading = PADS[args.pad]
