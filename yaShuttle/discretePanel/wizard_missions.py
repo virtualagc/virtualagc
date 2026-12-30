@@ -23,11 +23,11 @@ CONTROLS = {
 
 # The tier volumes, most inclusive first.  "has": what a scenario may need of a volume ("launch", "landing", "orbit").
 STS134_TIERS = [
-    {"name": "T1", "sha": "9bdc5531838c45957aa42ec50a6683d094c88159decf16376c2776713b6530c4", "archive": "OI340700-OPS1.7z",
+    {"name": "T1", "sha": "55f96558e73472258a1e99cc94bff614642d213c7d2a94dc5c830b8cd1d2a297", "archive": "OI340700-OPS1.7z",
      "has": {"launch", "landing", "orbit"}, "text": "the whole volume: launch and aborts, landings, orbit"},
-    {"name": "T1-no16", "sha": "25ef02250c865586c7b575902c1ab1efdcb1e93fbf9c483bc6bf96607a2cf761", "archive": "OI340700-OPS3.7z",
+    {"name": "T1-no16", "sha": "86df4aa786644dcc3e51e761a635ad184650f686a7826df66df19a38b17df54f", "archive": "OI340700-OPS3.7z",
      "has": {"landing", "orbit"}, "text": "no OPS 1/6: landings and orbit, no launch or aborts"},
-    {"name": "T1-no136", "sha": "916a53b7cdc1201919b52abdad24bbedc8e1d8da84a22239fc07e28c5fb20452", "archive": "OI340700-OPS2.7z",
+    {"name": "T1-no136", "sha": "35c2c271eacbdf11ec47f815cd6578d1a453c96e0039f1efa13e09afa096c031", "archive": "OI340700-OPS2.7z",
      "has": {"orbit"}, "text": "no OPS 1/3/6: orbit, rendezvous and docking, undocking"},
 ]
 STS134_OPS0 = {"name": "OPS0", "archive": "OI340700-OPS0.7z", "has": set(), "text": "the boot volume (no snapshot runs on it)"}
