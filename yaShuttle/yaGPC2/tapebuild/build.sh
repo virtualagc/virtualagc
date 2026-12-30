@@ -143,6 +143,11 @@ for d in RUNASM RUNMAC ZCONASM; do cp -a "$PASSREL/$d" "$T/"; done
 # 24af1848 took them.)
 ( cd "$T" && patch -s -p1 < "$HERE/source-patches/OI340700-APPLSRC-CSPCLB-qualification.patch" ) \
   || die "source patch"
+# SM2's resident display deck lacks SPEC 200 and 205 (#PCS2000, #PCS2050): the flight dump has them between #PCS0790 and #PCS2110, the
+# deck's sequence numbers show the gap, and without them the page directory ends at the unloaded hole, so SPECs 200, 205, 211 and 212
+# (all in SM2's moding table) answer MM IO PAGE NOT RETRIEVED.  Ledger #435.
+( cd "$T" && patch -s -p1 < "$HERE/source-patches/OI340700-CON80-SM2DISP-station-specs.patch" ) \
+  || die "SM2DISP source patch"
 echo "  PFS at $PFSREV"
 
 # ---------------------------------------------------------------------------
